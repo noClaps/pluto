@@ -1,6 +1,6 @@
 # Pluto — Architecture & Roadmap
 
-Pluto is a fast, minimal, macOS-native code editor built with **Swift, AppKit, Metal, and CoreText**. It aims for Sublime/Zed-class responsiveness and crisp macOS ergonomics, with **all language support and themes defined as declarative-only TOML packs**—declared in the Pluto repo and embedded in the app bundle, staying dormant (installing nothing) until explicitly enabled inside the editor.
+Pluto is a fast, minimal, macOS-native code editor built with **Swift, SwiftUI, AppKit, Metal, and CoreText**. It aims for Sublime/Zed-class responsiveness and authentic macOS 27 Liquid Glass ergonomics, with **all language support and themes defined as declarative-only TOML packs**—declared in the Pluto repo and embedded in the app bundle, staying dormant (installing nothing) until explicitly enabled inside the editor.
 
 ---
 
@@ -8,11 +8,11 @@ Pluto is a fast, minimal, macOS-native code editor built with **Swift, AppKit, M
 
 | Area | Decision |
 | --- | --- |
-| **Platform** | macOS 27.0+ only (`arm64-apple-macosx27.2`, Swift 6.4+, AppKit, Metal, CoreText, native window/menu/IME conventions) |
-| **Stack** | Swift + AppKit + custom Metal glyph-atlas renderer + CoreText shaping |
+| **Platform** | macOS 27.0+ only (`arm64-apple-macosx27.2`, Swift 6.4+, SwiftUI + AppKit, Metal, CoreText, native Liquid Glass window/menu/IME conventions) |
+| **Stack** | SwiftUI chrome (`NavigationSplitView`, toolbar, tabs, overlays, Git View panes) + custom AppKit/Metal/CoreText viewports (`NSViewRepresentable`) + AppKit `NSWindow`/`NSEvent` keybind router |
 | **Dependencies** | Minimal SwiftPM dependencies: in-repo TOML parser & core libraries, with only `tree-sitter` and Ghostty (`libghostty`) as SwiftPM dependencies |
 | **Build & Packaging** | Swift Package Manager (`Package.swift`) + `Makefile` (`make build`, `make test`, `make app`, `make install` → `/Applications/Pluto.app` + `pluto` CLI symlink, UTI "Open With Pluto", programmatic `AppIcon.icns`, ad-hoc signing) |
-| **Visual Chrome** | Classic macOS window chrome (`NSToolbar` titlebar + `NSVisualEffectView` translucent sidebar) + slim bottom status bar (Zed/VS Code style) + subtle top editor breadcrumb bar |
+| **Visual Chrome** | Native macOS 27 Liquid Glass window chrome (SwiftUI `NavigationSplitView` floating sidebar + `.toolbar` capsules) + slim bottom status bar (Zed/VS Code style) + subtle top editor breadcrumb bar |
 | **Document Model** | B-tree Rope (UTF-8 chunks with byte, UTF-16, and line metrics; CoW snapshots) |
 | **Editing & Keybinds** | Standard macOS editing + multi-cursor + Zed-style keybinds (no modal Vim mode); SF Mono 13pt, 1.45 line height default |
 | **Syntax & Intelligence** | Multi-LSP per language (`[[lsp]]`) with LSP semantic tokens + Tree-sitter fallback; `$PATH`-first resolution > `github-release` > managed runtimes (`cargo`/`go`/`uv`/`pip`/`npm`) |
@@ -47,7 +47,7 @@ pluto/
     ├── PlutoLSP/                # JSON-RPC client, LSP server installer/manager, semantic tokens, formatters
     ├── PlutoRenderer/           # CoreText shaper, Metal glyph atlas, render passes, scrollbar markers
     ├── PlutoWorkspace/          # Project model, file watcher, fuzzy finder, search, Git, Ghostty SwiftPM bridge
-    └── PlutoApp/                # AppKit entry point, NSWindow, NSToolbar, status bar, split/tab chrome, IME
+    └── PlutoApp/                # SwiftUI chrome (NavigationSplitView, toolbar, overlays, Git View), AppKit NSWindow/NSEvent keybind router, NSViewRepresentable Metal/Ghostty bridges
 ```
 
 ### Dependency Graph
@@ -272,7 +272,7 @@ package = "oxfmt"
 
 ### 3.5 Workspace UI & Integrations (`PlutoWorkspace` & `PlutoApp`)
 
-- **Window Chrome, Status Bar, Empty State & Multi-Window**: Classic macOS `NSWindow` with native `NSToolbar` titlebar (window/pane actions, `Code | Git` mode switch, and native macOS activity progress indicator), `<filename> — <workspace>` title with native macOS document proxy icon (`Cmd+Click` path hierarchy menu, drag-to-Finder) and dirty dot in the red close button, `NSVisualEffectView` translucent sidebar, a slim informational bottom status bar (Zed/VS Code style: Git branch + diagnostics count on the left; `Ln:Col`, indentation, `LF`/`CRLF`, and language/LSP status on the right), and one workspace/folder per window. When no folder or tab is open, displays a clean minimal empty state (centered muted Pluto emblem, `Cmd+O` / `Cmd+P` / `Cmd+Shift+P` hints, and Recent Projects list). Full native macOS menu bar (`Pluto`, `File`, `Edit`, `Selection`, `View`, `Go`, `Git`, `Terminal`, `Window`, `Help`) with `Cmd+,` opening `~/.config/pluto/config.toml` directly in Pluto.
+- **Window Chrome, Status Bar, Empty State & Multi-Window**: Hybrid **SwiftUI + AppKit** shell—SwiftUI drives the native macOS 27 Liquid Glass `NavigationSplitView` floating sidebar, `.toolbar` (`Code | Git` mode switch, pane actions, native activity progress indicator), tab bar, breadcrumbs, slim informational bottom status bar (Git branch + diagnostics count on the left; `Ln:Col`, indentation, `LF`/`CRLF`, and language/LSP status on the right), floating overlays, and Git View panes, while an AppKit `NSWindow` / `NSEvent` responder layer handles global chorded keybinds (`Cmd+K ...`), multi-pane focus, `<filename> — <workspace>` window title, document proxy icon (`Cmd+Click` path menu, drag-to-Finder), and dirty dot in the red close button. High-frequency surfaces (Metal code editor, Metal diff inspector, and Ghostty terminal) are custom `NSView`s hosted via `NSViewRepresentable`. When no folder or tab is open, displays a clean minimal empty state (centered muted Pluto emblem, `Cmd+O` / `Cmd+P` / `Cmd+Shift+P` hints, and Recent Projects list). Full native macOS menu bar (`Pluto`, `File`, `Edit`, `Selection`, `View`, `Go`, `Git`, `Terminal`, `Window`, `Help`) with `Cmd+,` opening `~/.config/pluto/config.toml` directly in Pluto.
 - **Zoom (`Cmd+=` / `Cmd+-` / `Cmd+0`)**: Ephemeral per-session font zoom scaling both the editor viewport and the embedded Ghostty terminal (does not rewrite `config.toml`; `Cmd+0` resets to `config.toml`).
 - **Image & Binary Files**: Images (`.png`, `.jpg`, `.svg`, `.webp`, `.icns`) open in a native `NSImageView` preview tab (checkerboard transparency, dimensions, zoom); other binary files show a clean `"Binary file (size) — Open in Default App"` placeholder with a read-only **hex viewer** toggle.
 - **Tabs, Breadcrumbs & Split Panes**: Recursive horizontal/vertical split-pane tree. Single-clicking a file in the sidebar opens a transient preview tab (italic title, replaced by the next single-click); double-clicking or editing promotes it to a permanent tab. Tabs support drag-to-reorder and dragging into new splits. Closing the active tab focuses the most-recently-used (MRU) tab; closing the last tab in a split automatically collapses the empty split pane. Each editor pane displays a subtle top breadcrumb bar showing the file path and enclosing symbol.
@@ -330,7 +330,7 @@ Pluto v1.0 is built as a complete, cohesive system in a single end-to-end delive
 
 ### Rendering & Editor UX
 - [ ] `PlutoRenderer`: CoreText line shaping, Metal glyph atlas (monochrome + emoji), 120Hz smooth pixel scrolling with momentum, soft wrap (`Opt+Z` + per-language override), code folding (`folds.scm`), unified virtual text (inlay hints + end-of-line diagnostics), matching brackets, indent guides, selection whitespace markers, scrollbar markers (no minimap), `NSTextInputClient` (IME)
-- [ ] `PlutoApp`: Multi-window AppKit shell (`NSToolbar` + `NSVisualEffectView` sidebar + slim bottom status bar + top editor breadcrumb bar), tabs (preview/permanent, drag-to-reorder/split), recursive splits, floating `Cmd+F` Find & Replace, Hot Exit + auto-save on focus loss, external disk change auto-reload / conflict banner, bundled `pluto` CLI shim over Unix socket IPC
+- [ ] `PlutoApp`: Multi-window SwiftUI + AppKit shell (`NavigationSplitView` Liquid Glass sidebar, `.toolbar`, slim bottom status bar, top editor breadcrumb bar, AppKit `NSWindow`/`NSEvent` keybind router, `NSViewRepresentable` Metal/Ghostty bridges), tabs (preview/permanent, drag-to-reorder/split), recursive splits, floating `Cmd+F` Find & Replace, Hot Exit + auto-save on focus loss, external disk change auto-reload / conflict banner, bundled `pluto` CLI shim over Unix socket IPC
 
 ### Embedded Packs, Tree-sitter & Multi-LSP
 - [ ] `PlutoPacks`: Embedded catalog of all v1.0 language packs in `Resources/Packs/` (Swift, Rust, TypeScript/JS/TSX, Python, Go, C/C++, JSON, YAML, TOML, Markdown, HTML, CSS, Bash, Zig, Lua) — dormant by default with non-blocking enable banner
