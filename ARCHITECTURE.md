@@ -1,6 +1,6 @@
 # Pluto — Architecture & Roadmap
 
-Pluto is a fast, minimal, macOS-native code editor built with **Swift, SwiftUI, AppKit, Metal, and CoreText**. It aims for Sublime/Zed-class responsiveness and authentic macOS 27 Liquid Glass ergonomics, with **all language support and themes defined as declarative-only TOML packs**—declared in the Pluto repo and embedded in the app bundle, staying dormant (installing nothing) until explicitly enabled inside the editor.
+Pluto is a fast, minimal, macOS-native code editor built with **Swift, SwiftUI, AppKit, Metal, and CoreText**. It aims for Sublime/Zed-class responsiveness and authentic macOS 27 Liquid Glass ergonomics, with **all language support defined as declarative-only TOML packs**—declared in the Pluto repo and embedded in the app bundle, staying dormant (installing nothing) until explicitly enabled inside the editor.
 
 ---
 
@@ -16,12 +16,12 @@ Pluto is a fast, minimal, macOS-native code editor built with **Swift, SwiftUI, 
 | **Document Model** | B-tree Rope (UTF-8 chunks with byte, UTF-16, and line metrics; CoW snapshots) |
 | **Editing & Keybinds** | Standard macOS editing + multi-cursor + Zed-style keybinds (no modal Vim mode); SF Mono 13pt, 1.45 line height default |
 | **Syntax & Intelligence** | Multi-LSP per language (`[[lsp]]`) with LSP semantic tokens + Tree-sitter fallback; `$PATH`-first resolution > `github-release` > managed runtimes (`cargo`/`go`/`uv`/`pip`/`npm`) |
-| **Extensibility** | Declarative-only TOML language/theme packs declared in-repo & embedded in `Pluto.app` (no external/user packs), dormant until enabled in-editor; on enable, fetches & builds Tree-sitter C grammars via `clang`, downloads pinned queries (e.g. `nvim-treesitter`) with local fallback, and installs LSP/formatter tools if not on `$PATH` |
+| **Extensibility** | Declarative-only TOML language packs declared in-repo & embedded in `Pluto.app` (no external/user packs), dormant until enabled in-editor; on enable, fetches & builds Tree-sitter C grammars via `clang`, downloads pinned queries (e.g. `nvim-treesitter`) with local fallback, and installs LSP/formatter tools if not on `$PATH` |
 | **Multi-Window & CLI** | One workspace/folder per window + bundled `pluto` CLI shim talking to running app via Unix socket IPC |
 | **Viewport & Layout** | Smooth pixel-level trackpad scrolling with inertia, code folding (`folds.scm`), soft wrap off by default (per-language `pack.toml` override), unified virtual text (inlay hints + end-of-line diagnostics), scrollbar markers (no minimap) |
 | **Persistence & Files** | Auto-save on focus loss by default + Hot Exit; UTF-8 native (LF/CRLF preserved), read-only lossy preview for invalid UTF-8, large-file guardrails |
 | **Workspace UI** | File explorer sidebar (`Cmd+B`), tabs & split panes, fuzzy file finder (`Cmd+P`), command palette (`Cmd+Shift+P`), symbol nav (`Cmd+Shift+O`, `Cmd+T`, `Ctrl+G`), pure Swift parallel project search & replace tab (`Cmd+Shift+F`), bottom drawer for Ghostty terminal (`Cmd+J` / ``Ctrl+` ``) & Diagnostics (`Shift+Esc` full-screen), dedicated Lazygit-style Git View (`Cmd+Shift+G`) |
-| **Config & Themes** | `~/.config/pluto/config.toml` & `keymap.toml` with live reload; native TOML themes using hierarchical `@capture` keys (`Pluto Light` & `Pluto Dark` built-in); automatic macOS light/dark switching |
+| **Config & Appearance** | `~/.config/pluto/config.toml` & `keymap.toml` with live reload; built-in **Xcode Default Light & Dark** syntax palettes (no theme config), automatically following macOS light/dark appearance |
 
 ---
 
@@ -38,11 +38,11 @@ pluto/
 ├── Resources/
 │   ├── Info.plist
 │   ├── Shaders/                 # .metal shader sources
-│   ├── Defaults/                # Default config.toml, keymap.toml, light/dark TOML themes
-│   └── Packs/                   # Embedded declarative language & theme packs (dormant until enabled)
+│   ├── Defaults/                # Default config.toml, keymap.toml
+│   └── Packs/                   # Embedded declarative language packs (dormant until enabled)
 └── Sources/
     ├── PlutoCore/               # Rope, selections, multi-cursor, edit ops, undo/redo
-    ├── PlutoConfig/             # In-repo TOML parser, config/keymap/theme models + live-reload watcher
+    ├── PlutoConfig/             # In-repo TOML parser, config/keymap models, Xcode Light/Dark palettes + live-reload watcher
     ├── PlutoPacks/              # Declarative pack loader, clang Tree-sitter builder, queries (uses tree-sitter SwiftPM dep)
     ├── PlutoLSP/                # JSON-RPC client, LSP server installer/manager, semantic tokens, formatters
     ├── PlutoRenderer/           # CoreText shaper, Metal glyph atlas, render passes, scrollbar markers
@@ -122,9 +122,9 @@ PlutoApp
 
 ---
 
-### 3.3 Declarative Language & Theme Packs (`PlutoPacks`)
+### 3.3 Declarative Language Packs (`PlutoPacks`)
 
-All language and theme packs are **declared exclusively in the Pluto repository** under `Resources/Packs/<pack-id>/` and **embedded inside `Pluto.app`** at build time (no user-installed or external custom packs). Packs are **dormant by default**—Pluto does not download, compile, or launch anything for a pack until the user explicitly enables it inside the editor (or enables it in `config.toml`).
+All language packs are **declared exclusively in the Pluto repository** under `Resources/Packs/<pack-id>/` and **embedded inside `Pluto.app`** at build time (no user-installed or external custom packs). Packs are **dormant by default**—Pluto does not download, compile, or launch anything for a pack until the user explicitly enables it inside the editor (or enables it in `config.toml`).
 
 #### Embedded Pack Layout (in repo & `Pluto.app/Contents/Resources/Packs/`)
 ```text
@@ -171,7 +171,6 @@ All packs ship dormant until enabled:
 id = "typescript"
 name = "TypeScript"
 version = "0.1.0"
-kind = "language" # "language" | "theme"
 
 [language]
 extensions = ["ts", "tsx", "mts", "cts"]
@@ -282,7 +281,7 @@ package = "oxfmt"
 - **File Explorer Sidebar (`Cmd+B`)**: Backed by debounced `FSEvents` (~100ms) directory watching (skipping circular symlinks, rendering symlinks with a subtle badge); shows dotfiles and `.gitignore`-d entries dimmed (hiding `.git` and `.DS_Store`), with full file management (new file/folder, inline rename, drag-and-drop move, move to Trash via `Cmd+Backspace`, Reveal in Finder, Copy Path / Relative Path).
 - **Fuzzy File Finder (`Cmd+P`) & Command Palette (`Cmd+Shift+P`)**: Floating modal overlay (`NSPanel` / overlay view) with nucleo/fzy-style subsequence scoring on a background thread; excludes `.gitignore`-d files by default with a quick toggle.
 - **Project Search & Replace (`Cmd+Shift+F`)**: Opens as a dedicated editor tab (Zed-style) backed by a pure Swift parallel file walker excluding `.gitignore`-d files by default (with a quick toggle), literal/regex/case/whole-word & glob filters, multi-line match previews, and batch replace across open buffers and disk files (no external `rg` dependency required).
-- **Bottom Drawer (Ghostty Terminal & Diagnostics)**: Collapsible bottom drawer (`Cmd+J` / ``Ctrl+` `` for Terminal, `Cmd+Shift+M` for Diagnostics) that can be full-screened (`Shift+Esc`, Zed-style). The Terminal tab embeds Ghostty (`libghostty` SwiftPM dependency) with Metal rendering, multiple terminal tabs, theme/font/zoom sync, and launches the user's login shell (`$SHELL -l`) in the active workspace root with `TERM_PROGRAM=pluto`.
+- **Bottom Drawer (Ghostty Terminal & Diagnostics)**: Collapsible bottom drawer (`Cmd+J` / ``Ctrl+` `` for Terminal, `Cmd+Shift+M` for Diagnostics) that can be full-screened (`Shift+Esc`, Zed-style). The Terminal tab embeds Ghostty (`libghostty` SwiftPM dependency) with Metal rendering, multiple terminal tabs, appearance/font/zoom sync, and launches the user's login shell (`$SHELL -l`) in the active workspace root with `TERM_PROGRAM=pluto`.
 - **Git Integration (Ambient + Dedicated Lazygit-Style Git View)**:
   - Backed asynchronously by the system `git` CLI (respecting `.gitconfig`, SSH keys, and GPG signing with zero C dependencies).
   - **In Editor View (Ambient)**: Branch indicator in status bar, file explorer status badges, live gutter diff hunks + scrollbar markers, and inline hunk preview/stage/revert popover.
@@ -301,20 +300,20 @@ package = "oxfmt"
 
 ---
 
-### 3.6 Configuration & Theming (`PlutoConfig`)
+### 3.6 Configuration & Appearance (`PlutoConfig`)
 
 - **Paths & Hierarchy**:
-  - `~/.config/pluto/config.toml` — global editor settings (font, size, line height, tab width, rulers, theme light/dark names, enabled packs list, format-on-save, LSP overrides)
+  - `~/.config/pluto/config.toml` — global editor settings (font, size, line height, tab width, rulers, enabled packs list, format-on-save, LSP overrides)
   - `~/.config/pluto/keymap.toml` — Zed-style context-aware keybindings (`Global`, `Editor`, `Sidebar`, `Terminal`, `Palette`, `GitView`)
   - **`.pluto/config.toml`** — optional per-workspace config overrides layered on top of global `config.toml`
 - **Bootstrapping**: `~/.config/pluto/` is left untouched on first launch until the user opens Settings (`Cmd+,`), edits keymaps, or enables a pack—at which point Pluto writes cleanly commented default `config.toml` / `keymap.toml` files.
 - **TOML Parser**: Hand-written, zero-dependency TOML parser inside `PlutoConfig` (covering tables, inline tables, arrays, strings, numbers, booleans, comments).
 - **Defaults**: Ships with **SF Mono 13pt**, line height **1.45**, `ligatures = false`, `soft_wrap = false`, `auto_save = "on_focus_loss"`, `trim_trailing_whitespace = true`, `ensure_final_newline = true`.
-- **Themes & Syntax Token Hierarchy**:
-  - Ships with two built-in macOS-native themes: **Pluto Light** and **Pluto Dark**.
-  - Syntax colors map directly to hierarchical Tree-sitter/`nvim-treesitter` capture keys (e.g., `@function.call` falls back to `@function`, `@keyword.return` falls back to `@keyword`). LSP semantic token types/modifiers map onto the exact same capture hierarchy so themes stay unified.
-- **Live Reload**: `DispatchSource.makeFileSystemObjectSource` watches config/keymap/theme files and pushes updated immutable snapshots to all open windows immediately.
-- **Appearance Switching**: Observes `NSApp.effectiveAppearance` to automatically swap between configured `theme.light` and `theme.dark` TOML themes.
+- **Syntax Highlighting Palette & Appearance**:
+  - Uses built-in **Xcode Default Light** and **Xcode Default Dark** syntax highlighting palettes (no custom theme config or theme files).
+  - Syntax colors map directly to hierarchical Tree-sitter/`nvim-treesitter` capture keys (e.g., `@function.call` falls back to `@function`, `@keyword.return` falls back to `@keyword`). LSP semantic token types/modifiers map onto the exact same capture hierarchy so highlighting stays unified.
+- **Live Reload**: `DispatchSource.makeFileSystemObjectSource` watches `config.toml` and `keymap.toml` and pushes updated immutable snapshots to all open windows immediately.
+- **Appearance Switching**: Observes `NSApp.effectiveAppearance` to automatically switch between Xcode Default Light and Xcode Default Dark following macOS system appearance.
 
 ---
 
@@ -326,7 +325,7 @@ Pluto v1.0 is built as a complete, cohesive system in a single end-to-end delive
 - [ ] SwiftPM workspace (`Package.swift` targeting macOS 27.0+ with `tree-sitter` and `libghostty` SwiftPM dependencies)
 - [ ] `Makefile` (`make build`, `make test`, `make app`, `make install`) compiling `.metal` → `.metallib`, generating programmatic `AppIcon.icns` (minimalist macOS squircle, deep cosmic indigo/slate gradient, stylized Pluto planet + tilted orbit ring), assembling ad-hoc signed `build/Pluto.app` with UTI "Open With Pluto" associations, and installing to `/Applications/Pluto.app` + `/usr/local/bin/pluto`
 - [ ] `PlutoCore`: B-tree Rope (UTF-8 + line/UTF-16 metrics, CoW snapshots), `SelectionSet`, multi-cursor editing, undo/redo, auto-closing pairs, indentation detection, LF/CRLF preservation, lossy non-UTF-8 preview, large-file guardrails
-- [ ] `PlutoConfig`: Zero-dependency TOML parser, `config.toml` (SF Mono 13pt / 1.45 defaults), `keymap.toml` (including `[GitView]`), `Pluto Light` & `Pluto Dark` hierarchical `@capture` themes, live reload, light/dark appearance switching
+- [ ] `PlutoConfig`: Zero-dependency TOML parser, `config.toml` (SF Mono 13pt / 1.45 defaults), `keymap.toml` (including `[GitView]`), built-in Xcode Default Light & Dark hierarchical `@capture` syntax palettes, live reload, automatic macOS light/dark appearance switching
 
 ### Rendering & Editor UX
 - [ ] `PlutoRenderer`: CoreText line shaping, Metal glyph atlas (monochrome + emoji), 120Hz smooth pixel scrolling with momentum, soft wrap (`Opt+Z` + per-language override), code folding (`folds.scm`), unified virtual text (inlay hints + end-of-line diagnostics), matching brackets, indent guides, selection whitespace markers, scrollbar markers (no minimap), `NSTextInputClient` (IME)
@@ -339,9 +338,9 @@ Pluto v1.0 is built as a complete, cohesive system in a single end-to-end delive
 
 ### Workspace, Git View & Ghostty Terminal
 - [ ] `PlutoWorkspace`: File explorer sidebar (`Cmd+B`) with full CRUD & `FSEvents`, fuzzy file finder (`Cmd+P`), command palette (`Cmd+Shift+P`), symbol & line nav (`Cmd+Shift+O`, `Cmd+T`, `Ctrl+G`), pure Swift parallel Project Search & Replace tab (`Cmd+Shift+F`)
-- [ ] Bottom drawer (`Cmd+J` / ``Ctrl+` `` Terminal, `Cmd+Shift+M` Diagnostics, `Shift+Esc` full-screen) embedding Ghostty (`libghostty`) with multiple terminal tabs & theme sync
+- [ ] Bottom drawer (`Cmd+J` / ``Ctrl+` `` Terminal, `Cmd+Shift+M` Diagnostics, `Shift+Esc` full-screen) embedding Ghostty (`libghostty`) with multiple terminal tabs & appearance sync
 - [ ] Ambient Git cues in Editor View + dedicated Lazygit-style **Git View** (`Cmd+Shift+G` / toolbar `Code | Git` toggle): stacked Status / Files (Files, Submodules + docked Commit box) / Branches (Local, Remotes, Tags, Worktrees) / Commits (Commits, Reflog + interactive rebase + reflog undo/redo) / Stash panes + Metal/Tree-sitter side-by-side/unified diff inspector with hunk/line staging and inline conflict resolver
 
 ### Verification (`make test` & `make app`)
-- [ ] Comprehensive `swift test` suites covering Rope invariants/fuzzing, multi-cursor & undo/redo, TOML parser & theme fallback, pack manifest/query `; inherits:` resolution, LSP JSON-RPC/UTF-16/semantic-token decoding, parallel search & fuzzy scoring, Git CLI porcelain/diff/rebase parsing, and Hot Exit persistence
+- [ ] Comprehensive `swift test` suites covering Rope invariants/fuzzing, multi-cursor & undo/redo, TOML parser & capture scope fallback, pack manifest/query `; inherits:` resolution, LSP JSON-RPC/UTF-16/semantic-token decoding, parallel search & fuzzy scoring, Git CLI porcelain/diff/rebase parsing, and Hot Exit persistence
 - [ ] Clean release build (`make app`) verifying `.metallib` compilation, `Pluto.app` bundle structure, and launch smoke test
