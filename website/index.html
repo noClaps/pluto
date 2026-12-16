@@ -3,320 +3,253 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pluto — Native Code Editor for macOS</title>
-  <meta name="description" content="A lightweight, natively-built code editor for macOS. Crafted with Swift, AppKit, Metal, and CoreText." />
+  <title>Pluto — Native Rust &amp; GPUI Code Editor for macOS</title>
+  <meta name="description" content="An editor shouldn't burn gigabytes of RAM or stutter on large files. Pluto is a native macOS code editor built in Rust and GPUI for instant editing, diffs, and terminal workflows." />
   <link rel="icon" type="image/png" href="assets/pluto-icon.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Sticky 52px Apple / CodeEdit Frosted Nav Bar -->
+  <!-- 60px Sticky Framed Brutalist Header -->
   <header class="navbar" id="top">
-    <div class="nav-inner">
-      <a href="#top" class="brand" aria-label="Pluto Home">
-        <img src="assets/pluto-icon.png" alt="Pluto App Icon" class="brand-icon" width="24" height="24" />
-        <span class="brand-name">Pluto</span>
-      </a>
-
-      <div class="nav-right">
+    <div class="site-frame nav-inner">
+      <div class="nav-left">
+        <a href="#top" class="brand" aria-label="Pluto Home">
+          <img src="assets/pluto-icon.png" alt="Pluto App Icon" class="brand-icon" width="24" height="24" />
+          <span class="brand-wordmark">Pluto</span>
+        </a>
         <nav class="nav-links" aria-label="Primary">
-          <a href="#overview" class="active">Overview</a>
-          <a href="#git-view">Git View</a>
-          <a href="#packs">Language Packs</a>
+          <a href="#why">Why Pluto</a>
+          <a href="#packs">Languages</a>
           <a href="#cli">CLI &amp; Build</a>
         </nav>
-        <a href="#cli" class="nav-cta">Build</a>
+      </div>
+
+      <div class="nav-right">
+        <a href="https://github.com/noClaps/pluto" target="_blank" rel="noopener noreferrer" class="btn-outline btn-nav"><span>GitHub ↗</span></a>
+        <a href="#cli" class="btn-solid btn-nav">
+          <span>Build</span>
+          <svg class="pixel-chevron" viewBox="0 0 10 20" width="8" height="14" aria-hidden="true">
+            <rect x="2" y="4" width="2" height="2" fill="currentColor"/><rect x="4" y="6" width="2" height="2" fill="currentColor"/><rect x="6" y="8" width="2" height="2" fill="currentColor"/><rect x="6" y="10" width="2" height="2" fill="currentColor"/><rect x="4" y="12" width="2" height="2" fill="currentColor"/><rect x="2" y="14" width="2" height="2" fill="currentColor"/>
+          </svg>
+        </a>
       </div>
     </div>
   </header>
 
   <main>
-    <!-- Pure Black Hero (CodeEdit + Xcode Rhythm) -->
-    <section class="band band-primary hero">
-      <div class="hero-glow" aria-hidden="true"></div>
-      <div class="wrap hero-inner">
-        <img src="assets/pluto-icon.png" alt="Pluto macOS App Icon" class="hero-icon" width="128" height="128" />
+    <!-- Proper Spacious Brutalist Hero -->
+    <section class="site-frame bordered hero">
+      <div class="hero-grid-bg" aria-hidden="true"></div>
+      <div class="hero-accent-wash" aria-hidden="true"></div>
+
+      <div class="hero-inner">
+        <div class="hero-meta-row">
+          <img src="assets/pluto-icon.png" alt="Pluto macOS App Icon" class="hero-icon" width="64" height="64" />
+          <div class="hero-meta-stack">
+            <span class="mono-eyebrow">PLUTO FOR MACOS</span>
+            <span class="mono-dim">MACOS 27.0+ · APPLE SILICON · RUST + GPUI</span>
+          </div>
+        </div>
 
         <h1 class="hero-title">
-          A fast, natively-built code editor.<br />
-          Crafted for macOS.
+          Native speed.<br />
+          Zero wait.
         </h1>
 
         <p class="hero-lead">
-          Pluto is built from the ground up with Swift, SwiftUI, AppKit, Metal, and CoreText—delivering
-          120Hz ProMotion rendering, an embedded Ghostty terminal, a dedicated Lazygit-style Git View,
-          and 18 dormant language packs that install nothing until you enable them.
+          Your editor shouldn't burn gigabytes of RAM or stutter when you scroll a large file.
+          Pluto is built in Rust and GPUI for macOS—so launching, searching a monorepo, running
+          a terminal, and staging a diff all feel instantaneous.
         </p>
 
-        <div class="hero-cta-stack">
-          <a href="#cli" class="btn-apple">Build from Source</a>
-          <span class="hero-meta">v1.0 Spec · macOS 27.0+ · Apple Silicon</span>
+        <div class="hero-actions">
+          <a href="#cli" class="btn-solid btn-lg">
+            <span>Build from Source</span>
+            <svg class="pixel-chevron" viewBox="0 0 10 20" width="9" height="16" aria-hidden="true">
+              <rect x="2" y="4" width="2" height="2" fill="currentColor"/><rect x="4" y="6" width="2" height="2" fill="currentColor"/><rect x="6" y="8" width="2" height="2" fill="currentColor"/><rect x="6" y="10" width="2" height="2" fill="currentColor"/><rect x="4" y="12" width="2" height="2" fill="currentColor"/><rect x="2" y="14" width="2" height="2" fill="currentColor"/>
+            </svg>
+          </a>
+          <a href="https://github.com/noClaps/pluto" target="_blank" rel="noopener noreferrer" class="btn-outline btn-lg"><span>View on GitHub ↗</span></a>
         </div>
+      </div>
 
-        <!-- CodeEdit-style Centered Callout Card -->
-        <div class="callout-card">
-          <div class="callout-icon" aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
-          </div>
-          <div class="callout-body">
-            <strong>Architecture locked for v1.0.</strong>
-            Pluto is currently in active pre-release development. Real macOS 27 captures from the shipping AppKit &amp; Metal app will appear here once v1.0 builds land.
-            <a href="#cli" class="inline-link">See build instructions ›</a>
-          </div>
+      <!-- Flush Bottom Value Strip -->
+      <div class="spec-row" aria-label="Core Benefits">
+        <div class="spec-cell">
+          <span class="mono-label">RESPONSIVENESS</span>
+          <strong>120Hz ProMotion</strong>
+        </div>
+        <div class="spec-cell">
+          <span class="mono-label">LARGE FILES</span>
+          <strong>Never freezes</strong>
+        </div>
+        <div class="spec-cell">
+          <span class="mono-label">FOOTPRINT</span>
+          <strong>Zero unused bloat</strong>
+        </div>
+        <div class="spec-cell">
+          <span class="mono-label">WORKFLOW</span>
+          <strong>Code, Git &amp; Terminal</strong>
         </div>
       </div>
     </section>
 
-    <!-- Band 2: CodeEdit-Style Borderless 2-Column Feature Grid -->
-    <section class="band band-secondary" id="overview">
-      <div class="wrap">
-        <div class="section-head">
-          <p class="eyebrow">Overview</p>
-          <h2 class="section-title">Everything native. Zero bloat.</h2>
-          <p class="section-lead">
-            Designed around Apple's native frameworks so opening massive repositories, scrolling at 120Hz,
-            and switching branches feel instantaneous.
+    <!-- Why Pluto: Outcome-Focused Exposed 1px Bento Matrix -->
+    <section class="site-frame bordered" id="why">
+      <div class="bento-matrix">
+        <div class="bento-cell bento-lead">
+          <span class="mono-eyebrow">WHY PLUTO</span>
+          <p class="iris-lead">
+            Most modern editors carry an entire web browser underneath every keystroke. Pluto
+            trades that weight for Rust, Metal, and macOS craft—so your laptop stays cool and
+            every interaction stays crisp.
+          </p>
+          <a href="https://github.com/noClaps/pluto/blob/main/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer" class="doc-link">Read ARCHITECTURE.md →</a>
+        </div>
+
+        <div class="bento-cell">
+          <span class="mono-tag">RESPONSIVENESS</span>
+          <h3>Feels wired directly to your display</h3>
+          <p>
+            Every frame renders on Metal at 120Hz with native CoreText typography and true macOS
+            trackpad inertia. Type hints and diagnostics appear inline so you don't have to hunt
+            for errors, and scrollbar markers show where changes live without wasting screen width
+            on a minimap.
           </p>
         </div>
 
-        <div class="feature-grid">
-          <div class="feature-item">
-            <div class="feature-icon" aria-hidden="true">
-              <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            </div>
-            <h3>120Hz Metal &amp; CoreText</h3>
-            <p>
-              Visible lines are shaped with CoreText and rasterized at Retina scale into a Metal glyph atlas.
-              Smooth pixel-level trackpad scrolling, animated cursor gliding, code folding, scrollbar markers,
-              and unified virtual text for inlay hints and inline diagnostics.
-            </p>
-          </div>
+        <div class="bento-cell">
+          <span class="mono-tag">RELIABILITY</span>
+          <h3>Open huge files and quit mid-thought</h3>
+          <p>
+            Minified bundles and 50MB logs won't lock up your cursor—Pluto keeps edits logarithmic
+            and automatically guards heavy features on huge files. With auto-save on focus loss and
+            Hot Exit, you can close Pluto anytime and return to the exact buffer and cursor position.
+          </p>
+        </div>
 
-          <div class="feature-item">
-            <div class="feature-icon" aria-hidden="true">
-              <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>
-            </div>
-            <h3>UTF-8 B-Tree Rope Core</h3>
-            <p>
-              Tracks byte, UTF-16, and line offsets in logarithmic time with copy-on-write snapshots for
-              background Tree-sitter, LSP, and Git. Includes 1-to-1 multi-cursor paste, subword navigation,
-              auto-save on focus loss, Hot Exit, and large-file guardrails.
-            </p>
-          </div>
+        <div class="bento-cell">
+          <span class="mono-tag">INTEGRATED SHELL</span>
+          <h3>A real Ghostty terminal one shortcut away</h3>
+          <p>
+            Stop juggling separate terminal windows or settling for a sluggish emulated shell. Tap
+            <code>Cmd+J</code> for a multi-tab Ghostty terminal right beneath your code, expand it
+            full-screen with <code>Shift+Esc</code> when you need space, and keep your appearance
+            and font zoom automatically in sync.
+          </p>
+        </div>
 
-          <div class="feature-item">
-            <div class="feature-icon" aria-hidden="true">
-              <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-            </div>
-            <h3>Embedded Ghostty Terminal</h3>
-            <p>
-              Powered directly by libghostty over SwiftPM, the collapsible bottom drawer runs Metal-accelerated
-              login shells with multiple tabs, synced appearance and zoom, and one-key full-screen expansion alongside
-              a dedicated Diagnostics panel.
-            </p>
-          </div>
+        <div class="bento-cell">
+          <span class="mono-tag">SOURCE CONTROL</span>
+          <h3>Full Git power without cluttering your editor</h3>
+          <p>
+            Your code view stays clean while you work. When it's time to stage individual hunks,
+            split commits, resolve merge conflicts, or rebase interactively, switch to the dedicated
+            Lazygit-style Git View—complete with side-by-side diffs and reflog-backed Git Undo if
+            you ever make a mistake.
+          </p>
+        </div>
 
-          <div class="feature-item">
-            <div class="feature-icon" aria-hidden="true">
-              <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            </div>
-            <h3>Pure Swift Parallel Search</h3>
-            <p>
-              Project-wide search and replace opens as a full editor tab with zero external search binary required.
-              Navigate large codebases instantly with Fuzzy File Finder, File and Workspace Symbols, and top editor breadcrumbs.
-            </p>
-          </div>
-
-          <div class="feature-item">
-            <div class="feature-icon" aria-hidden="true">
-              <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
-            </div>
-            <h3>Unmistakably macOS</h3>
-            <p>
-              Native macOS 27 Liquid Glass chrome with SwiftUI navigation, document proxy icons, a floating
-              translucent sidebar with full file management, italic preview tabs, most-recently-used tab closing,
-              native image previews, and a read-only hex viewer for binary files.
-            </p>
-          </div>
-
-          <div class="feature-item">
-            <div class="feature-icon" aria-hidden="true">
-              <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z"/><path d="M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-            </div>
-            <h3>Zero-Dependency TOML Config</h3>
-            <p>
-              Configured through live-reloaded TOML files with per-workspace overrides. Uses built-in
-              Xcode Default Light and Dark syntax palettes that follow system appearance automatically using unified
-              hierarchical capture tokens.
-            </p>
-          </div>
+        <div class="bento-cell">
+          <span class="mono-tag">FOCUS &amp; ERGONOMICS</span>
+          <h3>Stays out of your way until you want to tune it</h3>
+          <p>
+            Search across an entire repository in milliseconds without installing external tools,
+            preview images or inspect binaries in hex right in a tab, and rely on built-in Xcode
+            Light &amp; Dark syntax palettes that match macOS automatically. Your config folder
+            stays untouched until you choose to customize it.
+          </p>
         </div>
       </div>
     </section>
 
-    <!-- Band 3: Xcode-Style Editorial Split — Dedicated Git View -->
-    <section class="band band-primary" id="git-view">
-      <div class="wrap">
-        <div class="section-head">
-          <p class="eyebrow">Source Control</p>
-          <h2 class="section-title">A Lazygit-style Git View, built in.</h2>
-          <p class="section-lead">
-            Keep your code editor completely uncluttered. Flip the toolbar from Code to Git for a dedicated,
-            keyboard-first Git workspace backed by the system git CLI and Pluto's Metal diff engine.
+    <!-- Language Support: Why Dormant Declarative Packs Matter -->
+    <section class="site-frame bordered section-pad" id="packs">
+      <div class="packs-layout">
+        <div class="packs-copy">
+          <span class="mono-eyebrow">LANGUAGE SUPPORT</span>
+          <h2 class="heading-md">Only pay for the languages<br />you actually use.</h2>
+          <p class="section-sub">
+            You shouldn't have to babysit a fragile plugin setup—or burn CPU on fifteen language
+            servers you never touch. Pluto ships with 18 declarative language packs ready inside
+            the app, installing nothing until you open a file and click Enable. It always prefers
+            the tools already on your <code>$PATH</code> and runs multiple servers like
+            <code>tsgo</code> + <code>oxlint</code> or <code>ty</code> + <code>ruff</code> side
+            by side without extra wiring.
           </p>
+
+          <div class="pack-list" id="packTiles" role="tablist" aria-label="Embedded Language Packs"></div>
         </div>
 
-        <div class="editorial-split">
-          <div class="editorial-col">
-            <p class="eyebrow">Five Stacked Panes</p>
-            <h3>Keyboard-first staging, branches, and history.</h3>
-            <p>
-              Jump between Status, Files and Submodules, Branches and Worktrees, Commits and Reflog,
-              and Stash with single-key shortcuts. An always-visible Commit box sits right inside the
-              Files pane, while the Commits pane supports full interactive rebase—squash, fixup, reword,
-              drop, reorder—and reflog-backed Git Undo and Redo.
-            </p>
+        <div class="code-frame">
+          <div class="code-frame-bar">
+            <span class="mono-xs" id="packFileTitle">resources/packs/typescript/pack.toml</span>
+            <span class="mono-xs accent-purple" id="packMetaBadge">TSGO + OXLINT</span>
           </div>
-
-          <div class="editorial-col">
-            <p class="eyebrow">Metal Diff &amp; Conflicts</p>
-            <h3>Side-by-side diffs with inline conflict resolution.</h3>
-            <p>
-              Inspect changes in a syntax-highlighted Side-by-Side or Unified diff powered by histogram
-              diffing and word-level intra-line highlights. Stage or discard individual hunks and lines
-              directly from the diff pane, and resolve merge or rebase conflicts with one-key Accept
-              Current, Incoming, or Both actions.
-            </p>
-          </div>
+          <pre class="code-pre"><code id="packCodeOutput"></code></pre>
         </div>
       </div>
     </section>
 
-    <!-- Band 4: Declarative Language Packs & Multi-LSP -->
-    <section class="band band-secondary" id="packs">
-      <div class="wrap">
-        <div class="section-head">
-          <p class="eyebrow">Language Intelligence</p>
-          <h2 class="section-title">18 embedded languages. Dormant until enabled.</h2>
-          <p class="section-lead">
-            Every language pack is a declarative TOML manifest embedded inside Pluto. Nothing is compiled or
-            downloaded until you enable a pack—preferring local PATH tools first, then GitHub releases, then
-            isolated managed runtimes.
-          </p>
-        </div>
-
-        <div class="pack-explorer">
-          <div class="pack-pills" id="packPills" role="tablist" aria-label="Embedded Language Packs"></div>
-
-          <div class="code-panel">
-            <div class="code-panel-bar">
-              <span class="code-panel-title" id="packFileTitle">Resources/Packs/typescript/pack.toml</span>
-              <span class="code-panel-meta" id="packMetaBadge">Multi-LSP · tsgo + oxlint</span>
-            </div>
-            <pre class="code-pre"><code id="packCodeOutput"></code></pre>
-          </div>
-        </div>
+    <!-- Build & CLI -->
+    <section class="site-frame bordered section-pad" id="cli">
+      <div class="section-head">
+        <span class="mono-eyebrow">COMMAND LINE</span>
+        <h2 class="heading-md">Fits straight into your terminal workflow.</h2>
+        <p class="section-sub" style="margin-bottom:0;max-width:640px;">
+          Jump straight to a stack-trace line, use Pluto as your blocking git <code>$EDITOR</code>,
+          pipe command output into a fresh buffer, or inspect two files side by side.
+        </p>
       </div>
-    </section>
 
-    <!-- Band 5: CLI & Build -->
-    <section class="band band-primary" id="cli">
-      <div class="wrap">
-        <div class="section-head">
-          <p class="eyebrow">Build &amp; Command Line</p>
-          <h2 class="section-title">SwiftPM build. First-class CLI.</h2>
-          <p class="section-lead">
-            Build an ad-hoc signed Pluto.app locally with make, install to Applications, and launch
-            workspaces, diffs, or blocking editor sessions straight from your terminal.
-          </p>
+      <div class="cli-matrix">
+        <div class="code-frame">
+          <div class="code-frame-bar">
+            <span class="mono-xs">BUILD &amp; INSTALL</span>
+            <button class="copy-btn" type="button" data-copy-target="buildCmds">Copy</button>
+          </div>
+          <pre class="code-pre"><code id="buildCmds"><span class="t-comment"># Clone &amp; build Cargo workspace</span>
+<span class="t-cmd">git</span> clone https://github.com/noClaps/pluto.git &amp;&amp; <span class="t-cmd">cd</span> pluto
+<span class="t-cmd">make</span> build &amp;&amp; <span class="t-cmd">make</span> test
+
+<span class="t-comment"># Bundle ad-hoc signed Pluto.app &amp; install CLI</span>
+<span class="t-cmd">make</span> app &amp;&amp; <span class="t-cmd">make</span> install</code></pre>
         </div>
 
-        <div class="cli-grid">
-          <div class="code-panel">
-            <div class="code-panel-bar">
-              <span class="code-panel-title">Build &amp; Install</span>
-              <button class="copy-btn" type="button" data-copy-target="buildCmds">Copy</button>
-            </div>
-            <pre class="code-pre"><code id="buildCmds"><span class="t-comment"># Build SwiftPM targets &amp; run tests</span>
-<span class="t-cmd">make</span> build
-<span class="t-cmd">make</span> test
-
-<span class="t-comment"># Assemble ad-hoc signed build/Pluto.app</span>
-<span class="t-cmd">make</span> app
-
-<span class="t-comment"># Install /Applications/Pluto.app + CLI</span>
-<span class="t-cmd">make</span> install</code></pre>
+        <div class="code-frame">
+          <div class="code-frame-bar">
+            <span class="mono-xs">PLUTO CLI</span>
+            <button class="copy-btn" type="button" data-copy-target="cliCmds">Copy</button>
           </div>
-
-          <div class="code-panel">
-            <div class="code-panel-bar">
-              <span class="code-panel-title">pluto CLI Shim</span>
-              <button class="copy-btn" type="button" data-copy-target="cliCmds">Copy</button>
-            </div>
-            <pre class="code-pre"><code id="cliCmds"><span class="t-comment"># Open workspace or jump to file:line:col</span>
+          <pre class="code-pre"><code id="cliCmds"><span class="t-comment"># Open a project or jump to an exact line and column</span>
 <span class="t-cmd">pluto</span> .
-<span class="t-cmd">pluto</span> Sources/PlutoCore/Rope.swift:42:18
+<span class="t-cmd">pluto</span> crates/pluto_core/src/buffer.rs:42:18
 
-<span class="t-comment"># Blocking $EDITOR for git &amp; CLI tools</span>
+<span class="t-comment"># Use as $EDITOR, compare files, or inspect piped output</span>
 <span class="t-kw">export</span> EDITOR=<span class="t-str">"pluto --wait"</span>
-
-<span class="t-comment"># Side-by-side Metal diff or pipe stdin</span>
-<span class="t-cmd">pluto</span> --diff OldRope.swift NewRope.swift
+<span class="t-cmd">pluto</span> --diff old.rs new.rs
 <span class="t-cmd">git</span> diff | <span class="t-cmd">pluto</span> -</code></pre>
-          </div>
         </div>
       </div>
     </section>
+
+    <!-- Minimal Brutalist Footer -->
+    <footer class="site-frame bordered footer">
+      <div class="footer-left">
+        <img src="assets/pluto-icon.png" alt="Pluto Icon" class="brand-icon" width="20" height="20" />
+        <span class="mono-xs">PLUTO · MACOS 27.0+ APPLE SILICON</span>
+      </div>
+
+      <div class="footer-right">
+        <a href="https://github.com/noClaps/pluto" target="_blank" rel="noopener noreferrer" class="footer-link">GitHub ↗</a>
+        <a href="https://github.com/noClaps/pluto/blob/main/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer" class="footer-link">Architecture ↗</a>
+        <div class="theme-switch" role="radiogroup" aria-label="Color theme">
+          <button type="button" class="theme-opt active" data-scheme="dark" role="radio" aria-checked="true">Dark</button>
+          <button type="button" class="theme-opt" data-scheme="light" role="radio" aria-checked="false">Light</button>
+        </div>
+      </div>
+    </footer>
   </main>
-
-  <!-- Apple Developer / CodeEdit Structured Footer + Light | Dark | Auto Pill -->
-  <footer class="footer">
-    <div class="wrap">
-      <div class="footer-cols">
-        <div class="footer-col">
-          <h4>Editor</h4>
-          <a href="#overview">Metal &amp; CoreText</a>
-          <a href="#overview">B-Tree Rope Core</a>
-          <a href="#overview">Ghostty Terminal</a>
-          <a href="#overview">Pure Swift Search</a>
-        </div>
-        <div class="footer-col">
-          <h4>Workflow</h4>
-          <a href="#git-view">Lazygit-Style Git View</a>
-          <a href="#git-view">Side-by-Side Diff</a>
-          <a href="#git-view">Conflict Resolver</a>
-          <a href="#cli">pluto CLI Shim</a>
-        </div>
-        <div class="footer-col">
-          <h4>Languages</h4>
-          <a href="#packs">Declarative TOML Packs</a>
-          <a href="#packs">Multi-LSP &amp; Tree-sitter</a>
-          <a href="#packs">nvim-treesitter Queries</a>
-          <a href="#packs">Managed Runtimes</a>
-        </div>
-        <div class="footer-col">
-          <h4>Platform</h4>
-          <span>macOS 27.0 or later</span>
-          <span>Apple Silicon (arm64)</span>
-          <span>Swift 6.4 · SwiftUI · AppKit · Metal</span>
-          <span>Zero Electron</span>
-        </div>
-      </div>
-
-      <div class="footer-bottom">
-        <div class="footer-legal">
-          <img src="assets/pluto-icon.png" alt="Pluto Icon" class="brand-icon" width="20" height="20" />
-          <span>Pluto for macOS. Designed for speed and native craft.</span>
-        </div>
-
-        <!-- Exact Apple Developer / CodeEdit Light | Dark | Auto Segmented Control -->
-        <div class="appearance-control" role="radiogroup" aria-label="Select a color scheme preference">
-          <button type="button" class="app-seg" data-scheme="light" role="radio" aria-checked="false">Light</button>
-          <button type="button" class="app-seg active" data-scheme="dark" role="radio" aria-checked="true">Dark</button>
-          <button type="button" class="app-seg" data-scheme="auto" role="radio" aria-checked="false">Auto</button>
-        </div>
-      </div>
-    </div>
-  </footer>
 
   <script src="script.js"></script>
 </body>

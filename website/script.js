@@ -1,48 +1,40 @@
 (() => {
-  // 1. Apple Developer / CodeEdit Light | Dark | Auto Control
+  // 1. Sharp Dark / Light Theme Toggle (Dark default)
   const root = document.documentElement;
-  const segButtons = document.querySelectorAll("[data-scheme]");
-  const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  const themeBtns = document.querySelectorAll("[data-scheme]");
 
-  function applyScheme(scheme) {
-    const resolved = scheme === "auto" ? (mediaQuery.matches ? "dark" : "light") : scheme;
-    root.setAttribute("data-theme", resolved);
-    segButtons.forEach((btn) => {
-      const active = btn.getAttribute("data-scheme") === scheme;
+  function applyTheme(theme) {
+    root.setAttribute("data-theme", theme);
+    themeBtns.forEach((btn) => {
+      const active = btn.getAttribute("data-scheme") === theme;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-checked", String(active));
     });
     try {
-      localStorage.setItem("pluto-scheme", scheme);
+      localStorage.setItem("pluto-brutalist-theme", theme);
     } catch (_) {}
   }
 
   const saved = (() => {
-    try { return localStorage.getItem("pluto-scheme"); } catch (_) { return null; }
+    try { return localStorage.getItem("pluto-brutalist-theme"); } catch (_) { return null; }
   })();
-  applyScheme(saved === "light" || saved === "dark" || saved === "auto" ? saved : "dark");
+  applyTheme(saved === "light" ? "light" : "dark");
 
-  segButtons.forEach((btn) => {
-    btn.addEventListener("click", () => applyScheme(btn.getAttribute("data-scheme") || "dark"));
+  themeBtns.forEach((btn) => {
+    btn.addEventListener("click", () => applyTheme(btn.getAttribute("data-scheme") || "dark"));
   });
 
-  mediaQuery.addEventListener("change", () => {
-    const cur = (() => {
-      try { return localStorage.getItem("pluto-scheme"); } catch (_) { return "dark"; }
-    })();
-    if (cur === "auto") applyScheme("auto");
-  });
-
-  // 2. Embedded Language Pack Explorer
+  // 2. Embedded 18-Pack Explorer
   const packs = [
     {
       id: "typescript",
       label: "TypeScript",
-      badge: "Multi-LSP · tsgo + oxlint",
+      sub: "tsgo + oxlint",
+      badge: "TSGO + OXLINT · OXFMT",
       toml: `[pack]
 id = "typescript"
 name = "TypeScript"
-kind = "language"
+version = "0.1.0"
 
 [language]
 extensions = ["ts", "tsx", "mts", "cts"]
@@ -52,10 +44,6 @@ tab_size = 2
 repository = "https://github.com/tree-sitter/tree-sitter-typescript"
 subpath = "typescript"
 symbol = "tree_sitter_typescript"
-
-[treesitter.queries]
-highlights = "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/<rev>/queries/typescript/highlights.scm"
-injections = "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/<rev>/queries/typescript/injections.scm"
 
 [[lsp]]
 name = "tsgo"
@@ -75,11 +63,12 @@ args = ["--stdin-filepath", "$FILE"]`
     {
       id: "python",
       label: "Python",
-      badge: "Multi-LSP · ty + ruff",
+      sub: "ty + ruff",
+      badge: "TY + RUFF",
       toml: `[pack]
 id = "python"
 name = "Python"
-kind = "language"
+version = "0.1.0"
 
 [language]
 extensions = ["py", "pyi"]
@@ -105,40 +94,14 @@ command = "ruff"
 args = ["format", "--stdin-filename", "$FILE", "-"]`
     },
     {
-      id: "swift",
-      label: "Swift",
-      badge: "sourcekit-lsp · swift-format",
-      toml: `[pack]
-id = "swift"
-name = "Swift"
-kind = "language"
-
-[language]
-extensions = ["swift"]
-tab_size = 4
-
-[treesitter]
-repository = "https://github.com/alex-pinkus/tree-sitter-swift"
-symbol = "tree_sitter_swift"
-
-[[lsp]]
-name = "sourcekit-lsp"
-binary = "xcrun"
-args = ["sourcekit-lsp"]
-root_markers = ["Package.swift", ".git"]
-
-[formatter]
-command = "xcrun"
-args = ["swift-format", "format"]`
-    },
-    {
       id: "rust",
       label: "Rust",
-      badge: "rust-analyzer · rustfmt",
+      sub: "rust-analyzer",
+      badge: "RUST-ANALYZER · RUSTFMT",
       toml: `[pack]
 id = "rust"
 name = "Rust"
-kind = "language"
+version = "0.1.0"
 
 [language]
 extensions = ["rs"]
@@ -162,13 +125,42 @@ command = "rustfmt"
 args = ["--edition", "2024"]`
     },
     {
+      id: "swift",
+      label: "Swift",
+      sub: "sourcekit-lsp",
+      badge: "SOURCEKIT-LSP · SWIFT-FORMAT",
+      toml: `[pack]
+id = "swift"
+name = "Swift"
+version = "0.1.0"
+
+[language]
+extensions = ["swift"]
+tab_size = 4
+
+[treesitter]
+repository = "https://github.com/alex-pinkus/tree-sitter-swift"
+symbol = "tree_sitter_swift"
+
+[[lsp]]
+name = "sourcekit-lsp"
+binary = "xcrun"
+args = ["sourcekit-lsp"]
+root_markers = ["Package.swift", ".git"]
+
+[formatter]
+command = "xcrun"
+args = ["swift-format", "format"]`
+    },
+    {
       id: "go",
       label: "Go",
-      badge: "gopls · gofmt",
+      sub: "gopls",
+      badge: "GOPLS · GOFMT",
       toml: `[pack]
 id = "go"
 name = "Go"
-kind = "language"
+version = "0.1.0"
 
 [language]
 extensions = ["go"]
@@ -189,11 +181,12 @@ command = "gofmt"`
     {
       id: "cpp",
       label: "C / C++",
-      badge: "clangd · clang-format",
+      sub: "clangd",
+      badge: "CLANGD · CLANG-FORMAT",
       toml: `[pack]
 id = "cpp"
 name = "C / C++"
-kind = "language"
+version = "0.1.0"
 
 [language]
 extensions = ["c", "h", "cc", "cpp", "hpp", "m", "mm"]
@@ -214,24 +207,21 @@ command = "clang-format"`
     {
       id: "markdown",
       label: "Markdown",
-      badge: "soft_wrap = true · Injections",
+      sub: "soft_wrap",
+      badge: "SOFT_WRAP = TRUE",
       toml: `[pack]
 id = "markdown"
 name = "Markdown"
-kind = "language"
+version = "0.1.0"
 
 [language]
 extensions = ["md", "mdx"]
-soft_wrap = true
+soft_wrap = true # Per-language override
 
 [treesitter]
 repository = "https://github.com/tree-sitter-grammars/tree-sitter-markdown"
 subpath = "tree-sitter-markdown"
 symbol = "tree_sitter_markdown"
-
-[treesitter.queries]
-highlights = "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/<rev>/queries/markdown/highlights.scm"
-injections = "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/<rev>/queries/markdown/injections.scm"
 
 [[lsp]]
 name = "marksman"
@@ -241,9 +231,9 @@ args = ["server"]`
     {
       id: "more",
       label: "+11 More",
-      badge: "All Dormant by Default",
-      toml: `# Additional embedded language packs in Resources/Packs/:
-# All ship dormant and install nothing until enabled in Pluto.
+      sub: "zig · lua · web",
+      badge: "18 TOTAL PACKS",
+      toml: `# Additional embedded packs in resources/packs/ (all dormant until enabled):
 
 - javascript (tsgo + oxlint · oxfmt)
 - json       (vscode-json-language-server)
@@ -280,47 +270,47 @@ args = ["server"]`
       .join("\n");
   }
 
-  const pillsContainer = document.getElementById("packPills");
-  const packFileTitle = document.getElementById("packFileTitle");
-  const packMetaBadge = document.getElementById("packMetaBadge");
-  const packCodeOutput = document.getElementById("packCodeOutput");
+  const tilesEl = document.getElementById("packTiles");
+  const packTitleEl = document.getElementById("packFileTitle");
+  const packBadgeEl = document.getElementById("packMetaBadge");
+  const packCodeEl = document.getElementById("packCodeOutput");
 
   function renderPack(pack) {
-    if (packFileTitle) {
-      packFileTitle.textContent = pack.id === "more"
-        ? "Resources/Packs/ (Embedded Catalog)"
-        : `Resources/Packs/${pack.id}/pack.toml`;
+    if (packTitleEl) {
+      packTitleEl.textContent = pack.id === "more"
+        ? "resources/packs/ · embedded catalog"
+        : `resources/packs/${pack.id}/pack.toml`;
     }
-    if (packMetaBadge) packMetaBadge.textContent = pack.badge;
-    if (packCodeOutput) packCodeOutput.innerHTML = highlightToml(pack.toml);
+    if (packBadgeEl) packBadgeEl.textContent = pack.badge;
+    if (packCodeEl) packCodeEl.innerHTML = highlightToml(pack.toml);
   }
 
-  if (pillsContainer) {
-    packs.forEach((pack, index) => {
+  if (tilesEl) {
+    packs.forEach((pack, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = `pack-pill${index === 0 ? " active" : ""}`;
-      btn.textContent = pack.label;
+      btn.className = `pack-tile${idx === 0 ? " active" : ""}`;
       btn.setAttribute("role", "tab");
-      btn.setAttribute("aria-selected", String(index === 0));
+      btn.setAttribute("aria-selected", String(idx === 0));
+      btn.innerHTML = `<span>${pack.label}</span><small>${pack.sub}</small>`;
       btn.addEventListener("click", () => {
-        pillsContainer.querySelectorAll(".pack-pill").forEach((el) => {
+        tilesEl.querySelectorAll(".pack-tile").forEach((el) => {
           const active = el === btn;
           el.classList.toggle("active", active);
           el.setAttribute("aria-selected", String(active));
         });
         renderPack(pack);
       });
-      pillsContainer.appendChild(btn);
+      tilesEl.appendChild(btn);
     });
     renderPack(packs[0]);
   }
 
-  // 3. Copy-to-Clipboard
+  // 3. Copy Buttons
   document.querySelectorAll("[data-copy-target]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const targetId = btn.getAttribute("data-copy-target");
-      const el = targetId ? document.getElementById(targetId) : null;
+      const id = btn.getAttribute("data-copy-target");
+      const el = id ? document.getElementById(id) : null;
       if (!el) return;
       try {
         await navigator.clipboard.writeText(el.innerText);
