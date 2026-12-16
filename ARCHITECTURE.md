@@ -8,10 +8,10 @@ Pluto is a fast, minimal, macOS-native code editor built with **Rust and GPUI (`
 
 | Area | Decision |
 | --- | --- |
-| **Platform** | macOS 27.0+ only (`aarch64-apple-darwin`, Metal via GPUI; no cross-platform portability overhead) |
+| **Platform** | macOS 27.0+ only (`aarch64-apple-darwin`, Metal via GPUI; `CFBundleIdentifier`: `dev.zerolimits.pluto`; `0BSD` license; no cross-platform portability overhead) |
 | **Stack** | **Rust + GPUI** via **`gpui-kit`** (75+ GPU-accelerated UI primitives, docking/splits, AccessKit accessibility) + custom GPUI elements for the code editor, diff viewer, and terminal canvases |
 | **Dependencies** | Idiomatic, battle-tested Rust crates (`gpui-kit`, `ropey`, `tree-sitter`, `libghostty-vt`, `toml` + `serde`, `ignore`, `nucleo-matcher`, `similar`, `notify`, `lsp-types`, `tokio`); hand-roll only if profiling shows a bottleneck |
-| **Build & Packaging** | Cargo multi-crate workspace (`Cargo.toml`) + `Makefile` (`make build`, `make test`, `make app`, `make install` → `/Applications/Pluto.app` + `/usr/local/bin/pluto` CLI symlink, UTI "Open With Pluto", programmatic `AppIcon.icns`, ad-hoc `codesign`) |
+| **Build & Packaging** | Cargo multi-crate workspace (`Cargo.toml` + committed `Cargo.lock`) + `Makefile` (`make build`, `make test`, `make app`, `make install` → `/Applications/Pluto.app` + `/usr/local/bin/pluto` CLI symlink, UTI "Open With Pluto", programmatic CoreGraphics/SVG `AppIcon.icns` generated at build time, ad-hoc `codesign`) + `.github/workflows/ci.yml` (`cargo test` & `cargo clippy` on `macos-latest`) |
 | **Visual Chrome** | Zed-style unified GPUI titlebar (macOS traffic lights, document title, `Code \| Git` mode switch, activity spinner) + subtle macOS vibrancy (`WindowBackgroundAppearance::Blurred`) in the sidebar + slim bottom status bar + subtle top editor breadcrumb bar |
 | **Document Model** | UTF-8 B-tree Rope (`ropey`, with O(log n) byte/char/UTF-16/line indexing and O(1) CoW `.clone()` snapshots) |
 | **Editing & Keybinds** | Standard macOS editing + multi-cursor + Zed-style keybinds (no modal Vim mode); SF Mono 13pt, 1.45 line height default |
@@ -31,9 +31,15 @@ Pluto is organized as a multi-crate Cargo workspace so core subsystems can be un
 
 ```text
 pluto/
+├── .github/workflows/
+│   ├── ci.yml                   # macOS-latest CI running cargo test & cargo clippy
+│   └── deploy-website.yml       # GitHub Pages deployment for website/
+├── LICENSE                      # 0BSD license
 ├── Cargo.toml                   # Workspace manifest
+├── Cargo.lock                   # Committed for reproducible builds
 ├── Makefile                     # make build / test / app / install
 ├── scripts/
+│   ├── gen-icon.swift           # Programmatically generates AppIcon.icns via CoreGraphics + iconutil
 │   └── bundle.sh                # Assembles Pluto.app (Info.plist, AppIcon.icns, embedded packs, ad-hoc codesign)
 ├── resources/
 │   ├── Info.plist
@@ -272,7 +278,7 @@ package = "oxfmt"
 - **File Explorer Sidebar (`Cmd+B`)**: Backed by debounced `notify` (macOS FSEvents, ~100ms) directory watching (skipping circular symlinks, rendering symlinks with a subtle badge); shows dotfiles and `.gitignore`-d entries dimmed (hiding `.git` and `.DS_Store`), with full file management (new file/folder, inline rename, drag-and-drop move, move to Trash via `Cmd+Backspace`, Reveal in Finder, Copy Path / Relative Path).
 - **Fuzzy File Finder (`Cmd+P`) & Command Palette (`Cmd+Shift+P`)**: Floating modal overlay backed by `nucleo-matcher` on a background thread; excludes `.gitignore`-d files by default with a quick toggle.
 - **Project Search & Replace (`Cmd+Shift+F`)**: Opens as a dedicated editor tab (Zed-style) backed by `ignore` (parallel `.gitignore`-aware walker) + `regex`, literal/regex/case/whole-word & glob filters, multi-line match previews, and batch replace across open buffers and disk files (no external `rg` dependency required).
-- **Bottom Drawer (Ghostty Terminal & Diagnostics)**: Collapsible bottom drawer (`Cmd+J` / ``Ctrl+` `` for Terminal, `Cmd+Shift+M` for Diagnostics) that can be full-screened (`Shift+Esc`, Zed-style). The Terminal tab uses `libghostty-vt` + `portable-pty` rendered directly in GPUI at 120Hz with multiple terminal tabs, appearance/font/zoom sync, and launches the user's login shell (`$SHELL -l`) in the active workspace root with `TERM_PROGRAM=pluto`.
+- **Bottom Drawer (Ghostty Terminal & Diagnostics)**: Collapsible bottom drawer (`Cmd+J` / ``Ctrl+` `` for Terminal, `Cmd+Shift+M` for Diagnostics) that can be full-screened (`Shift+Esc`, Zed-style). The Terminal tab uses `libghostty-vt` (preferring a crate with prebuilt macOS `arm64` binaries so `zig` isn't required unless compiling from source) + `portable-pty` rendered directly in GPUI at 120Hz with multiple terminal tabs, appearance/font/zoom sync, and launches the user's login shell (`$SHELL -l`) in the active workspace root with `TERM_PROGRAM=pluto`.
 - **Git Integration (Ambient + Dedicated Lazygit-Style Git View)**:
   - Backed asynchronously by the system `git` CLI (respecting `.gitconfig`, SSH keys, and GPG signing with zero C dependencies).
   - **In Editor View (Ambient)**: Branch indicator in status bar, file explorer status badges, live gutter diff hunks + scrollbar markers, and inline hunk preview/stage/revert popover.
@@ -295,7 +301,7 @@ package = "oxfmt"
 
 - **Paths & Hierarchy**:
   - `~/.config/pluto/config.toml` — global editor settings (font, size, line height, tab width, rulers, enabled packs list, format-on-save, LSP overrides)
-  - `~/.config/pluto/keymap.toml` — Zed-style context-aware keybindings (`Global`, `Editor`, `Sidebar`, `Terminal`, `Palette`, `GitView`)
+  - `~/.config/pluto/keymap.toml` — Zed-style context tables (`[Global]`, `[Editor]`, `[Sidebar]`, `[Terminal]`, `[Palette]`, `[GitView]`), mapping key strings/chords to action identifiers (e.g. `"cmd-k cmd-right" = "pane::split_right"`, `"cmd-p" = "workspace::open_file_finder"`)
   - **`.pluto/config.toml`** — optional per-workspace config overrides layered on top of global `config.toml`
 - **Bootstrapping**: `~/.config/pluto/` is left untouched on first launch until the user opens Settings (`Cmd+,`), edits keymaps, or enables a pack—at which point Pluto writes cleanly commented default `config.toml` / `keymap.toml` files.
 - **TOML Parsing**: Powered by `toml` + `serde`.
@@ -304,6 +310,7 @@ package = "oxfmt"
   - Uses built-in **Xcode Default Light** and **Xcode Default Dark** syntax highlighting palettes (no custom theme config or theme files).
   - Syntax colors map directly to hierarchical Tree-sitter/`nvim-treesitter` capture keys (e.g., `@function.call` falls back to `@function`, `@keyword.return` falls back to `@keyword`). LSP semantic token types/modifiers map onto the exact same capture hierarchy so highlighting stays unified.
 - **Live Reload**: `notify` (FSEvents) watches `config.toml` and `keymap.toml` and pushes updated immutable snapshots to all open windows immediately.
+- **Logging & Diagnostics**: Structured `tracing` logs written to `~/Library/Logs/Pluto/pluto.log` (LSP stderr, `clang` grammar builds, Git CLI errors, pack downloads) plus an in-memory ring buffer viewable via Command Palette (`View Pluto Logs` / `View LSP Logs`).
 - **Appearance Switching**: Observes macOS system appearance via GPUI (`WindowAppearance`) to automatically switch between Xcode Default Light and Xcode Default Dark.
 
 ---
@@ -313,8 +320,8 @@ package = "oxfmt"
 Pluto v1.0 is built as a complete, cohesive system in a single end-to-end delivery:
 
 ### Core & Infrastructure
-- [ ] Cargo workspace (`Cargo.toml` targeting `aarch64-apple-darwin` / macOS 27.0+ with `gpui-kit`, `ropey`, `tree-sitter`, `libghostty-vt`, `portable-pty`, `toml`, `serde`, `ignore`, `nucleo-matcher`, `similar`, `notify`, `lsp-types`, `tokio`)
-- [ ] `Makefile` (`make build`, `make test`, `make app`, `make install`) generating programmatic `AppIcon.icns` (minimalist macOS squircle, deep cosmic indigo/slate gradient, stylized Pluto planet + tilted orbit ring), assembling ad-hoc signed `build/Pluto.app` with UTI "Open With Pluto" associations, and installing to `/Applications/Pluto.app` + `/usr/local/bin/pluto`
+- [ ] Cargo workspace (`Cargo.toml` + committed `Cargo.lock`, `0BSD` `LICENSE`, `CFBundleIdentifier` `dev.zerolimits.pluto`, targeting `aarch64-apple-darwin` / macOS 27.0+ with `gpui-kit`, `ropey`, `tree-sitter`, `libghostty-vt`, `portable-pty`, `toml`, `serde`, `ignore`, `nucleo-matcher`, `similar`, `notify`, `lsp-types`, `tokio`, `tracing`)
+- [ ] `Makefile` (`make build`, `make test`, `make app`, `make install`) generating programmatic CoreGraphics/SVG `AppIcon.icns` at build time (minimalist macOS squircle, deep cosmic indigo/slate gradient, stylized Pluto planet + tilted orbit ring), assembling ad-hoc signed `build/Pluto.app` with UTI "Open With Pluto" associations, and installing to `/Applications/Pluto.app` + `/usr/local/bin/pluto`, plus `.github/workflows/ci.yml` (`cargo test` & `cargo clippy` on `macos-latest`)
 - [ ] `pluto_core`: `TextBuffer` over `ropey`, `SelectionSet`, multi-cursor editing, undo/redo, auto-closing pairs, indentation detection, LF/CRLF preservation, lossy non-UTF-8 preview, large-file guardrails, Hot Exit
 - [ ] `pluto_config`: `toml`/`serde` config & `.pluto/config.toml` layering (SF Mono 13pt / 1.45 defaults), `keymap.toml` (including `[GitView]`), built-in Xcode Default Light & Dark hierarchical `@capture` syntax palettes, live reload, automatic macOS light/dark appearance switching
 
