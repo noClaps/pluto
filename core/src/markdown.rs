@@ -16,10 +16,16 @@ pub struct Caption {
     pub html: String,
 }
 #[derive(Serialize)]
+pub struct Math {
+    pub tex: String,
+    pub display: bool,
+}
+#[derive(Serialize)]
 pub struct Page {
     pub html: String,
     pub code: Vec<Code>,
     pub captions: Vec<Caption>,
+    pub math: Vec<Math>,
 }
 
 fn options() -> Options<'static> {
@@ -71,10 +77,18 @@ pub fn render(text: &str) -> Page {
     let root = parse_document(&arena, text, &options);
     let mut plain = options.clone();
     plain.render.sourcepos = false;
-    let (mut code, mut captions) = (vec![], vec![]);
+    let (mut code, mut captions, mut math) = (vec![], vec![], vec![]);
     for node in root.descendants() {
         let data = node.data();
         match &data.value {
+            NodeValue::Math(m) => math.push(Math {
+                tex: m.literal.clone(),
+                display: m.display_math,
+            }),
+            NodeValue::CodeBlock(b) if b.info == "math" => math.push(Math {
+                tex: b.literal.clone(),
+                display: true,
+            }),
             NodeValue::CodeBlock(b) if !b.info.is_empty() => code.push(Code {
                 language: b.info.split([' ', ',', '{']).next().unwrap_or("").into(),
                 text: b.literal.clone(),
@@ -97,6 +111,7 @@ pub fn render(text: &str) -> Page {
         html: html(root, &options),
         code,
         captions,
+        math,
     }
 }
 

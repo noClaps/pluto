@@ -1,6 +1,8 @@
 import AppKit
 import CodeEditTextView
 import PDFKit
+import SwaTex
+import SwaTexRender
 import XCTest
 
 @testable import PlutoApp
@@ -541,8 +543,11 @@ extension AppTests {
         let v = e.textView
         put(e, "last")
         func tables() -> [LiveTable] { marks(e).compactMap { $0.mark as? LiveTable } }
+        XCTAssertTrue(spin(20) { tables().count == 3 })
         XCTAssertTrue(
-            spin(20) { tables().count == 3 && self.marks(e).first { $0.mark is LiveTable }!.mark.key.hasSuffix(" 1") })
+            tables()[0].cells.joined().contains {
+                $0.text.containsAttachments(in: .init(location: 0, length: $0.text.length))
+            }, "the formula")
         func source() -> String { e.document.text.substring(with: marks(e).first { $0.mark is LiveTable }!.range) }
         XCTAssertEqual(source(), t)
         let a = tables()[0]
@@ -586,20 +591,41 @@ extension AppTests {
         e.document.isLive = false
         XCTAssertTrue(tables().isEmpty)
     }
-    /// Formulas come from another process. Losing it only means a new one.
-    func testFormulasSurviveTheirHelper() throws {
-        XCTAssertNotNil(MathPictures.program)
-        let m = MathPictures.shared
-        func made(_ t: String) -> Bool {
-            let k = MathPictures.Key(tex: t, display: false, size: 13, dark: true)
-            return spin(20) { m.picture(k) != nil } && (m.picture(k) ?? nil) != nil
+    func testFormulas() throws {
+        func made(_ t: String, _ display: Bool = false) -> MathPictures.Picture? {
+            MathPictures.shared.picture(.init(tex: t, display: display, size: 13, dark: true))
         }
-        XCTAssertTrue(made("a^{17}"))
-        XCTAssertFalse(made("\\frac{"), "it is wrong")
-        let p = try XCTUnwrap(m.helperForTests)
-        p.terminate()
-        XCTAssertTrue(spin { !p.isRunning })
-        XCTAssertTrue(made("b^{18}"))
-        XCTAssertFalse(m.helperForTests === p)
+        let p = try XCTUnwrap(made("a^{17}"))
+        XCTAssertTrue(p.baseline > 5 && p.baseline < p.size.height)
+        XCTAssertNil(made("\\frac{"), "it is wrong")
+        XCTAssertNil(made("\\nothing"))
+        XCTAssertGreaterThan(try XCTUnwrap(made("\\sum_a^b", true)).size.height, 30)
+        // KaTeX's own letters, not the ones that stand in for them.
+        for id in FontId.allCases where ![.cjkRegular, .cjkFallback, .emojiFallback].contains(id) {
+            let font = KaTeXFontProvider.shared.font(for: id, size: 12)
+            XCTAssertTrue((CTFontCopyFamilyName(font) as String).hasPrefix("KaTeX"), id.rawValue)
+        }
+        // The number of an equation stands apart from it.
+        let one = try XCTUnwrap(made("x", true)).size.width
+        let number = try XCTUnwrap(made("(1)", true)).size.width
+        XCTAssertGreaterThan(try XCTUnwrap(made("x \\tag{1}", true)).size.width, one + number + 8)
+        // Equations have no numbers of their own, only those given with \tag.
+        for (n, columns) in [("equation", ""), ("align", ""), ("gather", ""), ("alignat", "{1}")] {
+            func lines(_ name: String, _ end: String = "") -> String {
+                "\\begin{\(name)}\(columns) x = y \(end) \\end{\(name)}"
+            }
+            let plain = try XCTUnwrap(made(lines(n), true), n).size.width
+            XCTAssertEqual(plain, try XCTUnwrap(made(lines(n + "*"), true), n).size.width, n)
+            XCTAssertGreaterThan(try XCTUnwrap(made(lines(n, "\\tag{7}"), true), n).size.width, plain + number, n)
+            guard case .success(let a) = MathPictures.svg(lines(n), display: true),
+                case .success(let b) = MathPictures.svg(lines(n + "*"), display: true)
+            else { return XCTFail(n) }
+            XCTAssertEqual(a, b, n)
+        }
+        guard case .success(let svg) = MathPictures.svg("a < b \\color{red} c", display: false) else {
+            return XCTFail()
+        }
+        XCTAssertTrue(svg.contains("currentColor") && svg.contains("&lt;") && svg.contains("rgba(255,0,0,1)"), svg)
+        guard case .failure = MathPictures.svg("\\frac{", display: false) else { return XCTFail() }
     }
 }

@@ -17,7 +17,7 @@ const ATTRIBUTES = new Set(
 )
 const page = document.getElementById("page"),
   post = (m) => webkit.messageHandlers.pluto.postMessage(m)
-let state = { base: "", root: "", remote: false, colours: {}, captions: {} },
+let state = { base: "", root: "", remote: false, colours: {}, captions: {}, math: {} },
   marks = null
 
 function clean(root) {
@@ -68,20 +68,12 @@ function finish(root) {
     i.replaceWith(b)
   }
   for (const m of root.querySelectorAll("[data-math-style]")) {
-    const tex = m.textContent,
-      block = m.closest("pre") || m,
+    const block = m.closest("pre") || m,
       to = document.createElement(m.dataset.mathStyle === "display" ? "div" : "span")
-    try {
-      katex.render(tex, to, {
-        displayMode: m.dataset.mathStyle === "display",
-        throwOnError: true,
-        trust: false,
-        strict: "ignore",
-      })
-    } catch (e) {
+    if (!formula(m, to)) {
       to.className = "wrong"
-      to.textContent = tex
-      to.title = String(e.message || e)
+      to.textContent = m.textContent
+      to.title = state.math[mathKey(m)]?.wrong || ""
     }
     if (block.dataset.sourcepos) to.dataset.sourcepos = block.dataset.sourcepos
     block.replaceWith(to)
@@ -115,10 +107,19 @@ function finish(root) {
   }
 }
 function mathIn(s) {
-  for (const m of s.querySelectorAll("[data-math-style]"))
-    try {
-      katex.render(m.textContent, m, { throwOnError: true, trust: false, strict: "ignore" })
-    } catch {}
+  for (const m of s.querySelectorAll("[data-math-style]")) formula(m, m)
+}
+const mathKey = (m) => m.dataset.mathStyle + "\n" + m.textContent
+/// Puts the drawing of a formula into an element. Pluto made it, with the formula's own text escaped.
+function formula(m, to) {
+  const tex = m.textContent,
+    svg = state.math[mathKey(m)]?.svg
+  if (!svg) return false
+  to.className = m.dataset.mathStyle === "display" ? "math display" : "math"
+  to.innerHTML = svg
+  to.firstChild.setAttribute("role", "img")
+  to.firstChild.setAttribute("aria-label", tex.trim())
+  return true
 }
 
 let last = []

@@ -1,4 +1,5 @@
 import AppKit
+import SwaTexRender
 
 /// Every size worth arguing about lives here.
 enum Metrics {
@@ -278,6 +279,18 @@ enum Resources {
         }
         return URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(
             path: "Resources")  // running from source
+    }()
+    /// KaTeX's fonts, which come with SwaTex.
+    static let mathFonts: URL = {
+        let places = [Bundle.main.resourceURL, Bundle(for: KaTeXFontProvider.self).resourceURL, Bundle.main.bundleURL]
+        for p in places {
+            if let b = p.flatMap({ Bundle(url: $0.appending(path: "SwaTex_SwaTexRender.bundle")) }),
+                let r = b.resourceURL
+            {
+                return r.appending(path: "Fonts").standardizedFileURL
+            }
+        }
+        fatalError("SwaTex's fonts are missing")
     }()
     static func url(_ path: String) -> URL? {
         let u = root.appending(path: path)

@@ -17,8 +17,10 @@ final class PreviewFiles: NSObject, WKURLSchemeHandler {
         let id = ObjectIdentifier(t)
         stopped.remove(id)
         let app = u.host() == "app"
-        let root = Resources.root.standardizedFileURL
-        let file = (app ? root.appending(path: String(u.path.dropFirst())) : URL(filePath: u.path)).standardizedFileURL
+        let fonts = app && u.path.hasPrefix("/fonts/")
+        let root = (fonts ? Resources.mathFonts : Resources.root).standardizedFileURL
+        let path = String(u.path.dropFirst(fonts ? 7 : 1))
+        let file = (app ? root.appending(path: path) : URL(filePath: u.path)).standardizedFileURL
         let type = UTType(filenameExtension: file.pathExtension)
         guard app ? file.path.hasPrefix(root.path + "/") : type?.conforms(to: .image) ?? false else {
             t.didFailWithError(URLError(.noPermissionsToReadFile))
@@ -189,6 +191,15 @@ final class PreviewView: NSView, DocumentObserver, WKNavigationDelegate, WKScrip
         let base = (document.url?.deletingLastPathComponent() ?? window_?.root)?.path ?? "/"
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let p = Core.markdown(text) else { return }
+            var math: [String: [String: String]] = [:]
+            for m in p.math {
+                let key = (m.display ? "display" : "inline") + "\n" + m.tex
+                if math[key] != nil { continue }
+                switch MathPictures.svg(m.tex, display: m.display) {
+                case .success(let s): math[key] = ["svg": s]
+                case .failure(let e): math[key] = ["wrong": e.message]
+                }
+            }
             DispatchQueue.main.async {
                 guard let self else { return }
                 let state: [String: Any] = [
@@ -198,6 +209,7 @@ final class PreviewView: NSView, DocumentObserver, WKNavigationDelegate, WKScrip
                             Self.coloured(c.text, c.language).map { (c.language + "\n" + c.text, $0) }
                         }
                     ) { a, _ in a }, "captions": Dictionary(p.captions.map { ($0.position, $0.html) }) { a, _ in a },
+                    "math": math,
                 ]
                 self.web.callAsyncJavaScript(
                     "update(html, state)", arguments: ["html": p.html, "state": state], in: nil, in: .page

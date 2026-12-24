@@ -17,7 +17,10 @@ let grammars: [(name: String, path: String, scanner: Bool)] = [
 let package = Package(
     name: "Pluto",
     platforms: [.macOS("27.0")],
-    dependencies: [.package(path: "Packages/CodeEditTextView")],
+    dependencies: [
+        .package(path: "Packages/CodeEditTextView"),
+        .package(url: "https://github.com/PhraseHQ/SwaTex", exact: "0.6.0"),
+    ],
     targets: [
         // Only the header: the code comes with the Rust core, so there is one copy of the parser.
         .systemLibrary(name: "TreeSitter", path: "Packages/TreeSitter/include"),
@@ -32,7 +35,11 @@ let package = Package(
                 "https://github.com/Lakr233/libghostty-spm/releases/download/upstream.e92100b9874c/GhosttyKit.xcframework.zip",
             checksum: "a80aeef0fe520f19d394a0cb692ec02070e7a63987d6fc3305d7bb1ca6dc97aa"),
         .target(
-            name: "PlutoApp", dependencies: ["TreeSitter", "Grammars", "PlutoCore", "CodeEditTextView", "libghostty"],
+            name: "PlutoApp",
+            dependencies: [
+                "TreeSitter", "Grammars", "PlutoCore", "CodeEditTextView", "libghostty",
+                .product(name: "SwaTexRender", package: "SwaTex"),
+            ],
             path: "App",
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
@@ -42,10 +49,9 @@ let package = Package(
         ),
         .executableTarget(
             name: "Pluto", dependencies: ["PlutoApp"], path: "Main", swiftSettings: [.swiftLanguageMode(.v5)]),
-        // A helper that the app keeps running to draw formulas.
-        .executableTarget(name: "Formulas", path: "Formulas", swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(
-            name: "PlutoTests", dependencies: ["PlutoApp", "Formulas"], path: "Tests",
+            name: "PlutoTests", dependencies: ["PlutoApp", .product(name: "SwaTexRender", package: "SwaTex")],
+            path: "Tests",
             swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
         + grammars.map { g in

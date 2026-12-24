@@ -79,9 +79,9 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 - Markdown text has no syntax colours, headings included, and its own characters, such as `#` and `**`, are a little dimmer than the text. Links keep theirs, and so does the code inside code blocks.
 - Live Markdown, on by default with a menu item for plain source: styled source first, then hiding syntax away from the cursor with math and images drawn in place. Prose is in the system's sans serif font, San Francisco. Code and formulas stay monospaced. Tables are drawn as tables, with sans serif contents. Math syntax itself is not hidden, and its brackets are not coloured. Math and code blocks are highlighted with their own language's grammar.
 - What the cursor touches shows its source: one bold word, one formula, or the whole line for headings, pictures and display math. A table shows its source, monospaced, while the cursor is in it, and a click on a cell puts the cursor in that cell's source. View > Live Markdown switches one file, and is remembered with its tab. ⌘-click follows links.
-- Formulas are drawn by a small helper program, so that starting a web view for them never holds up the editor.
+- Formulas are drawn by SwaTex, in the editor as pictures and in the preview as SVG, so both look the same. Equations are not numbered, except by `\tag`.
 - Images show alt text as a centred grey caption that may contain inline Markdown.
-- Preview: GitHub's Markdown, highlighted code, KaTeX, 720 pt wide, scroll-synced, as a tab (⇧⌘V) or split (⌥⌘V). ⌘+, ⌘− and ⌘0 zoom the preview that has the focus.
+- Preview: GitHub's Markdown, highlighted code, math, 720 pt wide, scroll-synced, as a tab (⇧⌘V) or split (⌥⌘V). ⌘+, ⌘− and ⌘0 zoom the preview that has the focus.
 - LaTeX: highlighting, language server and math features. No preview.
 - Typst: preview through tinymist as you type, fit to width, white pages, using the project's main file, set by right-clicking a file in the tree. When it does not compile, the last good pages stay, with the error above them. Export (⇧⌘E) through the `typst` command to PDF, SVG or PNG, with its options in the save dialog. Pictures are one file per page, numbered unless there is only one. HTML once stable. Warn if the two versions differ.
 
@@ -148,6 +148,6 @@ To try the servers Pluto downloads: run `testDownloading`, then the `testOwn…`
 ## Bundled components
 
 - libghostty: a prebuilt framework, pinned with its checksum in `Package.swift`. Terminfo and shell integration are in `Resources/terminal`.
-- KaTeX in `Resources`, comrak 1.4.0 in the core.
+- SwaTex 0.6.0, a normal dependency that brings KaTeX's fonts, comrak 1.4.0 in the core.
 
 The `testRealTypst…` tests try preview and export against the real programs when `PLUTO_TINYMIST` and `PLUTO_TYPST` name them.

@@ -5,9 +5,9 @@ struct MathRange: Equatable { var range: NSRange, display: Bool }
 
 /// Finds math in Markdown and LaTeX by reading the text, which still works while it is half typed.
 enum MathScan {
-    /// Every command KaTeX knows, in order, without the backslash.
+    /// Every command that can be drawn, in order, without the backslash.
     private static let commands: [String] =
-        (Resources.url("katex/commands.txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "").split(
+        (Resources.url("math/commands.txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "").split(
             separator: "\n"
         ).map(String.init)
     private static func first(_ p: String) -> Int {
@@ -289,14 +289,11 @@ enum MathScan {
 final class MathPreview {
     static let shared = MathPreview()
     private let picture = NSImageView(), panel = FloatPanel()
-    private var wanted: (key: MathPictures.Key, rect: NSRect)?, observer: Any?
+    private var wanted: (key: MathPictures.Key, rect: NSRect)?
     private(set) weak var owner: Assist?
     private init() {
         picture.imageScaling = .scaleNone
         picture.imageAlignment = .alignTopLeft
-        observer = NotificationCenter.default.addObserver(forName: MathPictures.changed, object: nil, queue: nil) {
-            [weak self] _ in self?.draw()
-        }
     }
     func show(_ tex: String, display: Bool, over r: NSRect, for a: Assist) {
         guard !tex.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -314,9 +311,9 @@ final class MathPreview {
         )
         draw()
     }
-    /// Until a formula is drawn, and while it is half-typed and cannot be, the last picture stays.
+    /// While a formula is half-typed and cannot be drawn, the last picture stays.
     private func draw() {
-        guard let wanted, let w = owner?.window, case .some(.some(let p)) = MathPictures.shared.picture(wanted.key)
+        guard let wanted, let w = owner?.window, let p = MathPictures.shared.picture(wanted.key)
         else { return }
         picture.image = p.image
         panel.show(

@@ -161,9 +161,6 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
             colour()
             if document.language?.id == "markdown" { live.refresh() }
             loadBase()
-            if ["markdown", "latex"].contains(document.language?.id) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MathPictures.shared.warmUp() }
-            }
         } else {
             madeAssist?.close()
         }

@@ -2,129 +2,6 @@ import AppKit
 import CodeEditTextView
 import TreeSitter
 
-/// Pictures of formulas for the editor, drawn many at a time by the helper in `Formulas` and kept.
-final class MathPictures {
-    struct Key: Hashable { var tex: String, display: Bool, size: CGFloat, dark: Bool }
-    struct Picture { var image: NSImage, size: NSSize, baseline: CGFloat }
-    private struct Drawn: Decodable { var png: Data, width: Double, height: Double, baseline: Double }
-    static let shared = MathPictures(), changed = Notification.Name("PlutoMathPictures")
-    private var waiting: [Key] = [], asked: [Key] = [], done: [Key: Picture?] = [:], failures = 0
-    private var helper: Process?, input: FileHandle?, starting = false
-    private let queue = DispatchQueue(label: "formulas", qos: .userInitiated)
-    static let program: URL? = [
-        Bundle.main.bundleURL.appending(path: "Contents/Helpers/Formulas"),
-        Bundle.main.executableURL?.deletingLastPathComponent().appending(path: "Formulas"),
-        Bundle(for: MathPictures.self).bundleURL.deletingLastPathComponent().appending(path: "Formulas"),
-    ]
-    .compactMap { $0 }.first { FileManager.default.isExecutableFile(atPath: $0.path) }
-    /// Starts the helper, which takes a moment, so that it is ready for the first formula.
-    func warmUp() {
-        guard helper == nil, !starting, failures < 3, let program = Self.program else { return }
-        starting = true
-        queue.async { [self] in
-            let p = Process()
-            let into = Pipe()
-            let out = Pipe()
-            p.executableURL = program
-            p.arguments = [Resources.root.appending(path: "katex").path]
-            p.standardInput = into
-            p.standardOutput = out
-            p.standardError = FileHandle.nullDevice
-            // Writing to a helper that is gone must not end Pluto.
-            _ = fcntl(into.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-            let ok = (try? p.run()) != nil
-            DispatchQueue.main.async { [self] in
-                starting = false
-                guard ok else {
-                    ended()
-                    return
-                }
-                helper = p
-                input = into.fileHandleForWriting
-                next()
-            }
-            guard ok else { return }
-            Thread.detachNewThread {
-                var rest = Data()
-                while case let d = out.fileHandleForReading.availableData, !d.isEmpty {
-                    rest.append(d)
-                    while let n = rest.firstIndex(of: 10) {
-                        let all = (try? JSONDecoder().decode([Drawn?].self, from: rest[rest.startIndex..<n]))?.map {
-                            $0.flatMap { d in
-                                NSBitmapImageRep(data: d.png).map { r in
-                                    let s = NSSize(width: d.width, height: d.height)
-                                    let i = NSImage(size: s)
-                                    r.size = s
-                                    i.addRepresentation(r)
-                                    return Picture(image: i, size: s, baseline: d.baseline)
-                                }
-                            }
-                        }
-                        rest = Data(rest[(n + 1)...])
-                        DispatchQueue.main.async { self.answered(all ?? []) }
-                    }
-                }
-                DispatchQueue.main.async { if self.helper === p { self.ended() } }
-            }
-        }
-    }
-    var helperForTests: Process? { helper }
-    /// The helper is gone. Another one gets the same formulas, but not for ever.
-    private func ended() {
-        helper = nil
-        input = nil
-        failures += 1
-        asked = []
-        if failures < 3 {
-            if !waiting.isEmpty { warmUp() }
-        } else {
-            finish(Dictionary(uniqueKeysWithValues: waiting.map { ($0, nil) }))
-        }
-    }
-    /// The picture, nil while it is being made, or `.some(nil)` when the formula is wrong.
-    func picture(_ k: Key) -> Picture?? {
-        if let p = done[k] { return .some(p) }
-        if !waiting.contains(k) {
-            waiting.append(k)
-            DispatchQueue.main.async { self.next() }
-        }
-        return nil
-    }
-    private func next() {
-        guard asked.isEmpty, let first = waiting.first else { return }
-        guard let input else {
-            if failures < 3, Self.program != nil {
-                warmUp()
-            } else {
-                finish(Dictionary(uniqueKeysWithValues: waiting.map { ($0, nil) }))
-            }
-            return
-        }
-        asked = Array(waiting.filter { $0.size == first.size && $0.dark == first.dark }.prefix(40))
-        let line =
-            try! JSONSerialization.data(
-                withJSONObject: [
-                    "size": Double(first.size), "dark": first.dark,
-                    "list": asked.map { ["tex": $0.tex, "display": $0.display] as [String: Any] },
-                ] as [String: Any]) + [10]
-        queue.async { try? input.write(contentsOf: line) }
-    }
-    private func answered(_ all: [Picture?]) {
-        let k = asked
-        asked = []
-        failures = 0
-        finish(Dictionary(uniqueKeysWithValues: k.enumerated().map { ($1, $0 < all.count ? all[$0] : nil) }))
-    }
-    private func finish(_ all: [Key: Picture?]) {
-        guard !all.isEmpty else { return }
-        if done.count > 2000 { done = [:] }
-        done.merge(all) { $1 }
-        waiting.removeAll { all.keys.contains($0) }
-        NotificationCenter.default.post(name: Self.changed, object: nil)
-        next()
-    }
-}
-
 /// Pictures that documents show, from the disk or, for trusted projects, the web.
 final class LivePictures {
     static let shared = LivePictures(), changed = Notification.Name("PlutoLivePictures"), limit = 30_000_000
@@ -584,12 +461,10 @@ final class LiveMarkdown {
     static let limit = 200_000, longLine = 8000
     init(_ e: EditorView) {
         editor = e
-        for n in [MathPictures.changed, LivePictures.changed] {
-            observers.append(
-                NotificationCenter.default.addObserver(forName: n, object: nil, queue: nil) { [weak self] _ in
-                    self?.arrived()
-                })
-        }
+        observers.append(
+            NotificationCenter.default.addObserver(forName: LivePictures.changed, object: nil, queue: nil) {
+                [weak self] _ in self?.arrived()
+            })
     }
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
     private var doc: Document { editor.document }
@@ -779,12 +654,7 @@ final class LiveMarkdown {
             if touches(lines(i.range)) { continue }
             let size = Settings.fontSize
             let words = rows.map { $0.map { text.substring(with: $0).replacingOccurrences(of: "\\|", with: "|") } }
-            let all = words.joined().joined(separator: "\n")
-            let drawn = all.contains("$") ? words.joined().reduce(0) { $0 + captionVersion($1, size) } : 0
-            if all.contains("$"), drawn < words.joined().reduce(0, { $0 + captionMath($1, size).count }) {
-                waiting.insert(integersIn: Range(i.range)!)
-            }
-            let key = "table \(text.substring(with: i.range)) \(dark) \(size) \(drawn)"
+            let key = "table \(text.substring(with: i.range)) \(dark) \(size)"
             let v = view
             let indent = CGFloat(i.range.location - lines(i.range).location) * size * 0.62
             add(i.range, key) { [unowned self] in
@@ -816,11 +686,7 @@ final class LiveMarkdown {
             let k = m.display ? 2 : 1
             let tex = text.substring(with: .init(location: m.range.location + k, length: m.range.length - 2 * k))
             let key = MathPictures.Key(tex: tex, display: m.display, size: Settings.fontSize, dark: dark)
-            guard let found = MathPictures.shared.picture(key) else {
-                waiting.insert(integersIn: Range(m.range)!)
-                continue
-            }
-            guard let p = found else { continue }
+            guard let p = MathPictures.shared.picture(key) else { continue }
             let name = "math \(key.hashValue)"
             let v = view
             if alone {
@@ -841,11 +707,7 @@ final class LiveMarkdown {
                 let v = view
                 if i.alone != nil {
                     let c = text.substring(with: alt)
-                    if captionVersion(c) < captionMath(c).count { waiting.insert(integersIn: Range(whole)!) }
-                }
-                if i.alone != nil {
-                    let c = text.substring(with: alt)
-                    let key = "picture \(ObjectIdentifier(p).hashValue) \(c) \(dark) \(captionVersion(c))"
+                    let key = "picture \(ObjectIdentifier(p).hashValue) \(c) \(dark)"
                     add(whole, key) { [unowned self] in LiveBlock(key, p, p.size, caption: caption(c), in: v) }
                 } else {
                     let key = "picture \(ObjectIdentifier(p).hashValue)"
@@ -1056,10 +918,6 @@ final class LiveMarkdown {
             ($0, .init(tex: t.substring(with: $0.range), display: false, size: size, dark: dark))
         }
     }
-    /// Changes once the formulas in a caption are drawn.
-    private func captionVersion(_ s: String, _ size: CGFloat = Settings.fontSize - 1) -> Int {
-        captionMath(s, size).count { MathPictures.shared.picture($0.1) != nil }
-    }
     private func caption(_ s: String) -> NSAttributedString? {
         guard !s.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         let out = inline(s, Settings.fontSize - 1)
@@ -1107,7 +965,7 @@ final class LiveMarkdown {
         for (m, k) in captionMath(s, size) {
             words(t.substring(with: .init(location: at, length: m.range.location - 1 - at)))
             at = m.range.upperBound + 1
-            if case .some(.some(let p)) = MathPictures.shared.picture(k) {
+            if let p = MathPictures.shared.picture(k) {
                 let a = NSTextAttachment()
                 a.image = p.image
                 a.bounds = .init(x: 0, y: p.baseline - p.size.height, width: p.size.width, height: p.size.height)

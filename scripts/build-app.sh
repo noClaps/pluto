@@ -5,12 +5,13 @@ cd "$(dirname "$0")/.."
 [ -d Grammars/repos ] || scripts/fetch-grammars.sh
 cargo build --release --manifest-path core/Cargo.toml
 swift build -c release --product Pluto
-swift build -c release --product Formulas
 app=build/Pluto.app
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
+# Nothing that an earlier version brought along may stay.
+/bin/rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp .build/release/Pluto "$app/Contents/MacOS/Pluto"
-cp .build/release/Formulas "$app/Contents/Helpers/Formulas"
-rsync -a --delete Resources/queries Resources/icons Resources/katex Resources/terminal Resources/preview Resources/pluto Resources/emmet.js Resources/emmet-LICENSE "$app/Contents/Resources/"
+rsync -a --delete Resources/queries Resources/icons Resources/math Resources/terminal Resources/preview Resources/pluto Resources/emmet.js Resources/emmet-LICENSE "$app/Contents/Resources/"
+cp -R .build/release/SwaTex_SwaTexRender.bundle "$app/Contents/Resources/"
 cp Grammars/pins.txt "$app/Contents/Resources/grammar-pins.txt"
 xcrun actool Resources/Pluto.icon --compile "$app/Contents/Resources" --platform macosx --minimum-deployment-target 27.0 --app-icon Pluto --output-partial-info-plist build/icon.plist >/dev/null
 cat > "$app/Contents/Info.plist" <<'P'
@@ -35,6 +36,5 @@ cat > "$app/Contents/Info.plist" <<'P'
 </dict></array>
 </dict></plist>
 P
-codesign --force --sign - "$app/Contents/Helpers/Formulas"
 codesign --force --sign - "$app"
 echo "Built $app"

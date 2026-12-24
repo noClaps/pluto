@@ -438,14 +438,17 @@ extension AppTests {
         XCTAssertEqual(n("input[type=checkbox]"), 2)
         XCTAssertEqual(n("table td"), 2)
         XCTAssertEqual(n(".markdown-alert-warning"), 1)
-        XCTAssertEqual(n(".katex-display"), 1)
+        XCTAssertEqual(n(".math.display"), 1)
+        XCTAssertEqual(
+            js(p, "await document.fonts.ready; return [...document.fonts].some(f => f.status == 'loaded')") as? Bool,
+            true, "KaTeX's own letters")
         XCTAssertEqual(n("pre code span[style*=color]") > 2, true)
         XCTAssertEqual(n("pre code.language-mermaid"), 1, "diagrams stay code")
         XCTAssertEqual(n("details summary"), 1)
         XCTAssertEqual(n(".footnotes li"), 1)
         XCTAssertEqual(n(".caption"), 2, "one with a picture, one for the picture that is not loaded")
         XCTAssertEqual(n(".caption em"), 1)
-        XCTAssertEqual(n(".caption .katex"), 1)
+        XCTAssertEqual(n(".caption .math svg"), 1)
         XCTAssertEqual(js(p, "return [...document.images].filter(i => i.naturalWidth > 0).length") as? Int, 2)
         XCTAssertEqual(n(".blocked"), 1)
         XCTAssertEqual(n("main script, iframe, [onerror]"), 0)
@@ -457,14 +460,14 @@ extension AppTests {
         )
         // Blocks that did not change stay the same elements.
         _ = js(
-            p, "document.querySelector('.markdown-alert').mark = 1; document.querySelector('.katex-display').mark = 1")
+            p, "document.querySelector('.markdown-alert').mark = 1; document.querySelector('.math.display').mark = 1")
         let u = p.updates
         type(e.textView, "New first line\n\n")
         XCTAssertTrue(spin { p.updates > u })
         XCTAssertEqual(
             js(
                 p,
-                "return document.querySelector('.markdown-alert').mark + document.querySelector('.katex-display').mark")
+                "return document.querySelector('.markdown-alert').mark + document.querySelector('.math.display').mark")
                 as? Int, 2)
         XCTAssertEqual(
             js(p, "return [...document.querySelectorAll('pre')].map(e => e.line)[0]") as? Int, 22, "lines moved along")

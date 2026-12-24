@@ -43,7 +43,6 @@ For a `pluto` command in the terminal, choose Pluto > Install “pluto” Comman
 | --- | --- |
 | `App` | The app: windows, editor, previews, language servers |
 | `Main` | The program that starts it |
-| `Formulas` | A helper that draws math |
 | `core` | The Rust core: search, Git, installing servers, compiling grammars |
 | `Packages/CodeEditTextView` | The text view, changed from the original for long lines and speed |
 | `Resources` | The app icon, file icons, and what the previews need |
