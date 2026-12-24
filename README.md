@@ -46,13 +46,13 @@ For a `pluto` command in the terminal, choose Pluto > Install “pluto” Comman
 | `Formulas` | A helper that draws math |
 | `core` | The Rust core: search, Git, installing servers, compiling grammars |
 | `Packages/CodeEditTextView` | The text view, changed from the original for long lines and speed |
+| `Resources` | The app icon, file icons, and what the previews need |
 | `Grammars`, `Resources/queries` | Tree-sitter grammars and the queries that colour them |
 | `Tests` | The app's tests, which run without showing windows |
-| `prototypes` | Early experiments, and the app icon's source |
 
 `scripts/test.sh` runs every test. GitHub runs it for each push and pull request.
 
-To add a language, see [docs/adding-a-language.md](docs/adding-a-language.md).
+`scripts/add-language.py zig` adds a language. [docs/adding-a-language.md](docs/adding-a-language.md) explains what it does and what to check afterwards.
 
 ## Licences
 

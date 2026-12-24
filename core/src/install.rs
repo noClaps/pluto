@@ -52,7 +52,7 @@ fn download(asset: &Asset, to: &Path, progress: &mut dyn FnMut(f64)) -> Result<(
     };
     if !status.success() { return Err("The download failed. Check your connection.".into()) }
     let sum = run_tool(Command::new("/usr/bin/shasum").args(["-a", "256"]).arg(to))?;
-    if !String::from_utf8_lossy(&sum).starts_with(digest) { return Err("The download did not match its published checksum, so it was not used.".into()) }
+    if String::from_utf8_lossy(&sum).split(' ').next() != Some(digest) { return Err("The download did not match its published checksum, so it was not used.".into()) }
     Ok(())
 }
 
@@ -83,7 +83,8 @@ pub fn run(source: &Source, folder: &Path, path: &str, progress: &mut dyn FnMut(
                 else if a.name.ends_with(".zip") { run_tool(Command::new("/usr/bin/ditto").args(["-x", "-k"]).arg(&file).arg(&new))?; }
                 else if a.name.ends_with(".gz") { let packed = fs::File::open(&file).map_err(io)?; let out = Command::new("/usr/bin/gunzip").arg("-c").stdin(packed).output().map_err(io)?; if !out.status.success() { return Err("The download could not be unpacked.".into()) } let out = out.stdout; fs::write(&target, out).map_err(io)?; }
                 else { fs::rename(&file, &target).map_err(io)?; }
-                let found = find(&new, program).ok_or("The download does not contain the program.")?;
+                // A path leaves the program where it is, for one that needs the files around it.
+                let found = if target.is_file() { target.clone() } else { find(&new, program).ok_or("The download does not contain the program.")? };
                 if found != target { fs::rename(found, &target).map_err(io)?; }
                 if file.exists() { fs::remove_file(&file).map_err(io)?; }
                 use std::os::unix::fs::PermissionsExt;
@@ -151,6 +152,8 @@ mod tests {
             let to = dir.join(format!("out{i}"));
             release("v/1", sum); run(&source, &to, "", &mut |_| {}).unwrap();
             assert_eq!(run_tool(&mut Command::new(to.join("v-v-1/tool"))).unwrap(), b"hi\n", "{name}");
+            // A program given with its path stays there.
+            if i < 2 { let (there, kept) = (Source::Release { url: format!("file://{}", dir.join("latest").display()), asset: name.into(), program: "deep/tool".into() }, dir.join(format!("kept{i}"))); run(&there, &kept, "", &mut |_| {}).unwrap(); assert!(kept.join("v-v-1/deep/tool").is_file()) }
             // A bad checksum leaves the working version alone.
             release("v2", "00"); assert!(run(&source, &to, "", &mut |_| {}).unwrap_err().contains("checksum"));
             let i: Installed = serde_json::from_slice(&fs::read(to.join("installed.json")).unwrap()).unwrap(); assert_eq!(i.version, "v/1");

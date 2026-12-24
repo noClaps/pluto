@@ -12,7 +12,7 @@ cp .build/release/Pluto "$app/Contents/MacOS/Pluto"
 cp .build/release/Formulas "$app/Contents/Helpers/Formulas"
 rsync -a --delete Resources/queries Resources/icons Resources/katex Resources/terminal Resources/preview Resources/mermaid Resources/pluto Resources/emmet.js Resources/emmet-LICENSE "$app/Contents/Resources/"
 cp Grammars/pins.txt "$app/Contents/Resources/grammar-pins.txt"
-xcrun actool prototypes/icon/Pluto.icon --compile "$app/Contents/Resources" --platform macosx --minimum-deployment-target 27.0 --app-icon Pluto --output-partial-info-plist build/icon.plist >/dev/null
+xcrun actool Resources/Pluto.icon --compile "$app/Contents/Resources" --platform macosx --minimum-deployment-target 27.0 --app-icon Pluto --output-partial-info-plist build/icon.plist >/dev/null
 cat > "$app/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

@@ -59,7 +59,8 @@ extension AppTests {
     func testDownloadingGrammars() throws {
         guard downloads != nil, let from = ProcessInfo.processInfo.environment["PLUTO_GRAMMARS"] else { throw XCTSkip("no folder given") }; Toolbox.shared.usePath(Self.shellPath); if from == "local" { try neovim(Language.all.map(\.id), "a1", pin: local) }
         XCTAssertNil(check()); print("DBG newer than Pluto’s:", Grammars.updates.keys.sorted()); let j = JSON(data: Data((Core.take(pluto_grammar_versions(Grammars.source.latest, Grammars.source.list, Grammars.source.tree, "rust")) ?? "").utf8)), version = try XCTUnwrap(j.version.string)
-        for id in Grammars.languages { let t = Date(); Grammars.updates[id] = .init(id: "x", version: version, generate: ["latex", "swift"].contains(id)); Grammars.update(id); finishInstalling(); print("DBG", id, Toolbox.shared.failures[Grammars.prefix + id] ?? "fine", String(format: "%.1f s", Date().timeIntervalSince(t))); XCTAssertNotNil(Grammars.installed(id)) }
+        let one = ProcessInfo.processInfo.environment["PLUTO_GRAMMAR"], generated = try String(contentsOf: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../Grammars/pins.txt"), encoding: .utf8).split(separator: "\n").filter { $0.hasSuffix(" generate") }.map { String($0.prefix { $0 != " " }) }
+        for id in Grammars.languages where one == nil || one == id { let t = Date(); Grammars.updates[id] = .init(id: "x", version: version, generate: generated.contains(id)); Grammars.update(id); finishInstalling(); print("DBG", id, Toolbox.shared.failures[Grammars.prefix + id] ?? "fine", String(format: "%.1f s", Date().timeIntervalSince(t))); XCTAssertNotNil(Grammars.installed(id)) }
         XCTAssertEqual(Toolbox.shared.failures, [:]); if from != "local" { XCTAssertNil(check()); XCTAssertEqual(Grammars.updates, [:], "all are current now") }
     }
     func testNewerGrammarsAreUsed() throws {

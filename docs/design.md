@@ -1,10 +1,10 @@
 # Pluto design
 
-What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md), and the reasons behind the big choices are in [adr/](adr/). Exact sizes live in [Style.swift](../prototypes/window-mockup/Sources/WindowMockup/Style.swift).
+What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md), and the reasons behind the big choices are in [adr/](adr/). Exact sizes live in [Style.swift](../App/Style.swift).
 
 ## Scope
 
-- The icon is [Pluto.icon](../prototypes/icon/Pluto.icon), in layers, navy in both light and dark.
+- The icon is [Pluto.icon](../Resources/Pluto.icon), in layers, navy in both light and dark.
 - A personal editor for one user. macOS 27 only, built from source, no installer or self-update, except for language servers and grammars. Public on GitHub without a licence, keeping the notices of components it uses.
 - Not included: AI, debugger, collaboration, plugins, command palette, minimap, git view, project-wide symbol search.
 - Finished when a full day of work on ncc, discuit or Pluto itself needs no other editor.

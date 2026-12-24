@@ -1,78 +1,32 @@
 # Adding a language
 
-A language needs a tree-sitter grammar, Neovim's queries for it, and an entry in Pluto's list. A language server is optional. Adding one means rebuilding Pluto.
-
-The examples add Zig, whose id is `zig`. Use the id that [nvim-treesitter's list](https://github.com/nvim-treesitter/nvim-treesitter/blob/main/lua/nvim-treesitter/parsers.lua) uses. It has to match the grammar's `tree_sitter_zig` function and the name of the query folder.
-
-## 1. The grammar
-
-1. Find the language in that list, and add a line to `Grammars/pins.txt`:
-
-   ```
-   zig https://github.com/tree-sitter-grammars/tree-sitter-zig <revision> . ready
-   ```
-
-   The parts are the id, the address, the revision, the folder of the grammar in its repository, and how it comes. Copy the address, `revision` and `location` exactly, with `.` when there is no `location`. Pluto compares this line with Neovim's list to see whether there is an update. The last part is `ready` when the repository contains `src/parser.c`, and `generate` when the list says `generate = true`.
-
-2. Download it:
-
-   ```sh
-   scripts/fetch-grammars.sh
-   ```
-
-3. Add it to `grammars` at the top of `Package.swift`. The path is inside `Grammars/repos`, and the last value says whether the grammar has a `src/scanner.c`:
-
-   ```swift
-   ("zig", "tree-sitter-zig", false),
-   ```
-
-4. Declare it in `Grammars/include/grammars.h`:
-
-   ```c
-   const TSLanguage *tree_sitter_zig(void);
-   ```
-
-## 2. The queries
-
-Copy `highlights.scm`, `injections.scm`, `folds.scm` and `locals.scm`, those that exist, from nvim-treesitter's `runtime/queries/zig` to `Resources/queries/zig`. Take them from the same commit as the revision above, because queries only fit the grammar they were written for.
-
-If a query starts with `; inherits: other`, `Resources/queries/other` has to be there too.
-
-Do not edit these files. Pluto compares them with Neovim's to see whether there is an update, so a changed one would be offered as an update straight away.
-
-## 3. The entry
-
-Add the language to `Language.all` in `App/Language.swift`:
-
-```swift
-.init(id: "zig", name: "Zig", extensions: ["zig", "zon"], builtIn: tree_sitter_zig(), lineComment: "//", pairs: "(){}[]\"\"''"),
+```sh
+scripts/add-language.py zig
 ```
 
-The other properties are explained there: file names without an extension, block comments, tabs or spaces, prose, and closing tags.
+The name is the one in [nvim-treesitter's list](https://github.com/nvim-treesitter/nvim-treesitter/blob/main/lua/nvim-treesitter/parsers.lua), such as `c_sharp` for C#. The script finds everything and checks it before it changes any file, then builds Pluto and checks the grammar the way an update does. `--dry-run` only shows what it found.
 
-Then add a short example to `samples` in `App/Grammars.swift`. It should be correct code that uses each common part of the language once: a comment, a function, a type, a string, a loop. Before Pluto uses an updated grammar, it checks that the grammar still reads this example.
+| Part | Where it comes from | To choose it yourself |
+| --- | --- | --- |
+| Grammar and queries | nvim-treesitter | |
+| Name, extensions, file names | GitHub's list of languages and the grammar | `--name`, `--extensions` |
+| Comments and indentation | Neovim's settings for the language | `--line-comment`, `--block-comment`, `--indent`, `--tabs` |
+| Example that updates are checked against | The grammar's tests, or GitHub's samples | `--sample` |
+| Icon | [Devicon](https://devicon.dev) | `--icon` |
+| Language server | [Mason's list](https://mason-registry.dev/registry/list) and Neovim's settings for it | `--server` |
 
-## 4. The icon
+When there are several language servers it asks which one you want. To add another server later, run it again with `--server`. A server that Pluto cannot install by itself is used when it is on your PATH.
 
-Add `Resources/icons/zig.svg`, from [Devicon](https://devicon.dev) if it is there, and map the extensions to it in `FileIcon` in `App/Style.swift`. An icon that is hard to see on a light or dark background can get a colour in `tints`. Without an icon the file gets a system symbol.
+## Afterwards
 
-## 5. The language server
+1. Read what the script lists under "To look at", and `git diff`.
+2. Run `scripts/test.sh`, then `scripts/build-app.sh`, and open a file. Look at the colours and the icon in light and dark, and try folding, breadcrumbs, ⌘/ and Return inside a block.
+3. Install the server from Pluto and see that completion and errors work. The script checks that the download exists, not that the server runs. To keep a test for it, add one beside `testOwnGo` in `Tests/AppTests.swift`; the comment above those tests says how to run them.
+4. If two servers format the language, name it in `formats` of the one that should. Correct the server table in `docs/design.md`, where the script writes the server under both completion and formatting.
 
-Add it to `ServerKind.all` in `App/Servers.swift`:
+If something is wrong, `git checkout . && git clean -fd Resources` takes it all back when nothing else was changed.
 
-```swift
-.init(id: "zls", languages: ["zig": "zig"], commands: [["zls"]], source: github("zigtools/zls", "zls-aarch64-macos.tar.xz", "zls"), own: ["zls"]),
-```
-
-- `languages` maps Pluto's id to the name the language server protocol uses.
-- `commands` are the ways to start it when it is on PATH.
-- `source` is where Pluto gets it when it is not: `github(repository, file, program)` or `npm(package)`. Leave it out for a server that comes with a toolchain, and explain in `needs` what to install. Check the file's name in the project's latest release; `*` stands for a version number.
-- `own` is the command inside Pluto's own copy.
-- `formats` lists languages this server should format when several could.
-
-If an existing server handles the language, add the language to that server's `languages` instead.
-
-## 6. Where the defaults may not be enough
+## Where the defaults may not be enough
 
 Most languages need nothing here. Try each one, and change it if it is wrong:
 
@@ -81,22 +35,15 @@ Most languages need nothing here. Try each one, and change it if it is wrong:
 - **Pattern search:** `expando_char` in `core/src/code.rs` needs a letter for languages where `$` cannot be part of a name. `pattern` can wrap a pattern in a function if the language does not allow statements at the top of a file.
 - **Indentation:** Return after a bracket indents. A language that starts blocks another way, like Python's colon, needs adding to the check in `App/CodeTextView.swift`.
 
-## 7. Checking it
+## What the script changes
 
-1. Build and run every test:
-
-   ```sh
-   scripts/test.sh
-   ```
-
-2. Compile the grammars the way an update does, and check each one against its example:
-
-   ```sh
-   PLUTO_GRAMMARS=local PLUTO_DOWNLOADS=$(mktemp -d) swift test --filter 'AppTests/testDownloadingGrammars$'
-   ```
-
-3. If you added a server, add a test for it beside `testOwnGo` in `Tests/AppTests.swift`. The comment above those tests says how to run them.
-
-4. Build the app with `scripts/build-app.sh` and open a file. Look at the colours in light and dark, and try folding, breadcrumbs, ⌘/ and Return inside a block.
-
-Finally, add the language to the lists in `README.md` and `docs/design.md`.
+| File | What it adds |
+| --- | --- |
+| `Grammars/pins.txt` | The grammar's id, address, revision, folder, and `ready`, or `generate` when it comes without `src/parser.c`. The first four are exactly as in Neovim's list, because Pluto compares them to see whether there is an update. |
+| `Package.swift`, `Grammars/include/grammars.h` | The grammar as a part of the build, and its function |
+| `Resources/queries` | Neovim's queries, and those they inherit from. Do not edit them: a changed file would be offered as an update straight away. |
+| `Language.all` in `App/Language.swift` | The entry. The other properties are explained there. |
+| `samples` in `App/Grammars.swift` | The example |
+| `Resources/icons`, `FileIcon` in `App/Style.swift` | The icon, its extensions, and a tint if it would vanish on a dark background |
+| `ServerKind.all` in `App/Servers.swift` | The server. The properties are explained there. |
+| `README.md`, `docs/design.md` | The lists of languages |

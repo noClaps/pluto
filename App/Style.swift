@@ -151,10 +151,10 @@ extension NSView {
 enum FileIcon {
     private static let logos: [String: String] = [
         "rs": "rust", "go": "go", "mod": "go", "ts": "typescript", "mts": "typescript", "cts": "typescript", "tsx": "react", "jsx": "react", "js": "javascript", "mjs": "javascript", "cjs": "javascript",
-        "c": "c", "h": "c", "html": "html5", "htm": "html5", "css": "css3", "md": "markdown", "markdown": "markdown", "json": "json", "jsonc": "json", "toml": "toml", "yaml": "yaml", "yml": "yaml",
+        "c": "c", "h": "c", "html": "html5", "htm": "html5", "css": "css", "md": "markdown", "markdown": "markdown", "json": "json", "jsonc": "json", "toml": "toml", "yaml": "yaml", "yml": "yaml",
         "tex": "latex", "sty": "latex", "cls": "latex", "typ": "typst", "swift": "swift", "sh": "bash", "zsh": "bash", "bash": "bash", "py": "python", "pyi": "python", "xml": "xml", "plist": "xml",
     ]
-    private static let names: [String: String] = [".gitignore": "git", ".gitattributes": "git", ".gitmodules": "git", "Dockerfile": "docker", "Cargo.lock": "rust", "Cargo.toml": "rust", "package.json": "npm", "vite.config.ts": "vitejs", "vite.config.js": "vitejs"]
+    private static let names: [String: String] = [".gitignore": "git", ".gitattributes": "git", ".gitmodules": "git", "Dockerfile": "docker", "Cargo.lock": "rust", "Cargo.toml": "rust", "package.json": "npm", "vite.config.ts": "vite", "vite.config.js": "vite"]
     private static let symbols: [String: String] = ["png": "photo", "jpg": "photo", "jpeg": "photo", "gif": "photo", "svg": "photo", "icns": "photo", "webp": "photo", "heic": "photo", "pdf": "doc.richtext", "zip": "doc.zipper", "gz": "doc.zipper", "lock": "lock", "txt": "doc.text"]
     /// Single-colour marks, drawn in their official colour or in the text colour.
     private static let tints: [String: NSColor] = ["toml": dyn(0x9C4221, 0xD08B6E), "typst": dyn(0x239DAD, 0x239DAD), "markdown": .labelColor, "rust": .labelColor, "latex": .labelColor]

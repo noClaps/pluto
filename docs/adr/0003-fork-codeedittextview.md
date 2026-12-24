@@ -4,7 +4,7 @@ status: accepted
 
 # Build on a fork of CodeEditTextView
 
-Pluto's editor is a fork of CodeEditTextView (MIT), the text view underneath CodeEditSourceEditor. We write the gutter, find, completion and highlighting ourselves. A prototype in `prototypes/text` tested multiple cursors, folding, undo, a 10 MB file, excerpts from many files, inline math and Neovim's queries. The text view met every requirement after about 120 changed lines, kept in `CodeEditTextView.patch` against commit `d7ac3f1` (0.12.1).
+Pluto's editor is a fork of CodeEditTextView (MIT), the text view underneath CodeEditSourceEditor. We write the gutter, find, completion and highlighting ourselves. A prototype, not kept in the repository, tested multiple cursors, folding, undo, a 10 MB file, excerpts from many files, inline math and Neovim's queries. The text view met every requirement after about 120 changed lines, kept in `CodeEditTextView.patch` against commit `d7ac3f1` (0.12.1).
 
 The fork is needed, not optional. Unpatched, undo loses all but one cursor, only the first moved cursor is redrawn, folds drift when edits land on both sides, typing at both ends of a 10 MB file takes 1.7 s, and nothing inline can be taller than its line.
 
