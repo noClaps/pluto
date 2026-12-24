@@ -231,11 +231,3 @@ input[type="checkbox"] {
   font-size: 0.87em;
   white-space: pre-wrap;
 }
-.mermaid {
-  text-align: center;
-  margin: 0 0 1em;
-}
-.mermaid svg {
-  max-width: 100%;
-  height: auto;
-}

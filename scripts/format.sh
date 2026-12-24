@@ -6,5 +6,5 @@ set -eu
 cd "$(dirname "$0")/.."
 git ls-files -z -- '*.swift' ':!Packages' | xargs -0 xcrun swift-format format --in-place --parallel --configuration .swift-format
 cargo fmt --manifest-path core/Cargo.toml
-git ls-files -z -- '*.js' '*.ts' '*.css' '*.yml' ':!Packages' ':!Resources/emmet.js' ':!Resources/katex' ':!Resources/mermaid' ':!Resources/terminal' | xargs -0 ${OXFMT:-bunx oxfmt@0.84.0}
+git ls-files -z -- '*.js' '*.ts' '*.css' '*.yml' ':!Packages' ':!Resources/emmet.js' ':!Resources/katex' ':!Resources/terminal' | xargs -0 ${OXFMT:-bunx oxfmt@0.84.0}
 git ls-files -z -- '*.py' | xargs -0 ${RUFF:-uvx ruff@0.17.8} format --quiet

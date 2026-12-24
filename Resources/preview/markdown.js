@@ -18,9 +18,7 @@ const ATTRIBUTES = new Set(
 const page = document.getElementById("page"),
   post = (m) => webkit.messageHandlers.pluto.postMessage(m)
 let state = { base: "", root: "", remote: false, colours: {}, captions: {} },
-  marks = null,
-  drawn = new Map(),
-  count = 0
+  marks = null
 
 function clean(root) {
   for (const e of [...root.querySelectorAll("*")]) {
@@ -91,15 +89,6 @@ function finish(root) {
   for (const c of root.querySelectorAll("pre > code[class^=language-]")) {
     const lang = c.className.slice(9).split(/[ ,{]/)[0],
       text = c.textContent
-    if (lang === "mermaid") {
-      const d = document.createElement("div")
-      d.className = "mermaid"
-      d.dataset.sourcepos = c.parentNode.dataset.sourcepos || ""
-      d.source = text
-      c.parentNode.replaceWith(d)
-      draw(d)
-      continue
-    }
     const html = state.colours[lang + "\n" + text]
     if (html) c.innerHTML = html
   }
@@ -131,57 +120,6 @@ function mathIn(s) {
       katex.render(m.textContent, m, { throwOnError: true, trust: false, strict: "ignore" })
     } catch {}
 }
-
-// Mermaid is large, so it is only read for a document that has a diagram.
-let loading = null
-const dark = matchMedia("(prefers-color-scheme: dark)")
-function mermaidReady() {
-  return (loading ||= new Promise((ok, no) => {
-    const s = document.createElement("script")
-    s.src = "../mermaid/mermaid.min.js"
-    s.onload = ok
-    s.onerror = no
-    document.head.append(s)
-  }))
-}
-let line = Promise.resolve()
-function draw(d) {
-  const key = dark.matches + d.source
-  if (drawn.has(key)) {
-    d.innerHTML = drawn.get(key)
-    return
-  }
-  // One at a time: Mermaid keeps its settings in one place.
-  line = line
-    .then(async () => {
-      await mermaidReady()
-      if (dark.matches + d.source !== key) return
-      mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: "strict",
-        theme: dark.matches ? "dark" : "default",
-        fontFamily: "-apple-system, system-ui, sans-serif",
-      })
-      const id = "mermaid-" + ++count
-      try {
-        const { svg } = await mermaid.render(id, d.source)
-        drawn.set(key, svg)
-        if (drawn.size > 60) drawn.delete(drawn.keys().next().value)
-        d.innerHTML = svg
-        d.dataset.good = "1"
-      } catch (e) {
-        document.getElementById("d" + id)?.remove()
-        d.textContent = ""
-        const w = document.createElement("div")
-        w.className = "wrong"
-        w.textContent = String(e.message || e)
-        d.append(w)
-      }
-      marks = null
-    })
-    .catch(() => {})
-}
-dark.addEventListener("change", () => document.querySelectorAll(".mermaid").forEach(draw))
 
 let last = []
 /// Shows new HTML, leaving every block that did not change alone, so nothing flickers.
@@ -232,7 +170,7 @@ function update(html, s) {
   for (const o of last.slice(a, last.length - z)) o.e.remove()
   const holder = document.createElement("div")
   holder.append(...blocks.slice(a, blocks.length - z).map((b) => b.e))
-  // Math and diagrams replace their block, so the block is looked up again by position.
+  // Math replaces its block, so the block is looked up again by position.
   const before = z ? blocks[blocks.length - z].e : null
   finish(holder)
   const made = [...holder.children]

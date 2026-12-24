@@ -433,9 +433,6 @@ extension AppTests {
         let p = try XCTUnwrap(w.allPanes.last?.preview)
         XCTAssertTrue(w.activePane.editor === e, "the code keeps the focus")
         XCTAssertTrue(spin(15) { p.updates > 0 })
-        XCTAssertTrue(
-            spin(20) { self.js(p, "return document.querySelectorAll('.mermaid svg').length") as? Int == 1 },
-            "\(js(p, "return document.querySelector('.mermaid')?.outerHTML") ?? "")")
         func n(_ s: String) -> Int { js(p, "return document.querySelectorAll(`\(s)`).length") as? Int ?? -1 }
         XCTAssertEqual(n("h1#notes-on-pluto"), 1)
         XCTAssertEqual(n("input[type=checkbox]"), 2)
@@ -443,6 +440,7 @@ extension AppTests {
         XCTAssertEqual(n(".markdown-alert-warning"), 1)
         XCTAssertEqual(n(".katex-display"), 1)
         XCTAssertEqual(n("pre code span[style*=color]") > 2, true)
+        XCTAssertEqual(n("pre code.language-mermaid"), 1, "diagrams stay code")
         XCTAssertEqual(n("details summary"), 1)
         XCTAssertEqual(n(".footnotes li"), 1)
         XCTAssertEqual(n(".caption"), 2, "one with a picture, one for the picture that is not loaded")
@@ -458,12 +456,15 @@ extension AppTests {
             js(p, "return await fetch('https://example.com').then(() => 'sent', () => 'stopped')") as? String, "stopped"
         )
         // Blocks that did not change stay the same elements.
-        _ = js(p, "document.querySelector('.mermaid').mark = 1; document.querySelector('.katex-display').mark = 1")
+        _ = js(
+            p, "document.querySelector('.markdown-alert').mark = 1; document.querySelector('.katex-display').mark = 1")
         let u = p.updates
         type(e.textView, "New first line\n\n")
         XCTAssertTrue(spin { p.updates > u })
         XCTAssertEqual(
-            js(p, "return document.querySelector('.mermaid').mark + document.querySelector('.katex-display').mark")
+            js(
+                p,
+                "return document.querySelector('.markdown-alert').mark + document.querySelector('.katex-display').mark")
                 as? Int, 2)
         XCTAssertEqual(
             js(p, "return [...document.querySelectorAll('pre')].map(e => e.line)[0]") as? Int, 22, "lines moved along")
@@ -519,7 +520,7 @@ extension AppTests {
         open("notes.md")
         w.showPreviewAside(nil)
         let p = w.allPanes.last!.preview!
-        XCTAssertTrue(spin(20) { self.js(p, "return document.querySelectorAll('.mermaid svg').length") as? Int == 1 })
+        XCTAssertTrue(spin(20) { p.updates > 0 })
         both("p-top")
         NSApp.appearance = nil
         for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
