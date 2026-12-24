@@ -1,0 +1,8 @@
+#!/bin/sh
+# Opens files and folders in Pluto. Pluto's menu links this file into ~/.local/bin.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
+done
+exec "$(cd "$(dirname "$self")" && pwd -P)/../MacOS/Pluto" --cli "$@"

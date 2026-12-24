@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="katex.min.css"><script src="katex.min.js"></script>
+<style>body{margin:0;overflow:hidden}.f{display:block;width:max-content;padding:3px 2px;white-space:nowrap}.katex-display{margin:0}.b{display:inline-block;width:0;height:0}</style><div id="all"></div>
+<script>
+// Asked for up front, or the first formulas would miss letters.
+const fonts = Promise.all([...document.fonts].map(f => f.load())).catch(() => {})
+// Draws many formulas under each other and tells where each one is: x, y, width, height and baseline. Null for one that is wrong.
+async function batch(list, size, color) {
+  const all = document.getElementById("all"); all.textContent = ""; all.style.fontSize = size + "px"; all.style.color = color
+  const made = list.map(({ tex, display }) => {
+    const f = document.createElement("div"), m = document.createElement("span"); f.className = "f"
+    try { katex.render(tex, m, { displayMode: display, throwOnError: true, trust: false, strict: "ignore" }) } catch { return null }
+    const b = document.createElement("span"); b.className = "b"; f.append(m); if (!display) f.append(b); all.append(f); return { f, b }
+  })
+  await fonts
+  await new Promise(r => setTimeout(r, 0))
+  return made.map(e => { if (!e) return null; const r = e.f.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, e.b.isConnected ? e.b.getBoundingClientRect().bottom - r.y : 0] })
+}
+</script>

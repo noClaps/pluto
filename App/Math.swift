@@ -1,0 +1,131 @@
+import AppKit
+
+/// Math between its delimiters.
+struct MathRange: Equatable { var range: NSRange, display: Bool }
+
+/// Finds math in Markdown and LaTeX by reading the text, which still works while it is half typed.
+enum MathScan {
+    /// Every command KaTeX knows, in order, without the backslash.
+    private static let commands: [String] = (Resources.url("katex/commands.txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "").split(separator: "\n").map(String.init)
+    private static func first(_ p: String) -> Int { var a = 0, b = commands.count; while a < b { let m = (a + b) / 2; if commands[m].utf8.lexicographicallyPrecedes(p.utf8) { a = m + 1 } else { b = m } }; return a }
+    /// The command being typed before `at`, as `name`: whether it can still become a known one, and whether it was one until its last letter.
+    static func command(_ s: NSString, at: Int) -> (name: String, grows: Bool, overshot: Bool)? {
+        var i = at; while i > 0, at - i < 40, let c = Unicode.Scalar(s.character(at: i - 1)), c.isASCII, c.properties.isAlphabetic { i -= 1 }
+        guard i > 0, at - i > 1, s.character(at: i - 1) == 92, i < 2 || s.character(at: i - 2) != 92 else { return nil }
+        let n = s.substring(with: .init(location: i, length: at - i)), k = first(n), grows = k < commands.count && commands[k].hasPrefix(n), short = String(n.dropLast()), j = first(short)
+        return (n, grows, !grows && j < commands.count && commands[j] == short)
+    }
+    private static let environments: Set<String> = ["equation", "align", "gather", "multline", "alignat", "flalign", "eqnarray", "math", "displaymath", "dmath"]
+    static func ranges(_ s: NSString, latex: Bool) -> [MathRange] {
+        let n = s.length; guard n < 500_000 else { return [] }
+        var c = [unichar](repeating: 0, count: n); s.getCharacters(&c, range: .init(location: 0, length: n))
+        var out: [MathRange] = [], i = 0, open: (at: Int, close: String)?, lineStart = true, fence: (unichar, Int)?
+        func has(_ t: String, _ i: Int) -> Bool { let u = Array(t.utf16); return i + u.count <= n && zip(u, c[i..<(i + u.count)]).allSatisfy(==) }
+        func name(_ i: Int) -> String { var j = i, t: [unichar] = []; while j < n, c[j] != 125, c[j] != 10, j - i < 40 { t.append(c[j]); j += 1 }; return String(utf16CodeUnits: t, count: t.count) }
+        let dollar = "$".utf16.first!, back = "\\".utf16.first!, tick = "`".utf16.first!, tilde = "~".utf16.first!, space = " ".utf16.first!
+        while i < n {
+            if lineStart, !latex {
+                lineStart = false; var j = i; while j < n, c[j] == space { j += 1 }
+                let m = j < n ? c[j] : 0; if m == tick || m == tilde { var k = j; while k < n, c[k] == m { k += 1 }
+                    if k - j >= 3, open == nil { if let f = fence { if f.0 == m, k - j >= f.1 { fence = nil } } else { fence = (m, k - j) }; while i < n, c[i] != 10 { i += 1 }; continue } }
+            }
+            if c[i] == 10 {
+                lineStart = true; var j = i + 1; while j < n, c[j] == space || c[j] == 9 || c[j] == 13 { j += 1 }
+                // A blank line ends inline math that was never closed.
+                if j >= n || c[j] == 10, let o = open, o.close == "$" { open = nil; _ = o }; i += 1; continue
+            }
+            if fence != nil { i += 1; continue }
+            if latex, c[i] == 37 { while i < n, c[i] != 10 { i += 1 }; continue }
+            if !latex, c[i] == tick, open == nil { var k = i; while k < n, c[k] == tick { k += 1 }; let w = k - i; var j = k, end: Int?
+                while j < n { if c[j] == 10, j + 1 < n, c[j + 1] == 10 { break }; if c[j] == tick { var e = j; while e < n, c[e] == tick { e += 1 }; if e - j == w { end = e; break }; j = e } else { j += 1 } }
+                i = end ?? k; continue }
+            if let o = open {
+                if o.close != "$" ? has(o.close, i) : c[i] == dollar { out.append(.init(range: .init(location: o.at, length: i - o.at), display: o.close != "$" && o.close != "\\)")); i += o.close.utf16.count; open = nil; continue }
+                i += c[i] == back && i + 1 < n && c[i + 1] != 10 && !has("\\end", i) ? 2 : 1; continue
+            }
+            if c[i] == back {
+                if latex, has("\\(", i) { open = (i + 2, "\\)"); i += 2; continue }
+                if latex, has("\\[", i) { open = (i + 2, "\\]"); i += 2; continue }
+                if latex, has("\\begin{", i) { let e = name(i + 7); if environments.contains(e.replacingOccurrences(of: "*", with: "")) { open = (i + 8 + e.utf16.count, "\\end{\(e)}"); i += 8 + e.utf16.count; continue } }
+                i += 2; continue
+            }
+            if c[i] == dollar {
+                if i + 1 < n, c[i + 1] == dollar { open = (i + 2, "$$"); i += 2; continue }
+                // In prose, "$5 and $6" is money: math opens before a non-space and must close on a non-space.
+                if latex { open = (i + 1, "$"); i += 1; continue }
+                var j = i + 1; while j < n, c[j] != dollar || c[j - 1] == back { if c[j] == 10, j + 1 >= n || c[j + 1] == 10 { break }; j += 1 }
+                let closes = j < n && c[j] == dollar, tight = closes && (j == i + 1 || (c[i + 1] != space && c[j - 1] != space)) && !(j + 1 < n && c[j + 1] >= 48 && c[j + 1] <= 57)
+                if tight { out.append(.init(range: .init(location: i + 1, length: j - i - 1), display: false)); i = j + 1; continue }
+            }
+            i += 1
+        }
+        if let o = open, o.close != "$" { out.append(.init(range: .init(location: o.at, length: n - o.at), display: true)) }
+        return out
+    }
+    /// The math around a position, unless it is inside \text{…}.
+    static func find(_ all: [MathRange], _ at: Int, _ s: NSString) -> MathRange? {
+        guard let m = all.first(where: { $0.range.location <= at && at <= $0.range.upperBound }) else { return nil }
+        let before = s.substring(with: .init(location: m.range.location, length: at - m.range.location)) as NSString
+        for r in text.matches(in: before as String, range: .init(location: 0, length: before.length)) { var d = 1, i = r.range.upperBound; while i < before.length, d > 0 { let c = before.character(at: i); if c == 123 { d += 1 } else if c == 125 { d -= 1 }; i += 1 }; if d > 0 { return nil } }
+        return m
+    }
+    private static let text = try! NSRegularExpression(pattern: #"\\(?:text(?:bf|it|rm|tt|sf|normal)?|mbox|tag|label|(?:eq)?ref)\{"#)
+    static let matrices: Set<String> = ["pmatrix", "cases", "align", "align*", "gather", "gather*", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "array", "matrix", "smallmatrix", "aligned", "gathered", "split", "alignat", "alignat*"]
+    /// The matrix-like environment around a position, and where it ends.
+    static func matrix(_ s: NSString, in m: MathRange, at: Int) -> (name: String, end: Int)? {
+        let from = max(0, m.range.location - 30), part = NSRange(location: from, length: at - from); var stack: [String] = []
+        for r in ends.matches(in: s as String, range: part) { let n = s.substring(with: r.range(at: 2)); if s.substring(with: r.range(at: 1)) == "begin" { stack.append(n) } else if stack.last == n { stack.removeLast() } }
+        guard let n = stack.last, matrices.contains(n) else { return nil }
+        let e = s.range(of: "\\end{\(n)}", options: .literal, range: .init(location: at, length: s.length - at)); return (n, e.location == NSNotFound ? at : e.upperBound)
+    }
+    private static let ends = try! NSRegularExpression(pattern: #"\\(begin|end)\{([^}\n]*)\}"#)
+    /// What "/" turns into a numerator: everything back to an operator, space or open bracket.
+    static func numerator(_ s: NSString, in m: MathRange, at: Int) -> NSRange? {
+        var i = at; let close = [")": "(", "]": "[", "}": "{"]
+        func ch(_ i: Int) -> String { s.substring(with: .init(location: i, length: 1)) }
+        while i > m.range.location {
+            let c = ch(i - 1)
+            if let o = close[c] { var d = 0, j = i; while j > m.range.location { let x = ch(j - 1); if x == c { d += 1 } else if x == o { d -= 1; if d == 0 { break } }; j -= 1 }; if d != 0 { return nil }; i = j - 1
+                // \hat{x} and x_{1} belong together with what comes before their brackets.
+                continue }
+            if "([{+-=& \t\n\r,;<>|/".contains(c) || (c == "\\" && i > 1 && ch(i - 2) == "\\") { break }
+            i -= 1
+        }
+        if i > m.range.location, ch(i - 1) == "{", i > 1, "^".contains(ch(i - 2)) { return nil }
+        return i < at ? .init(location: i, length: at - i) : nil
+    }
+    static let closers = ["\\rbrack", "\\}", "\\rbrace", "\\rangle", "\\rvert", "\\rVert", "\\rfloor", "\\rceil", "\\urcorner", ")", "]", "}"]
+    /// Where Tab goes: behind the next closing bracket, or out of the math altogether.
+    static func out(_ s: NSString, in m: MathRange, at: Int) -> Int {
+        var i = at
+        while i < m.range.upperBound { for c in closers where i + c.utf16.count <= m.range.upperBound && s.substring(with: .init(location: i, length: c.utf16.count)) == c { return i + c.utf16.count }; i += s.character(at: i) == 92 ? 2 : 1 }
+        for c in ["$$", "$", "\\)", "\\]"] where m.range.upperBound + c.utf16.count <= s.length && s.substring(with: .init(location: m.range.upperBound, length: c.utf16.count)) == c { return m.range.upperBound + c.utf16.count }
+        return at
+    }
+}
+
+/// The formula being typed, drawn in a small panel above it.
+final class MathPreview {
+    static let shared = MathPreview()
+    private let picture = NSImageView(), panel = FloatPanel(); private var wanted: (key: MathPictures.Key, rect: NSRect)?, observer: Any?
+    private(set) weak var owner: Assist?
+    private init() {
+        picture.imageScaling = .scaleNone; picture.imageAlignment = .alignTopLeft
+        observer = NotificationCenter.default.addObserver(forName: MathPictures.changed, object: nil, queue: nil) { [weak self] _ in self?.draw() }
+    }
+    func show(_ tex: String, display: Bool, over r: NSRect, for a: Assist) {
+        guard !tex.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { hide(for: a); return }
+        if owner !== a { panel.hide(); owner = a }
+        wanted = (.init(tex: tex, display: display, size: Settings.fontSize + 3, dark: a.window?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua), r); draw()
+    }
+    /// Until a formula is drawn, and while it is half-typed and cannot be, the last picture stays.
+    private func draw() {
+        guard let wanted, let w = owner?.window, case .some(.some(let p)) = MathPictures.shared.picture(wanted.key) else { return }
+        picture.image = p.image; panel.show(picture, size: .init(width: min(720, p.size.width), height: min(400, p.size.height)), inset: 8, at: wanted.rect, in: w, above: true)
+    }
+    func hide(for a: Assist) { if owner === a { owner = nil; wanted = nil; panel.hide() } }
+    var isShown: Bool { panel.isVisible }
+    /// For tests: whether anything can be seen in the picture, against the panel behind it.
+    var isVisible: Bool { guard isShown, let d = picture.image?.tiffRepresentation, let b = NSBitmapImageRep(data: d) else { return false }; let light = panel.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua
+        return (0..<b.pixelsHigh).contains { y in (0..<b.pixelsWide).contains { x in b.colorAt(x: x, y: y)?.usingColorSpace(.sRGB).map { $0.alphaComponent > 0.6 && ($0.brightnessComponent < 0.5) == light } ?? false } } }
+}

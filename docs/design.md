@@ -1,0 +1,153 @@
+# Pluto design
+
+What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md), and the reasons behind the big choices are in [adr/](adr/). Exact sizes live in [Style.swift](../prototypes/window-mockup/Sources/WindowMockup/Style.swift).
+
+## Scope
+
+- The icon is [Pluto.icon](../prototypes/icon/Pluto.icon), in layers, navy in both light and dark.
+- A personal editor for one user. macOS 27 only, built from source, no installer or self-update, except for language servers and grammars. Public on GitHub without a licence, keeping the notices of components it uses.
+- Not included: AI, debugger, collaboration, plugins, command palette, minimap, git view, project-wide symbol search.
+- Finished when a full day of work on ncc, discuit or Pluto itself needs no other editor.
+- Fast enough when a window appears within half a second, a key takes under 16 ms and the first one after a pause under 33 ms, and a 10 MB file opens within 100 ms and stays smooth. So does a file that is one very long line, wrapped or not: only the part in view is laid out again and coloured. Slow parsing and colouring happen in the background, and the old colours stay until the new ones arrive.
+
+## Window
+
+- One project per window. No title bar: the top row holds the window buttons, sidebar button, history arrows, tabs and a new-tab button, in a row as tall as a standard toolbar. The sidebar button is toolbar-sized (36 pt); tabs are 24 pt, and the arrows and new-tab button are small.
+- Sidebar on the left, full height, files only, ⌘B. The project switcher sits beside the window buttons. It brings an open project's window forward, otherwise opens a new window.
+- One sidebar button slides with the sidebar's edge and rests beside the window buttons.
+- Any number of panes in both directions, made by dragging a tab to an edge. A pane closes with its last tab unless it is the only one. Panes at the top of the window use the tall row; lower panes use the 36 pt row.
+- Status bar beside the sidebar. Left: branch, problem counts, server progress. Right: position, indentation, language, terminal button.
+- Launching with nothing to restore shows recent projects. Closing the last tab leaves an empty pane with shortcut hints. Closing the last window quits.
+- Quitting restores windows, tabs, splits, cursors and unsaved untitled files. Terminals start fresh.
+
+## Tabs
+
+- Safari-style: equal widths, close button on the left on hover, a dot for unsaved edits, scrolling when full. Clashing names show their folder (`parser/mod.rs`). Drag to reorder or move, middle-click to close, no pinning.
+- One click in the tree opens a temporary tab (italic). Editing it, or double-clicking the tab or file, keeps it.
+- ⌘T opens an untitled file with the file finder over it. ⌘W closes, ⇧⌘T reopens, ⌘1 to ⌘8 pick a tab and ⌘9 the last. In the terminal panel these act on terminals.
+
+## File tree
+
+- Accent-coloured folder icons, official full-colour logos for files where they exist, SF Symbols otherwise. Row height follows the system setting.
+- Coloured git letters, a dot on folders with changes, and red error markers; all white on the selected row. No warnings.
+- Follows the active file, folders first, single-child folders not merged. Files and folders Git ignores are dimmed, and left out of finder and search. Hidden ones are not dimmed. Links to folders open like folders, but finder and search do not follow them.
+- Create, rename, move, duplicate, reveal in Finder, move to Trash.
+
+## Editing
+
+- Conventional editing with Zed's shortcuts, including its multiple-cursor set (⌘D, ⇧⌘L, ⌥-click, ⌥⌘↑/↓).
+- Holding an arrow key repeats it every 30 ms after 225 ms, the fastest macOS can be set to, whatever it is set to.
+- Cursor: 2 pt accent bar that glides on every move, travels steadily while a key repeats, sticks to the pointer while dragging, and blinks only at rest. Dragging always selects. Selections have rounded corners.
+- Gutter: git bar, line number, then a fold arrow on hover. Deleted lines are a red triangle.
+- Highlights the current line, matching bracket, and other uses of the symbol or selected word. Faint indent guides; spaces and tabs shown only inside a selection. No ruler or coloured brackets in code.
+- Code and plain text scroll sideways; Markdown, LaTeX and Typst wrap. ⌥Z switches.
+- Scrolls past the end until the last line is mid-window. Three lines stay visible around the cursor. No pinned headers.
+- Closes brackets, quotes and tags; wraps selections; continues comments and lists. Saving trims trailing spaces and ends with a newline. Tab width 4 unless the file or `.editorconfig` says otherwise.
+- SF Mono 13 pt on 19 pt lines, ⌘+ and ⌘− to change. Xcode's default light and dark colours, following the system.
+
+## Saving
+
+- Saves on focus change, tab switch and ⌘S, formatting each time through the language server only. If it cannot format, the file saves unchanged. ⌥⌘S saves without formatting. Edit > Format File (⇧⌘I) formats without saving, even when a language is set not to format on save. It is dimmed when nothing can format the file.
+- Clean files reload silently when changed on disk. With unsaved edits, Pluto asks which to keep. Deleted files keep a struck-through tab.
+
+## Finding
+
+- File finder (⌘P): a Spotlight-like panel, recent files first, `file:line`, ⌘-Return for a split.
+- Find (⌘F): a bar under the breadcrumbs with count, case, word and mode controls, and a button (or ⌥⌘F) for replace.
+- Project search (⇧⌘F): editable excerpts in a new tab each time, include and exclude filters, searching as you type if fast enough. Leaving the tab or ⌘S saves every changed file; undo spans files.
+- Modes in both: Text, Regex, Symbol (by kind, definitions or uses) and Pattern (`foo($A, $B)`). Pluto guesses only from clear signals (`$A`, `fn parse`, `/…/`), shows the guess, and one click overrides it. Replace works in every mode; a Pattern replacement can reuse `$A`.
+- Breadcrumbs show path then symbol. Clicking a symbol lists the file's symbols.
+
+## Code intelligence
+
+- Completion with a scrolling list, documentation beside it, imports added, Tab or Return to accept. Hover after 0.3 s: problem, type, documentation. Signature help. Inlay hints, off by default.
+- ⌘-click or F12 for definitions, ⌃− and ⌃⇧− for history. Several definitions, references and the problems list open as editable excerpts. F2 rename, F8 next problem, ⇧⌘M problems, ⌘. actions. A lightbulb takes the place of the current line's number when it has a fix.
+- In the problems list, messages are in the grey line above each excerpt. The same mistake reported by two tools shows once.
+- Servers on PATH are used silently. Otherwise Pluto asks once in a bar above the code, then keeps its copy updated. If a toolchain is missing it says so and installs nothing. Pluto manages its own JavaScript runtime.
+- Grammars come with Pluto, so highlighting works offline. Once a day Pluto reads the list of versions and queries Neovim pins together, without downloading any of them. When a language has something newer, Pluto asks about that language, in the same bar, when one of its files is open. If the user agrees, it downloads the source from GitHub, compiles it here with Apple's compiler, and tries it in a separate process. Not Now applies to that version only, so the next one is asked about again. An update that fails changes nothing, and the bar says why. New grammars are used from Pluto's next start. If Pluto quits unexpectedly twice in a row, it uses its own grammars until one of the updated ones changes. Markdown's two grammars are updated together. LaTeX and Swift also need the `tree-sitter` program, which Pluto installs with the update if it is not on PATH, and the bar says so. New languages need a rebuild.
+- Each project folder must be trusted, exactly that folder, before servers run or remote images load.
+
+## Snippets
+
+- Per project in `.pluto/snippets.json`: VS Code's format plus fields for automatic expansion, math only, and regex triggers. No code, no global snippets. `scripts/convert-latex-suite.ts` converts latex-suite snippets.
+- Extra fields: `auto` (expands without Tab), `math` (`true`, `false`, `"display"` or `"inline"`), `regex`, `word` (not in the middle of a word) and `priority`. A regex's groups are `$MATCH_1`, `$MATCH_2` and so on.
+- In math, snippets stay out of commands typed by hand, and in Markdown a letter typed after a finished command gets a space first (`\alpha` then `x`).
+- Built in: Emmet in HTML, CSS and TSX (never automatic); fractions, Tab out of brackets and matrix shortcuts in math; a rendered popup while typing math.
+
+## Markdown, LaTeX and Typst
+
+- Markdown text has no syntax colours, headings included, and its own characters, such as `#` and `**`, are a little dimmer than the text. Links keep theirs, and so does the code inside code blocks.
+- Live Markdown, on by default with a menu item for plain source: styled source first, then hiding syntax away from the cursor with math and images drawn in place. Prose is in the system's sans serif font, San Francisco. Code and formulas stay monospaced. Tables are drawn as tables, with sans serif contents. Math syntax itself is not hidden, and its brackets are not coloured. Math and code blocks are highlighted with their own language's grammar.
+- What the cursor touches shows its source: one bold word, one formula, or the whole line for headings, pictures and display math. A table shows its source, monospaced, while the cursor is in it, and a click on a cell puts the cursor in that cell's source. View > Live Markdown switches one file, and is remembered with its tab. ⌘-click follows links.
+- Formulas are drawn by a small helper program, so that starting a web view for them never holds up the editor.
+- Images show alt text as a centred grey caption that may contain inline Markdown.
+- Preview: GitHub's Markdown, highlighted code, KaTeX, Mermaid, 720 pt wide, scroll-synced, as a tab (⇧⌘V) or split (⌥⌘V). ⌘+, ⌘− and ⌘0 zoom the preview that has the focus.
+- LaTeX: highlighting, language server and math features. No preview.
+- Typst: preview through tinymist as you type, fit to width, white pages, using the project's main file, set by right-clicking a file in the tree. When it does not compile, the last good pages stay, with the error above them. Export (⇧⌘E) through the `typst` command to PDF, SVG or PNG, with its options in the save dialog. Pictures are one file per page, numbered unless there is only one. HTML once stable. Warn if the two versions differ.
+
+## Terminal
+
+- Ghostty, through a pinned prebuilt framework. A panel under the panes, ⌃` to toggle, ⇧Esc to expand, no splits. Named after the running command.
+- Editor font and colours, 10,000 lines of history, no bell, ignores Ghostty's own config. ⌘-click opens paths in Pluto. Asks before closing a running command. ⌘K clears.
+
+## Git
+
+- Gutter compares with the last commit through a compiled-in library; clicking shows the old text and can revert. Commits are noticed in worktrees and in folders inside a larger repository too.
+- The status bar's branch opens a menu that lists local and remote branches and can create one. Remote branches that also exist locally are left out. It runs the installed `git switch` and never stashes or discards; when git refuses, its reason is shown. Hooks run only in a trusted project.
+
+## Other files and windows
+
+- Images and PDFs in a viewer, PDFs with every page; other binaries in a read-only hex viewer modelled on hexyl. All of them follow the file when it changes, moves or is deleted. Above about 10 MB, plain text only.
+- Bare windows have tabs, splits, highlighting, find and snippets, but no sidebar, project search or servers.
+
+## Settings and command line
+
+- A settings window. General: theme, font size, inlay hints, and whether Pluto looks for highlighting updates. Languages: extensions, server path, options and on/off, format on save, and the state of its highlighting with a button to update it.
+- Stored in `~/.config/pluto/settings.json`, applied immediately when edited by hand; mistakes keep the last working settings. Everything else is set in the source.
+- `pluto <folder>`, `pluto <file>:22`, `--wait`. Installed to `~/.local/bin/pluto`, offering to open the shell's rc file if that is not on PATH.
+
+## Languages
+
+Rust, Go, TypeScript, TSX, JavaScript, Python, C, HTML, CSS, Markdown, JSON, TOML, YAML, LaTeX, Typst, Swift.
+
+Servers, which may be several for one language:
+
+| Language | Completion, types and errors | Linting | Formatting |
+| --- | --- | --- | --- |
+| Rust | rust-analyzer | rust-analyzer | rust-analyzer |
+| Go | gopls | gopls | gopls |
+| TypeScript, TSX, JavaScript | TypeScript 7 | oxlint | oxfmt |
+| Python | ty | ruff | ruff |
+| C | clangd | clangd | clangd |
+| Swift | sourcekit-lsp | | sourcekit-lsp |
+| HTML | superhtml | superhtml | superhtml |
+| CSS, JSON | VS Code's servers | | oxfmt |
+| YAML | yaml-language-server | | oxfmt |
+| TOML | tombi | | oxfmt |
+| Markdown | marksman | | oxfmt |
+| LaTeX | texlab | | texlab |
+| Typst | tinymist | | tinymist |
+
+superhtml always indents with tabs. texlab formats only when `latexindent` is installed. marksman resolves links between files only in a project that uses git or has a `.marksman.toml`. CSS and JSON come from the `vscode-langservers-extracted` package.
+
+To run the tests on freshly compiled grammars: run `testDownloadingGrammars` with `PLUTO_DOWNLOADS` set to an empty folder and `PLUTO_GRAMMARS=github`, or `PLUTO_GRAMMARS=local` to use the sources in `Grammars/repos`. Then run the others with the same `PLUTO_DOWNLOADS`.
+
+To try the servers Pluto downloads: run `testDownloading`, then the `testOwn…` tests, with `PLUTO_DOWNLOADS` set to an empty folder and `PLUTO_KINDS` naming the servers.
+
+## Build order
+
+1. Text prototype (ADR-0003). Done: a fork of CodeEditTextView.
+2. Editing, files, search and saving. Built.
+3. Code intelligence and snippets. Built.
+4. Terminal, previews, live Markdown, settings, branch switcher and the `pluto` command. Built.
+
+## Tests
+
+`scripts/test.sh` runs everything. GitHub runs it on the `xcode-27` runner for every push and pull request (`.github/workflows/tests.yml`), with the newest Xcode 27 there, `rust-analyzer` from rustup, and the grammars and Rust packages cached.
+
+## Bundled components
+
+- libghostty: a prebuilt framework, pinned with its checksum in `Package.swift`. Terminfo and shell integration are in `Resources/terminal`.
+- KaTeX and Mermaid 13.0.0 in `Resources`, comrak 1.4.0 in the core.
+
+The `testRealTypst…` tests try preview and export against the real programs when `PLUTO_TINYMIST` and `PLUTO_TYPST` name them.

@@ -1,0 +1,209 @@
+import AppKit
+import CodeEditTextView
+import PDFKit
+import XCTest
+@testable import PlutoApp
+
+extension AppTests {
+    static let lively = """
+        # Notes on *Pluto*
+
+        Some **bold**, *slanted*, ~~gone~~ and `code` text with a [link](src/main.rs) and \\* a star.
+        Energy is $E = mc^2$ here, but $5 and $6 is money. A tall one: $\\frac{\\sum_{i=0}^n x_i}{\\sqrt{2}}$ in a line.
+
+        $$
+        \\int_0^1 x^2 \\, dx = \\frac{1}{3}
+        $$
+
+        ## Pictures
+
+        ![A *teal* box with $x^2$](pic.png)
+
+        An icon ![](pic.png) between words.
+
+        | a | b |
+        |---|---|
+        | **x** | `y` |
+
+        ```rust
+        fn main() { let x = "**no**"; }
+        ```
+
+        Underlined
+        ----------
+
+        > A quote with **bold** text
+
+        - [ ] a task
+        - [x] done
+
+        """
+    func picture(_ n: String, _ w: CGFloat = 260, _ h: CGFloat = 90) throws { let i = NSImage(size: .init(width: w, height: h), flipped: false) { NSColor.systemTeal.setFill(); $0.fill(); return true }; try NSBitmapImageRep(data: i.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: dir.appending(path: n)) }
+    func marks(_ e: EditorView) -> [(range: NSRange, mark: LiveMark)] { e.textView.layoutManager.attachments.getAttachmentsStartingIn(.init(location: 0, length: e.document.storage.length)).compactMap { a in (a.attachment as? LiveMark).map { (a.range, $0) } } }
+    func hidden(_ e: EditorView) -> [String] { marks(e).filter { $0.mark.key == "hidden" }.map { e.document.text.substring(with: $0.range) } }
+    func drawn(_ e: EditorView) -> [String] { marks(e).filter { $0.mark.key != "hidden" && !($0.mark is LiveTable) }.map { e.document.text.substring(with: $0.range) } }
+    func put(_ e: EditorView, _ s: String, _ by: Int = 0) { e.textView.selectionManager.setSelectedRange(.init(location: e.document.text.range(of: s).location + by, length: 0)) }
+    func fontAt(_ e: EditorView, _ s: String) -> NSFont { e.document.storage.attribute(.font, at: e.document.text.range(of: s).location, effectiveRange: nil) as! NSFont }
+
+    /// Prose is sans serif, and what depends on columns is not, also right after typing and when the language changes.
+    func testLiveMarkdownFonts() throws {
+        try write("f.md", "# Head `span`\n\nprose with `code` and $x^2$ in it שלום 🙂\n\n    indented\n\n```rust\nfn fenced() {}\n```\n\n| cell | b |\n| --- | --- |\n| 1 | 2 |\n\nlast line\n"); let e = open("f.md"), v = e.textView, s = e.document.storage; put(e, "last")
+        func mono(_ t: String) -> Bool { (s.attribute(.askedFont, at: e.document.text.range(of: t).location, effectiveRange: nil) as! NSFont).isFixedPitch }
+        XCTAssertTrue(spin { mono("code") }); for t in ["span", "x^2", "indented", "fenced", "cell", "| 1"] { XCTAssertTrue(mono(t), t) }; for t in ["Head", "prose", "in it", "last", "שלום"] { XCTAssertFalse(mono(t), t) }
+        XCTAssertEqual(fontAt(e, "prose").familyName, NSFont.systemFont(ofSize: 13).familyName); XCTAssertEqual(fontAt(e, "span").pointSize, (13 * 1.6).rounded())
+        type(v, "typed "); XCTAssertFalse(mono("typed")); put(e, "fenced"); type(v, "inside"); XCTAssertTrue(mono("inside")); put(e, "last"); type(v, "`new` "); XCTAssertTrue(spin { mono("new") }); XCTAssertFalse(mono("last"))
+        shoot(w.window, "live-fonts")
+        e.document.isLive = false; XCTAssertTrue(mono("prose")); XCTAssertTrue(mono("last")); e.document.isLive = true; XCTAssertFalse(mono("prose")); XCTAssertTrue(mono("code"))
+        e.document.language = Language.named("json"); XCTAssertTrue(mono("prose")); XCTAssertTrue(hidden(e).isEmpty); e.document.language = Language.named("markdown"); XCTAssertTrue(spin { !mono("prose") && mono("code") })
+    }
+    func testLiveMarkdown() throws {
+        try picture("pic.png"); try write("notes.md", Self.lively); let e = open("notes.md"), v = e.textView; put(e, "Some")
+        XCTAssertTrue(spin(20) { self.drawn(e).count == 5 }, "\(drawn(e))")
+        XCTAssertEqual(drawn(e).map { String($0.prefix(6)) }, ["$E = m", "$\\frac", "$$\n\\in", "![A *t", "![](pi"])
+        // The cursor is at the start of the paragraph, which touches nothing in it.
+        XCTAssertEqual(hidden(e).prefix(4), ["# ", "*", "*", "**"]); XCTAssertTrue(hidden(e).contains("](src/main.rs)")); XCTAssertTrue(hidden(e).contains("\\")); XCTAssertEqual(hidden(e).filter { $0 == "**" }.count, 4, "not in the table or the code")
+        XCTAssertEqual(fontAt(e, "Notes").pointSize, (13 * 1.6).rounded()); XCTAssertEqual(fontAt(e, "Underlined").pointSize, (13 * 1.4).rounded()); XCTAssertTrue(fontAt(e, "bold").fontDescriptor.symbolicTraits.contains(.bold)); XCTAssertTrue(fontAt(e, "slanted").fontDescriptor.symbolicTraits.contains(.italic)); XCTAssertFalse(fontAt(e, "Some").fontDescriptor.symbolicTraits.contains(.bold))
+        XCTAssertEqual(e.document.storage.string, Self.lively); XCTAssertFalse(e.document.isDirty)
+        // What the cursor touches shows its source.
+        put(e, "bold", 2); XCTAssertEqual(hidden(e).filter { $0 == "**" }.count, 2); put(e, "slanted", 1); XCTAssertEqual(hidden(e).filter { $0 == "**" }.count, 4)
+        put(e, "Notes", 2); XCTAssertFalse(hidden(e).contains("# ")); put(e, "mc^2"); XCTAssertTrue(hidden(e).contains("# ")); XCTAssertEqual(drawn(e).count, 4)
+        put(e, "\\int", 2); XCTAssertEqual(drawn(e).count, 4); XCTAssertFalse(drawn(e).contains { $0.hasPrefix("$$") }); XCTAssertEqual(hidden(e).filter { $0 == "\\" }.count, 1, "nothing in the formula"); put(e, "teal", 1); XCTAssertFalse(drawn(e).contains { $0.hasPrefix("![A") }); XCTAssertEqual(drawn(e).count, 4)
+        // Lines grow for what they hold.
+        put(e, "Some"); XCTAssertEqual(drawn(e).count, 5); func height(_ s: String) -> CGFloat { v.layoutManager.textLineForOffset(e.document.text.range(of: s).location)!.height }
+        XCTAssertGreaterThan(height("![A"), 115); XCTAssertGreaterThan(height("Notes"), 25); XCTAssertGreaterThan(height("An icon"), 90); XCTAssertEqual(height("Some"), 19, accuracy: 0.6)
+        // Typing, and taking it back.
+        put(e, " text with"); type(v, " and **new**"); XCTAssertTrue(fontAt(e, "new").fontDescriptor.symbolicTraits.contains(.bold)); XCTAssertEqual(hidden(e).filter { $0 == "**" }.count, 4, "the cursor still touches it"); put(e, "Some"); XCTAssertEqual(hidden(e).filter { $0 == "**" }.count, 6)
+        v.undoManager?.undo(); while v.undoManager?.canUndo ?? false { v.undoManager?.undo() }; XCTAssertEqual(e.document.storage.string, Self.lively); put(e, "Some"); XCTAssertEqual(hidden(e).filter { $0 == "**" }.count, 4); XCTAssertEqual(drawn(e).count, 5)
+        // Copying takes the source.
+        v.selectAll(nil); v.copy(v); XCTAssertEqual(NSPasteboard.general.string(forType: .string), Self.lively)
+        // Links
+        XCTAssertEqual(e.live.link(at: e.document.text.range(of: "link").location)?.to, "src/main.rs"); XCTAssertNil(e.live.link(at: 0))
+    }
+    func testLiveMarkdownKeys() throws {
+        try write("a.md", "one **two** three\n\nnext\n"); let e = open("a.md"), v = e.textView; put(e, "next"); XCTAssertEqual(hidden(e), ["**", "**"])
+        // Moving through hidden characters never skips over what they hold.
+        v.selectionManager.setSelectedRange(.init(location: 3, length: 0)); var seen: [Int] = []; for _ in 0..<11 { v.moveRight(nil); seen.append(v.selectedRange().location) }; XCTAssertEqual(seen, Array(4...14))
+        for _ in 0..<11 { v.moveLeft(nil) }; XCTAssertEqual(v.selectedRange().location, 3)
+        // Deleting backwards from behind takes one character.
+        v.selectionManager.setSelectedRange(.init(location: 11, length: 0)); v.deleteBackward(nil); XCTAssertEqual(e.document.storage.string, "one **two* three\n\nnext\n"); v.undoManager?.undo(); XCTAssertEqual(e.document.storage.string, "one **two** three\n\nnext\n")
+        put(e, "next"); XCTAssertEqual(hidden(e), ["**", "**"])
+        // Folding still works next to it.
+        try write("b.md", "# One\n\n**a**\n\nb\n\n# Two\n\nc\n"); let f = open("b.md"); put(f, "c\n"); f.textView.toggleFold(line: 0); XCTAssertTrue(f.textView.isFolded(0)); f.textView.toggleFold(line: 0); XCTAssertFalse(f.textView.isFolded(0)); put(f, "b\n"); put(f, "c\n"); XCTAssertEqual(hidden(f), ["# ", "**", "**", "# "])
+    }
+    func testLiveMarkdownIsOptional() throws {
+        try write("a.md", "# One\n\ntext **b** ~~c~~\n"); let e = open("a.md"); put(e, "text"); XCTAssertEqual(hidden(e).count, 5); let m = NSMenuItem(title: "", action: #selector(ProjectWindow.toggleLive(_:)), keyEquivalent: ""); XCTAssertTrue(w.validateMenuItem(m)); XCTAssertEqual(m.state, .on)
+        let two = w.split(w.activePane, .maxXEdge).open(dir.appending(path: "a.md"), keep: true)!.editor!; XCTAssertTrue(two !== e); XCTAssertTrue(spin { self.hidden(two).count >= 4 }, "\(hidden(two))"); put(two, "b**"); XCTAssertEqual(hidden(e).count, 5, "each side has its own cursor"); XCTAssertEqual(hidden(two).count, 3)
+        w.toggleLive(nil); XCTAssertEqual(marks(e).count + marks(two).count, 0); XCTAssertEqual(fontAt(e, "One").pointSize, 13); XCTAssertNil(e.document.storage.attribute(.strikethroughStyle, at: e.document.text.range(of: "c~~").location, effectiveRange: nil)); _ = w.validateMenuItem(m); XCTAssertEqual(m.state, .off); XCTAssertEqual(w.state.panes.children?.first?.tabs?.first?.source, true)
+        w.toggleLive(nil); XCTAssertEqual(hidden(two).count, 3); XCTAssertEqual(fontAt(e, "One").pointSize, 21); Settings.fontSize = 14; XCTAssertEqual(fontAt(e, "One").pointSize, (14 * 1.6).rounded()); Settings.fontSize = 13
+        open("src/main.rs"); XCTAssertFalse(w.validateMenuItem(m))
+    }
+    func testLiveMarkdownRemote() throws {
+        try write("a.md", "text\n\n![x](https://example.invalid/a.png)\n\n![y](../../../none.png)\n"); let e = open("a.md"); _ = spin(0.5) { false }; XCTAssertEqual(drawn(e), []); XCTAssertFalse(w.intelligence?.trusted ?? false)
+    }
+    func testLiveMarkdownPictures() throws {
+        guard Self.shots != nil else { throw XCTSkip("no folder given") }; w.window!.setFrame(.init(x: 100, y: 40, width: 1000, height: 940), display: true); try picture("pic.png")
+        try write("notes.md", Self.lively); let e = open("notes.md"); put(e, "Some"); XCTAssertTrue(spin(20) { self.drawn(e).count == 5 })
+        for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] { NSApp.appearance = NSAppearance(named: a); _ = spin(1.5) { false }; XCTAssertEqual(drawn(e).count, 5); shoot(w.window!, "live-\(n)") }; NSApp.appearance = nil
+        put(e, "\\int", 2); shoot(w.window!, "live-source"); e.textView.selectAll(nil); shoot(w.window!, "live-selected")
+    }
+    func testLiveMarkdownSpeed() throws {
+        let part = "## Part\n\nSome **bold** and *slanted* text with `code` and a [link](a.md), and more words to fill the line.\n\n- item **one**\n- item two\n\n"
+        try write("big.md", String(repeating: part, count: 500)); let t0 = Date(), e = open("big.md"); let opened = Date().timeIntervalSince(t0) * 1000
+        put(e, "Some", 4); var all: [Double] = []; for c in "hello there friend " { let t = Date(); type(e.textView, String(c)); e.textView.layoutSubtreeIfNeeded(); all.append(Date().timeIntervalSince(t) * 1000) }
+        var moves: [Double] = []; for _ in 0..<20 { let t = Date(); e.textView.moveDown(nil); moves.append(Date().timeIntervalSince(t) * 1000) }
+        print("DBG open \(Int(opened)) ms, typing \(all.sorted()[all.count / 2]) max \(all.max()!), moving \(moves.sorted()[10]) max \(moves.max()!), marks \(marks(e).count), length \(e.document.storage.length)")
+    }
+}
+
+extension AppTests {
+    func testBranches() throws {
+        XCTAssertEqual(Branch.parse("refs/heads/main\t*\t\nrefs/heads/a/b\t \t\nrefs/remotes/origin/HEAD\t \trefs/remotes/origin/main\nrefs/remotes/origin/main\t \t\nrefs/remotes/origin/x/y\t \t\n"), [.init(name: "main", current: true), .init(name: "a/b"), .init(name: "x/y", remote: "origin")])
+        Toolbox.shared.usePath("/usr/bin:/bin"); let hook = dir.appending(path: "ran")
+        try write("a.txt", "one\n"); try git("init", "-q", "-b", "main"); try git("add", "."); try git("commit", "-qm", "x"); try git("branch", "other"); try git("update-ref", "refs/remotes/origin/far", "HEAD"); try git("remote", "add", "origin", dir.path)
+        try write(".git/hooks/post-checkout", "#!/bin/sh\ntouch '\(hook.path)'\n"); try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.appending(path: ".git/hooks/post-checkout").path)
+        w.refreshGit(); XCTAssertTrue(spin { self.w.branch == "main" })
+        func list() -> [Branch] { var out: [Branch]?; w.listBranches { out = $0 }; _ = spin { out != nil }; return out ?? [] }
+        XCTAssertEqual(Set(list().map(\.name)), ["main", "other", "far"]); let m = w.branchMenu(list()); XCTAssertEqual(m.items.first { $0.state == .on }?.title, "main"); XCTAssertEqual(m.items.last?.title, "New Branch…"); XCTAssertTrue(m.items.contains { $0.title == "origin/far" })
+        var done = false; w.createBranch("new/one") { done = true }; XCTAssertTrue(spin { done && self.w.branch == "new/one" }); XCTAssertFalse(FileManager.default.fileExists(atPath: hook.path), "hooks wait for trust")
+        try write("a.txt", "two\n"); try git("commit", "-qam", "y"); let e = open("a.txt"); XCTAssertEqual(e.document.storage.string, "two\n")
+        done = false; w.switchTo(.init(name: "other")) { done = true }; XCTAssertTrue(spin { done && self.w.branch == "other" }); XCTAssertTrue(spin { e.document.storage.string == "one\n" }, "open files follow")
+        // Changes that would be lost stop the switch, and stay.
+        try write("a.txt", "mine\n"); done = false; w.switchTo(.init(name: "new/one")) { done = true }; XCTAssertTrue(spin { done && self.w.window!.attachedSheet != nil }); XCTAssertEqual(try String(contentsOf: dir.appending(path: "a.txt"), encoding: .utf8), "mine\n"); XCTAssertEqual(list().first { $0.current }?.name, "other"); shoot(w.window!, "branch-refused"); shoot(w.window!.attachedSheet, "branch-sheet"); w.window!.endSheet(w.window!.attachedSheet!)
+        try write("a.txt", "one\n"); done = false; w.switchTo(.init(name: "far", remote: "origin")) { done = true }; XCTAssertTrue(spin { done && self.w.branch == "far" })
+    }
+    func testSwiftIcon() throws { guard let o = Self.shots else { throw XCTSkip("no folder given") }
+        for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] { NSAppearance(named: a)!.performAsCurrentDrawingAppearance { for (f, k) in [("a.swift", "swift"), ("a.py", "py")] { let i = FileIcon.image(f), r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 128, pixelsHigh: 128, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: r); NSColor.windowBackgroundColor.setFill(); NSRect(x: 0, y: 0, width: 128, height: 128).fill(); i.draw(in: .init(x: 0, y: 0, width: 128, height: 128)); NSGraphicsContext.restoreGraphicsState(); try? r.representation(using: .png, properties: [:])?.write(to: URL(filePath: "\(o)/icon-\(k)-\(n).png")) } } }
+    }
+    /// Against the real program, when PLUTO_TINYMIST names one.
+    func testRealTypstPreview() throws {
+        guard let real = ProcessInfo.processInfo.environment["PLUTO_TINYMIST"] else { throw XCTSkip("no tinymist given") }
+        try write("one.typ", "= One\nSome text and $x^2$.\n#pagebreak()\n= Two\n"); Toolbox.shared.usePath((real as NSString).deletingLastPathComponent + ":/usr/bin:/bin"); w.window!.setFrame(.init(x: 100, y: 60, width: 1300, height: 900), display: true)
+        let e = open("one.typ"); w.showPreviewAside(nil); let p = try XCTUnwrap(w.allPanes.last?.preview)
+        // Nothing is drawn in a hidden page, so timers stand in for the screen.
+        p.web.configuration.userContentController.addUserScript(.init(source: "window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), 16); window.cancelAnimationFrame = clearTimeout; ", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        w.intelligence!.trust(true); defer { State.shared.trust(dir, false) }
+        XCTAssertTrue(spin(20) { !p.web.isHidden }, "\(p.typst.error ?? "no error")"); func text() -> String { js(p, "return document.body.innerText") as? String ?? "" }
+        func ratio() -> Double { js(p, "return document.querySelector('.typst-doc').getBoundingClientRect().width / document.querySelector('#typst-container-main').clientWidth") as? Double ?? 0 }
+        XCTAssertTrue(spin(8) { abs(ratio() - 1) < 0.01 }, "fits the width"); for _ in 0..<3 { p.fontBigger(nil) }; XCTAssertTrue(spin { ratio() > 1.4 }); p.fontReset(nil); XCTAssertTrue(spin(8) { abs(ratio() - 1) < 0.01 })
+        for _ in 0..<2 { p.fontSmaller(nil) }; XCTAssertTrue(spin { ratio() < 0.95 }); snap(p, "typst-small"); p.fontReset(nil); XCTAssertTrue(spin(8) { abs(ratio() - 1) < 0.01 })
+        type(e.textView, "Typed words.\n\n"); XCTAssertTrue(spin(5) { text().contains("Typed") }, text())
+        type(e.textView, "#bad\n"); XCTAssertTrue(spin(8) { p.typst.error != nil }); XCTAssertEqual(p.typst.error, "one.typ:3: unknown variable: bad"); XCTAssertTrue(text().contains("Typed"), "the last good pages stay")
+    }
+    /// Against the real program, when PLUTO_TYPST names one.
+    func testRealTypstExport() throws {
+        guard let real = ProcessInfo.processInfo.environment["PLUTO_TYPST"] else { throw XCTSkip("no typst given") }; typealias X = TypstExport
+        try FileManager.default.createDirectory(at: dir.appending(path: "chapters"), withIntermediateDirectories: true); try FileManager.default.createDirectory(at: dir.appending(path: "out put"), withIntermediateDirectories: true)
+        try write("shared.typ", "#let hi = [Hello]\n"); try write("chapters/paper.typ", "#import \"/shared.typ\": hi\n#set document(title: \"Paper\")\n#set page(width: 100pt, height: 50pt, margin: 5pt)\n" + (1...12).map { "#hi \($0)" }.joined(separator: "\n#pagebreak()\n")); let m = dir.appending(path: "chapters/paper.typ")
+        func export(_ n: String, _ o: X.Options, _ file: URL? = nil) -> (Int32, String) { var got: (Int32, String)?; X.run(real, X.arguments(file ?? m, to: dir.appending(path: n), root: dir, o), in: dir) { got = ($0, $1) }; _ = spin(20) { got != nil }; return got ?? (-9, "no answer") }
+        func pages(_ n: String) -> Int { PDFDocument(url: dir.appending(path: n))?.pageCount ?? -1 }
+        var r = export("out put/all.pdf", .init()); XCTAssertEqual(r.0, 0, r.1); XCTAssertEqual(pages("out put/all.pdf"), 12)
+        r = export("some.pdf", .init(pages: "1-3, 5, 11-")); XCTAssertEqual(r.0, 0, r.1); XCTAssertEqual(pages("some.pdf"), 6)
+        for k in 1...4 { r = export("k\(k).png", .init(format: .png, pages: "2", scale: Double(k))); XCTAssertEqual(r.0, 0, r.1); let all = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix("k\(k)-") }; XCTAssertEqual(all.count, 1); let i = NSBitmapImageRep(data: try Data(contentsOf: dir.appending(path: all.first ?? "x"))); XCTAssertEqual(i?.pixelsWide, 100 * k); print("DBG", all) }
+        r = export("vec.svg", .init(format: .svg)); XCTAssertEqual(r.0, 0, r.1); XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix("vec-") }.count, 12)
+        // Every standard its help lists.
+        var help = ""; X.run(real, ["compile", "--help"], in: dir) { help = $1 }; XCTAssertTrue(spin { !help.isEmpty }); let all = X.values(String(help[help.range(of: "--pdf-standard")!.upperBound...])); XCTAssertEqual(all.count, 17, "\(all)")
+        for a in all { r = export("s.pdf", .init(standard: a)); print("DBG", a, X.title(a), r.0, r.1.prefix(160).replacingOccurrences(of: "\n", with: " ")) }
+        try write("bad.typ", "= A\n#nope\n"); r = export("bad.pdf", .init(), dir.appending(path: "bad.typ")); XCTAssertNotEqual(r.0, 0); print("DBG", r.1.debugDescription); XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appending(path: "bad.pdf").path))
+        XCTAssertEqual(X.version(in: "typst 0.15.1 (9dfd3a08)"), "0.15.1")
+    }
+    func testRealTypstDialog() throws {
+        guard let t = ProcessInfo.processInfo.environment["PLUTO_TYPST"], let m = ProcessInfo.processInfo.environment["PLUTO_TINYMIST"] else { throw XCTSkip("no typst given") }
+        try write("paper.typ", "= Paper\n"); Toolbox.shared.usePath([t, m].map { ($0 as NSString).deletingLastPathComponent }.joined(separator: ":") + ":/usr/bin:/bin"); open("paper.typ"); w.exportTypst(nil); XCTAssertTrue(spin { self.w.window!.attachedSheet is NSSavePanel }); let panel = w.window!.attachedSheet as! NSSavePanel; _ = spin(2) { false }
+        func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }; let pops = all(panel.accessoryView!).compactMap { $0 as? NSPopUpButton }; print("DBG", pops.map(\.itemTitles)); XCTAssertEqual(pops.last?.numberOfItems, 18); XCTAssertFalse(all(panel.accessoryView!).contains { ($0 as? NSTextField)?.stringValue.contains("may look different") == true && !$0.isHiddenOrHasHiddenAncestor }, "both are the same version"); if Self.shots != nil { shoot(panel, "p-export-real") }
+        // As the Export button does, with SVG chosen.
+        pops[0].selectItem(at: 1); pops[0].sendAction(pops[0].action, to: pops[0].target); XCTAssertTrue(spin { panel.url?.pathExtension == "svg" }); _ = spin(0.5) { false }; w.window!.endSheet(panel, returnCode: .OK); XCTAssertTrue(spin { self.disk("paper.svg").contains("<svg") }, "\(panel.url?.path ?? "no name")")
+    }
+    /// Markdown reads as prose, whether it is shown live or as source.
+    func testMarkdownHasNoColours() throws {
+        let v = try rust("|# Title\n\n> a *b* **c** `d` [link](to)\n\n- item\n\n```rust\nfn a() {}\n```\n\nend\n", "plain.md"); _ = spin(0.5) { false }
+        func colour(_ s: String) -> NSColor? { v.textStorage.attribute(.foregroundColor, at: (v.string as NSString).range(of: s).location, effectiveRange: nil) as? NSColor }
+        for s in ["Title", "> a", "b*", "c**", "d`", "- item", "```rust"] { XCTAssertTrue(colour(s) === Theme.plain, s) }; for s in ["# Title", "*b*", "* **", "**c**", "`d`", "` [", "[link", "](to"] { XCTAssertTrue(colour(s) === Theme.symbol, s) }
+        XCTAssertTrue(colour("link]") === Theme.link); XCTAssertTrue(colour("fn a") === Theme.keyword)
+    }
+    /// A table is drawn until the cursor is in it. Its cells hold what Markdown allows there.
+    func testLiveTables() throws {
+        let t = "| Name | *Kind* | Size |\n| :--- | :---: | ---: |\n| `one` | **bold** and a [link](src/main.rs) | 1 |\n| a \\| b | $x^2$ | |\n| short |"
+        try write("t.md", "First line\n\n\(t)\n\nlast line\n\n> | q | r |\n> |---|---|\n> | 1 | 2 |\n\n| long | words |\n|--|--|\n| \(String(repeating: "many words in one cell ", count: 30)) | x |\n"); let e = open("t.md"), v = e.textView; put(e, "last")
+        func tables() -> [LiveTable] { marks(e).compactMap { $0.mark as? LiveTable } }
+        XCTAssertTrue(spin(20) { tables().count == 3 && self.marks(e).first { $0.mark is LiveTable }!.mark.key.hasSuffix(" 1") }); func source() -> String { e.document.text.substring(with: marks(e).first { $0.mark is LiveTable }!.range) }; XCTAssertEqual(source(), t)
+        let a = tables()[0], text = { (r: Int, c: Int) in a.cells[r][c].text }; XCTAssertEqual(a.cells.count, 4); XCTAssertTrue(a.cells.allSatisfy { $0.count == 3 })
+        XCTAssertEqual([text(0, 0), text(0, 1), text(1, 0), text(1, 1), text(2, 0), text(2, 2), text(3, 0), text(3, 1)].map(\.string), ["Name", "Kind", "one", "bold and a link", "a | b", "", "short", ""])
+        func font(_ s: NSAttributedString) -> NSFont { s.attribute(.font, at: 0, effectiveRange: nil) as! NSFont }; XCTAssertFalse(font(text(0, 0)).isFixedPitch); XCTAssertTrue(font(text(1, 0)).isFixedPitch)
+        XCTAssertEqual((text(1, 2).attribute(.paragraphStyle, at: 0, effectiveRange: nil) as! NSParagraphStyle).alignment, .right); XCTAssertNotNil(text(2, 1).attribute(.attachment, at: 0, effectiveRange: nil), "the formula")
+        let room = e.scroll.contentSize.width; for t in tables() { XCTAssertLessThanOrEqual(t.width, room) }; XCTAssertGreaterThan(tables()[2].height!, tables()[1].height! + 30, "it wraps")
+        shoot(w.window, "live-tables")
+        // A click goes to the cell's source, and leaving draws the table again.
+        let at = e.document.text.range(of: "| Name").location, q = try XCTUnwrap(v.layoutManager.rectForOffset(at)), line = v.layoutManager.textLineForOffset(at)!
+        XCTAssertEqual(line.height, a.height!, accuracy: 1); let k = NSPoint(x: q.minX + 12, y: line.yPos + LiveBlock.gap + 38); XCTAssertEqual(e.live.cell(at: k), e.document.text.range(of: "`one`").location)
+        XCTAssertNil(e.live.tableLink(at: k)); XCTAssertTrue(stride(from: q.minX, to: q.minX + a.width, by: 3).contains { e.live.tableLink(at: .init(x: $0, y: k.y)) == "src/main.rs" })
+        put(e, "`one`"); XCTAssertEqual(tables().count, 2); shoot(w.window, "live-table-source"); type(v, "x"); put(e, "last"); XCTAssertEqual(tables().count, 3); XCTAssertTrue(source().contains("x`one`")); put(e, "short", 2); XCTAssertEqual(tables().count, 2)
+        e.document.isLive = false; XCTAssertTrue(tables().isEmpty)
+    }
+    /// Formulas come from another process. Losing it only means a new one.
+    func testFormulasSurviveTheirHelper() throws {
+        XCTAssertNotNil(MathPictures.program); let m = MathPictures.shared; func made(_ t: String) -> Bool { let k = MathPictures.Key(tex: t, display: false, size: 13, dark: true); return spin(20) { m.picture(k) != nil } && (m.picture(k) ?? nil) != nil }
+        XCTAssertTrue(made("a^{17}")); XCTAssertFalse(made("\\frac{"), "it is wrong")
+        let p = try XCTUnwrap(m.helperForTests); p.terminate(); XCTAssertTrue(spin { !p.isRunning }); XCTAssertTrue(made("b^{18}")); XCTAssertFalse(m.helperForTests === p)
+    }
+}

@@ -1,0 +1,377 @@
+diff --git a/Package.swift b/Package.swift
+index 92feef6..c1abf4f 100644
+--- a/Package.swift
++++ b/Package.swift
+@@ -24,11 +24,6 @@ let package = Package(
+             url: "https://github.com/apple/swift-collections.git",
+             .upToNextMajor(from: "1.0.0")
+         ),
+-        // SwiftLint
+-        .package(
+-            url: "https://github.com/lukepistrol/SwiftLintPlugin",
+-            from: "0.52.2"
+-        )
+     ],
+     targets: [
+         // The main text view target.
+@@ -39,9 +34,6 @@ let package = Package(
+                 .product(name: "Collections", package: "swift-collections"),
+                 "CodeEditTextViewObjC"
+             ],
+-            plugins: [
+-                .plugin(name: "SwiftLint", package: "SwiftLintPlugin")
+-            ]
+         ),
+ 
+         // ObjC addons
+@@ -56,9 +48,6 @@ let package = Package(
+             dependencies: [
+                 "CodeEditTextView"
+             ],
+-            plugins: [
+-                .plugin(name: "SwiftLint", package: "SwiftLintPlugin")
+-            ]
+         ),
+     ]
+ )
+diff --git a/Sources/CodeEditTextView/TextLayoutManager/TextAttachments/TextAttachment.swift b/Sources/CodeEditTextView/TextLayoutManager/TextAttachments/TextAttachment.swift
+index e1f4363..fcf6176 100644
+--- a/Sources/CodeEditTextView/TextLayoutManager/TextAttachments/TextAttachment.swift
++++ b/Sources/CodeEditTextView/TextLayoutManager/TextAttachments/TextAttachment.swift
+@@ -19,6 +19,8 @@ public enum TextAttachmentAction {
+ /// Represents an attachment type. Attachments take up some set width, and draw their contents in a receiver view.
+ public protocol TextAttachment: AnyObject {
+     var width: CGFloat { get }
++    /// The height the attachment needs, or `nil` to fit the line it is on.
++    var height: CGFloat? { get }
+     var isSelected: Bool { get set }
+ 
+     func draw(in context: CGContext, rect: NSRect)
+@@ -29,6 +31,7 @@ public protocol TextAttachment: AnyObject {
+ }
+ 
+ public extension TextAttachment {
++    var height: CGFloat? { nil }
+     func attachmentAction() -> TextAttachmentAction { .discard }
+ }
+ 
+diff --git a/Sources/CodeEditTextView/TextLayoutManager/TextAttachments/TextAttachmentManager.swift b/Sources/CodeEditTextView/TextLayoutManager/TextAttachments/TextAttachmentManager.swift
+index 7b4d0c0..a5473b6 100644
+--- a/Sources/CodeEditTextView/TextLayoutManager/TextAttachments/TextAttachmentManager.swift
++++ b/Sources/CodeEditTextView/TextLayoutManager/TextAttachments/TextAttachmentManager.swift
+@@ -125,6 +125,17 @@ public final class TextAttachmentManager {
+         return results
+     }
+ 
++    /// Tracks one exact replacement: attachments after it move, and attachments it touches inside are removed.
++    func replaced(_ range: NSRange, length: Int) {
++        for (idx, attachment) in orderedAttachments.enumerated().reversed() {
++            if range.upperBound <= attachment.range.location {
++                orderedAttachments[idx].range.location += length - range.length
++            } else if range.location < attachment.range.upperBound {
++                orderedAttachments.remove(at: idx)
++            }
++        }
++    }
++
+     /// Updates the text attachments to stay in the same relative spot after the edit, and removes any attachments that
+     /// were in the updated range.
+     /// - Parameters:
+diff --git a/Sources/CodeEditTextView/TextLayoutManager/TextLayoutManager+Edits.swift b/Sources/CodeEditTextView/TextLayoutManager/TextLayoutManager+Edits.swift
+index b3d7d11..802c973 100644
+--- a/Sources/CodeEditTextView/TextLayoutManager/TextLayoutManager+Edits.swift
++++ b/Sources/CodeEditTextView/TextLayoutManager/TextLayoutManager+Edits.swift
+@@ -42,6 +42,10 @@ extension TextLayoutManager: NSTextStorageDelegate {
+             return
+         }
+ 
++        // Simultaneous edits arrive here merged into one that can span the whole document. Skip it if each was already
++        // applied exactly.
++        if sawExactEdits { sawExactEdits = false; return }
++
+         let insertedStringRange = NSRange(location: editedRange.location, length: editedRange.length - delta)
+         removeLayoutLinesIn(range: insertedStringRange)
+         insertNewLines(for: editedRange)
+@@ -51,6 +55,16 @@ extension TextLayoutManager: NSTextStorageDelegate {
+         invalidateLayoutForRange(insertedStringRange)
+     }
+ 
++    /// Applies one exact replacement, made after the text storage contains it.
++    func replaced(_ range: NSRange, length: Int) {
++        sawExactEdits = true
++        let newRange = NSRange(location: range.location, length: length)
++        removeLayoutLinesIn(range: range)
++        insertNewLines(for: newRange)
++        attachments.replaced(range, length: length)
++        invalidateLayoutForRange(newRange)
++    }
++
+     /// Removes all lines in the range, as if they were deleted. This is a setup for inserting the lines back in on an
+     /// edit.
+     /// - Parameter range: The range that was deleted.
+diff --git a/Sources/CodeEditTextView/TextLayoutManager/TextLayoutManager.swift b/Sources/CodeEditTextView/TextLayoutManager/TextLayoutManager.swift
+index 0a8b57f..40d9f43 100644
+--- a/Sources/CodeEditTextView/TextLayoutManager/TextLayoutManager.swift
++++ b/Sources/CodeEditTextView/TextLayoutManager/TextLayoutManager.swift
+@@ -10,6 +10,8 @@ import AppKit
+ 
+ /// The text layout manager manages laying out lines in a code document.
+ public class TextLayoutManager: NSObject {
++    var sawExactEdits = false
++
+     // MARK: - Public Properties
+ 
+     public weak var delegate: TextLayoutManagerDelegate?
+diff --git a/Sources/CodeEditTextView/TextLine/Typesetter/TypesetContext.swift b/Sources/CodeEditTextView/TextLine/Typesetter/TypesetContext.swift
+index f5b6ab6..5f49ff1 100644
+--- a/Sources/CodeEditTextView/TextLine/Typesetter/TypesetContext.swift
++++ b/Sources/CodeEditTextView/TextLine/Typesetter/TypesetContext.swift
+@@ -17,6 +17,8 @@ struct TypesetContext {
+     var lines: [TextLineStorage<LineFragment>.BuildItem] = []
+     var maxHeight: CGFloat = 0
+     /// The current fragment typesetting context.
++    /// The tallest attachment on the current fragment.
++    var attachmentHeight: CGFloat = 0
+     var fragmentContext = LineFragmentTypesetContext(start: 0, width: 0.0, height: 0.0, descent: 0.0)
+ 
+     /// Tracks the current position when laying out runs
+@@ -27,6 +29,7 @@ struct TypesetContext {
+     /// Appends an attachment to the current ``fragmentContext``
+     /// - Parameter attachment: The type-erased attachment to append.
+     mutating func appendAttachment(_ attachment: AnyTextAttachment) {
++        attachmentHeight = max(attachmentHeight, attachment.attachment.height ?? 0)
+         // Check if we can append this attachment to the current line
+         if fragmentContext.width + attachment.width > displayData.maxWidth {
+             popCurrentData()
+@@ -63,7 +66,7 @@ struct TypesetContext {
+         let fragment = LineFragment(
+             contents: fragmentContext.contents,
+             width: fragmentContext.width,
+-            height: fragmentContext.height,
++            height: max(fragmentContext.height, attachmentHeight / displayData.lineHeightMultiplier),
+             descent: fragmentContext.descent,
+             lineHeightMultiplier: displayData.lineHeightMultiplier
+         )
+@@ -71,6 +74,7 @@ struct TypesetContext {
+             .init(data: fragment, length: currentPosition - fragmentContext.start, height: fragment.scaledHeight)
+         )
+         maxHeight = max(maxHeight, fragment.scaledHeight)
++        attachmentHeight = 0
+ 
+         fragmentContext.clear()
+         fragmentContext.start = currentPosition
+diff --git a/Sources/CodeEditTextView/TextLine/Typesetter/Typesetter.swift b/Sources/CodeEditTextView/TextLine/Typesetter/Typesetter.swift
+index b5edb85..d4d7f3d 100644
+--- a/Sources/CodeEditTextView/TextLine/Typesetter/Typesetter.swift
++++ b/Sources/CodeEditTextView/TextLine/Typesetter/Typesetter.swift
+@@ -110,7 +110,7 @@ final public class Typesetter {
+             )
+ 
+             // Use the space before the attachment
+-            if nextAttachment.range.location > currentPosition {
++            if attachmentRange.location > currentPosition {
+                 let range = NSRange(start: currentPosition, end: attachmentRange.location)
+                 let substring = string.attributedSubstring(from: range)
+                 runs.append(
+diff --git a/Sources/CodeEditTextView/TextSelectionManager/TextSelectionManager+Update.swift b/Sources/CodeEditTextView/TextSelectionManager/TextSelectionManager+Update.swift
+index 0c31968..71a529e 100644
+--- a/Sources/CodeEditTextView/TextSelectionManager/TextSelectionManager+Update.swift
++++ b/Sources/CodeEditTextView/TextSelectionManager/TextSelectionManager+Update.swift
+@@ -9,7 +9,7 @@ import Foundation
+ 
+ extension TextSelectionManager {
+     public func didReplaceCharacters(in range: NSRange, replacementLength: Int) {
+-        let delta = replacementLength == 0 ? -range.length : replacementLength
++        let delta = replacementLength - range.length
+         for textSelection in self.textSelections {
+             if textSelection.range.location > range.max {
+                 textSelection.range.location = max(0, textSelection.range.location + delta)
+@@ -39,6 +39,30 @@ extension TextSelectionManager {
+         }
+     }
+ 
++    /// Updates selections after replacing several ranges at once, in one pass over both.
++    /// - Parameter ranges: The replaced ranges, ascending, as they were before the edit.
++    func didReplaceCharacters(inSorted ranges: [NSRange], replacementLength: Int) {
++        var next = 0, delta = 0
++        var seen: Set<Int> = []
++        var kept: [TextSelection] = []
++        for selection in textSelections.sorted(by: { $0.range.location < $1.range.location }) {
++            let old = selection.range
++            while next < ranges.count, ranges[next].max < old.location {
++                delta += replacementLength - ranges[next].length
++                next += 1
++            }
++            var location = old.location + delta
++            if next < ranges.count {
++                let range = ranges[next]
++                let touches = range == old || range.intersection(old) != nil || (old.isEmpty && old.location == range.max)
++                if touches { location = range.location + delta + replacementLength }
++            }
++            selection.range = NSRange(location: location, length: 0)
++            if seen.insert(location).inserted { kept.append(selection) } else { selection.view?.removeFromSuperview() }
++        }
++        textSelections = kept
++    }
++
+     public func notifyAfterEdit(force: Bool = false) {
+         updateSelectionViews(force: force)
+         NotificationCenter.default.post(Notification(name: Self.selectionChangedNotification, object: self))
+diff --git a/Sources/CodeEditTextView/TextSelectionManager/TextSelectionManager.swift b/Sources/CodeEditTextView/TextSelectionManager/TextSelectionManager.swift
+index f051686..21f7fe7 100644
+--- a/Sources/CodeEditTextView/TextSelectionManager/TextSelectionManager.swift
++++ b/Sources/CodeEditTextView/TextSelectionManager/TextSelectionManager.swift
+@@ -145,7 +145,8 @@ public class TextSelectionManager: NSObject {
+ 
+         for textSelection in textSelections {
+             if textSelection.range.isEmpty {
+-                didUpdate = didUpdate || repositionCursorSelection(textSelection: textSelection)
++                // Reposition first: `||` would skip every cursor after the first one that moved.
++                didUpdate = repositionCursorSelection(textSelection: textSelection) || didUpdate
+             } else if !textSelection.range.isEmpty && textSelection.view != nil {
+                 textSelection.view?.removeFromSuperview()
+                 textSelection.view = nil
+diff --git a/Sources/CodeEditTextView/TextView/TextView+ReplaceCharacters.swift b/Sources/CodeEditTextView/TextView/TextView+ReplaceCharacters.swift
+index 9a0c7ce..862e77e 100644
+--- a/Sources/CodeEditTextView/TextView/TextView+ReplaceCharacters.swift
++++ b/Sources/CodeEditTextView/TextView/TextView+ReplaceCharacters.swift
+@@ -21,6 +21,7 @@ extension TextView {
+     ) {
+         guard isEditable else { return }
+         NotificationCenter.default.post(name: Self.textWillChangeNotification, object: self)
++        _undoManager?.beginBatch(ranges: ranges, string: string)
+         textStorage.beginEditing()
+ 
+         func valid(range: NSRange, string: String) -> Bool {
+@@ -28,6 +29,7 @@ extension TextView {
+             (delegate?.textView(self, shouldReplaceContentsIn: range, with: string) ?? true)
+         }
+ 
++        var applied: [NSRange] = []
+         // Can't insert an empty string into an empty range. One must be not empty
+         for range in ranges.sorted(by: { $0.location > $1.location }) where valid(range: range, string: string) {
+             delegate?.textView(self, willReplaceContentsIn: range, with: string)
+@@ -39,9 +41,8 @@ extension TextView {
+                 in: range,
+                 with: NSAttributedString(string: string, attributes: typingAttributes)
+             )
+-            if !skipUpdateSelection {
+-                selectionManager.didReplaceCharacters(in: range, replacementLength: (string as NSString).length)
+-            }
++            layoutManager.replaced(range, length: (string as NSString).length)
++            applied.append(range)
+ 
+             delegate?.textView(self, didReplaceContentsIn: range, with: string)
+         }
+@@ -49,8 +50,13 @@ extension TextView {
+         textStorage.endEditing()
+ 
+         if !skipUpdateSelection {
++            selectionManager.didReplaceCharacters(
++                inSorted: applied.reversed(),
++                replacementLength: (string as NSString).length
++            )
+             selectionManager.notifyAfterEdit()
+         }
++        _undoManager?.endBatch()
+         NotificationCenter.default.post(name: Self.textDidChangeNotification, object: self)
+ 
+         // `scrollSelectionToVisible` is a little expensive to call every time. Instead we just check if the first
+diff --git a/Sources/CodeEditTextView/Utils/CEUndoManager.swift b/Sources/CodeEditTextView/Utils/CEUndoManager.swift
+index 2af68d9..8e94a66 100644
+--- a/Sources/CodeEditTextView/Utils/CEUndoManager.swift
++++ b/Sources/CodeEditTextView/Utils/CEUndoManager.swift
+@@ -19,6 +19,9 @@ public class CEUndoManager: UndoManager {
+     /// Represents a group of mutations that should be treated as one mutation when undoing/redoing.
+     private struct UndoGroup {
+         var mutations: [Mutation]
++        /// Selections around the edit, so undo and redo put every cursor back.
++        var before: [NSRange] = []
++        var after: [NSRange] = []
+     }
+ 
+     /// A single undo mutation.
+@@ -88,7 +91,11 @@ public class CEUndoManager: UndoManager {
+         }
+         textView.textStorage.endEditing()
+ 
+-        updateSelectionsForMutations(mutations: item.mutations.map { $0.mutation })
++        if item.before.isEmpty {
++            updateSelectionsForMutations(mutations: item.mutations.map { $0.mutation })
++        } else {
++            textView.selectionManager.setSelectedRanges(item.before)
++        }
+         textView.scrollSelectionToVisible()
+ 
+         NotificationCenter.default.post(name: .NSUndoManagerDidUndoChange, object: self)
+@@ -120,7 +127,11 @@ public class CEUndoManager: UndoManager {
+         }
+         textView.textStorage.endEditing()
+ 
+-        updateSelectionsForMutations(mutations: item.mutations.map { $0.inverse })
++        if item.after.isEmpty {
++            updateSelectionsForMutations(mutations: item.mutations.map { $0.inverse })
++        } else {
++            textView.selectionManager.setSelectedRanges(item.after)
++        }
+         textView.scrollSelectionToVisible()
+ 
+         NotificationCenter.default.post(name: .NSUndoManagerDidRedoChange, object: self)
+@@ -174,6 +185,11 @@ public class CEUndoManager: UndoManager {
+             return
+         }
+         let newMutation = Mutation(mutation: mutation, inverse: textStorage.inverseMutation(for: mutation))
++        if isBatching {
++            undoStack[undoStack.count - 1].mutations.append(newMutation)
++            redoStack.removeAll()
++            return
++        }
+         // We can continue a group if:
+         // - A group exists
+         // - We're not direct to break the current group
+@@ -184,12 +200,44 @@ public class CEUndoManager: UndoManager {
+            isGrouping || shouldContinueGroup(newMutation, lastMutation: lastMutation) {
+             undoStack[undoStack.count - 1].mutations.append(newMutation)
+         } else {
+-            undoStack.append(UndoGroup(mutations: [newMutation]))
++            undoStack.append(UndoGroup(mutations: [newMutation], before: currentSelections))
+             shouldBreakNextGroup = false
+         }
+         redoStack.removeAll()
+     }
+ 
++    // MARK: - Batches
++
++    private var isBatching = false
++    private var currentSelections: [NSRange] { textView?.selectionManager.textSelections.map(\.range) ?? [] }
++
++    /// Starts one edit made at several cursors, recorded as a single step. Continued typing at the same cursors joins it.
++    func beginBatch(ranges: [NSRange], string: String) {
++        guard ranges.count > 1, !isGrouping, !isUndoing, !isRedoing, !isDisabled else { return }
++        let inserting = ranges.allSatisfy(\.isEmpty)
++        let blank = string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
++        var continues = false
++        if !shouldBreakNextGroup, let group = undoStack.last, let last = group.mutations.last, group.after == currentSelections {
++            let lastInserted = last.mutation.range.isEmpty
++            let lastBlank = last.mutation.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
++            continues = inserting == lastInserted && LineEnding(line: string) == nil && !(inserting && blank && !lastBlank)
++        }
++        if !continues { undoStack.append(UndoGroup(mutations: [], before: currentSelections)) }
++        shouldBreakNextGroup = false
++        isBatching = true
++    }
++
++    /// Ends any edit, remembering where its cursors finished.
++    func endBatch() {
++        guard !isUndoing, !isRedoing, !undoStack.isEmpty else { return }
++        if isBatching && undoStack[undoStack.count - 1].mutations.isEmpty {
++            undoStack.removeLast()
++        } else {
++            undoStack[undoStack.count - 1].after = currentSelections
++        }
++        isBatching = false
++    }
++
+     // MARK: - Grouping
+ 
+     /// Groups all incoming mutations.
