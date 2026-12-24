@@ -1,0 +1,47 @@
+name: Format
+
+on:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: format-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write # to run the tests again
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Choose the newest Xcode 27
+        run: sudo xcode-select --switch "$(printf '%s\n' /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -1)"
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Format
+        run: scripts/format.sh
+
+      # A push made with this token starts no other workflows, so the tests are asked for.
+      # If something newer was pushed meanwhile, this push is refused, and the newer one is formatted instead.
+      - name: Commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then echo "Nothing to format."; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit --all --message 'Format'
+          gh auth setup-git
+          if git push origin "HEAD:$GITHUB_REF"; then gh workflow run tests.yml --ref "$GITHUB_REF_NAME"; else git fetch origin "$GITHUB_REF" && [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; fi

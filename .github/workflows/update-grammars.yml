@@ -1,0 +1,83 @@
+name: Update grammars
+
+on:
+  schedule:
+    - cron: "17 4 * * 1" # Mondays
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-grammars
+
+jobs:
+  # Runs the new grammars' code, so it cannot write to the repository.
+  update:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    outputs:
+      changed: ${{ steps.changes.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      # The cached set-up skips this program, and a new version of a grammar can need it.
+      - name: Update the grammars and their queries
+        run: |
+          npm install --global tree-sitter-cli@0.27.3
+          scripts/update-grammars.py
+
+      - name: See what changed
+        id: changes
+        run: |
+          git add -N Grammars/pins.txt Resources/queries Package.swift
+          git diff --binary -- Grammars/pins.txt Resources/queries Package.swift > update.patch
+          if [ -s update.patch ]; then echo changed=true >> "$GITHUB_OUTPUT"; fi
+
+      - name: Run tests
+        if: steps.changes.outputs.changed
+        run: scripts/test.sh
+        env:
+          PLUTO_WORKERS: 2
+
+      # What Pluto checks before it uses a newer grammar.
+      - name: Check every grammar against its example
+        if: steps.changes.outputs.changed
+        run: |
+          mkdir "$PLUTO_DOWNLOADS"
+          swift test --skip-build --filter 'AppTests/testDownloadingGrammars$'
+        env:
+          PLUTO_GRAMMARS: local
+          PLUTO_DOWNLOADS: ${{ runner.temp }}/grammars
+
+      - uses: actions/upload-artifact@v7
+        if: steps.changes.outputs.changed
+        with:
+          name: update
+          path: update.patch
+
+  commit:
+    needs: update
+    if: needs.update.outputs.changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: update
+          path: ${{ runner.temp }}
+
+      - name: Commit
+        run: |
+          git apply --index --include='Grammars/pins.txt' --include='Resources/queries/*' --include='Package.swift' "$RUNNER_TEMP/update.patch"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update grammars'
+          git push

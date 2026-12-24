@@ -6,31 +6,16 @@
 The id is the one in nvim-treesitter's list. Everything is looked up and checked before any file changes.
 What it cannot find out, or gets wrong, can be given with an option. See docs/adding-a-language.md.
 """
-import argparse, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, zipfile
+import argparse, io, json, os, re, subprocess, sys, tempfile, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote
 
-ROOT = Path(__file__).resolve().parent.parent
-RAW = "https://raw.githubusercontent.com/"
-QUERIES = ["highlights", "injections", "folds", "locals"]
+from neovim import RAW, ROOT, entry as neovims_entry, fetch, queries_for, read_archive, run, stop
+
 # Where the language server protocol's name is not Neovim's.
 PROTOCOL = {"bash": "shellscript", "c_sharp": "csharp", "objc": "objective-c", "commonlisp": "lisp", "make": "makefile", "vimdoc": "help", "perl": "perl", "diff": "diff"}
 notes = []
-
-
-def stop(why):
-    sys.exit(f"add-language: {why}")
-
-
-def fetch(url, missing=False):
-    p = subprocess.run(["/usr/bin/curl", "-sSL", "--proto", "=https", "--retry", "2", "-m", "120", "-w", "%{http_code}", "-o", "-", url], capture_output=True)
-    body, code = p.stdout[:-3], p.stdout[-3:]
-    if p.returncode == 0 and code == b"200":
-        return body
-    if missing and code == b"404":
-        return None
-    stop(f"could not download {url} ({code.decode() or 'no answer'} {p.stderr.decode().strip()})")
 
 
 def plain(name):
@@ -47,21 +32,6 @@ def strings(items):
 
 
 # What each list says about the language
-
-def neovims_entry(lua, id):
-    m = re.search(r"^  %s = \{\n(.*?)^  \}," % re.escape(id), lua, re.S | re.M)
-    if not m:
-        near = [n for n in re.findall(r"^  (\w+) = \{", lua, re.M) if plain(id)[:3] in plain(n)]
-        stop(f"Neovim's list has no {id}." + (f" It has {', '.join(near)}." if near else ""))
-    def value(k):
-        v = re.search(r"\b%s = '([^']*)'" % k, m[1])
-        return v and v[1]
-    if not value("url") or not value("revision"):
-        stop(f"Neovim's list does not say where the grammar of {id} comes from.")
-    if value("branch"):
-        notes.append(f"The grammar comes from the branch {value('branch')}.")
-    return value("url"), value("revision"), value("location") or ".", "generate" if "generate = true" in m[1] else "ready"
-
 
 def linguist(text, names):
     """GitHub's entry for a language, and every extension that is some language's main one."""
@@ -262,12 +232,6 @@ def icon(names, file):
 
 # Changing the files
 
-def run(command, folder=ROOT, **more):
-    p = subprocess.run([str(c) for c in command], cwd=folder, capture_output=True, text=True, **more)
-    if p.returncode: stop(f"{' '.join(str(c) for c in command[:4])}… failed:\n{(p.stdout + p.stderr).strip()[-3000:]}")
-    return p.stdout
-
-
 class Edits:
     """Changes to the source, made together at the end or not at all."""
     def __init__(self): self.files = {}
@@ -280,10 +244,11 @@ class Edits:
     def save(self):
         for path, t in self.files.items():
             (ROOT / path).parent.mkdir(parents=True, exist_ok=True); (ROOT / path).write_text(t)
+        run(["xcrun", "swift-format", "format", "--in-place", "--configuration", ".swift-format", *(p for p in self.files if p.endswith(".swift"))])
 
 
 def add_server(edits, name, entry, id, spoken, title):
-    path = "App/Servers.swift"; known = re.search(rf'\.init\(id: {re.escape(swift(name))}, languages: (\[?)([^\]]*)', edits.text(path))
+    path = "App/Servers.swift"; known = re.search(rf'\.init\(\s*id: {re.escape(swift(name))},\s*languages: (\[?)([^\]]*)', edits.text(path))
     if not known: edits.add(path, "static let all: [ServerKind] = [", "\n    ]\n", "\n        " + entry)
     elif not known[1]: stop(f"add {id} to the languages of {name} in {path} yourself.")
     elif f"{swift(id)}:" in known[2]: stop(f"{name} serves {id} already.")
@@ -310,12 +275,8 @@ def main():
 
     print("Looking it up…", flush=True)
     with ThreadPoolExecutor() as pool:
-        archive, github, mason = pool.map(fetch, ["https://codeload.github.com/nvim-treesitter/nvim-treesitter/tar.gz/refs/heads/main", RAW + "github-linguist/linguist/main/lib/linguist/languages.yml", "https://github.com/mason-org/mason-registry/releases/latest/download/registry.json.zip"])
-    neovim = {}
-    with tarfile.open(fileobj=io.BytesIO(archive)) as t:
-        for m in t:
-            path = m.name.partition("/")[2]
-            if m.isfile() and (path.endswith((".scm", "parsers.lua", "filetypes.lua"))): neovim[path] = t.extractfile(m).read()
+        archive, github, mason = pool.map(lambda f: f(), [read_archive, lambda: fetch(RAW + "github-linguist/linguist/main/lib/linguist/languages.yml"), lambda: fetch("https://github.com/mason-org/mason-registry/releases/latest/download/registry.json.zip")])
+    neovim = archive
     kinds = re.search(rf"^  {id} = \{{([^}}]*)\}}", neovim["plugin/filetypes.lua"].decode(), re.M)
     filetypes = [id] + (re.findall(r"'([^']+)'", kinds[1]) if kinds else [])
     title, entry, main_extensions = linguist(github.decode(), [plain(f) for f in filetypes])
@@ -338,7 +299,7 @@ def main():
     elif not o.server: notes.append("Mason's list has no language server for it.")
     spoken = PROTOCOL.get(id, id); line = f"{chosen['name']}, which Pluto has already" if chosen and chosen in used else server(chosen, id, spoken) if chosen else None
     if there:
-        title = re.search(rf'id: "{id}", name: "([^"]*)"', source)[1]; print(f"\n  {line}\n")
+        title = re.search(rf'id: "{id}",\s*name: "([^"]*)"', source)[1]; print(f"\n  {line}\n")
         if not o.dry_run: add_server(edits, chosen["name"], line, id, spoken, title); edits.save(); print(f"Added {chosen['name']} to {title}.")
         for n in notes: print("- " + n)
         return
@@ -347,13 +308,7 @@ def main():
     url, revision, location, how = neovims_entry(neovim["lua/nvim-treesitter/parsers.lua"].decode(), id); repo = url.rstrip("/").split("/")[-1]
     for l in pins.splitlines():
         if l.split()[1].split("/")[-1] == repo and l.split()[1:3] != [url, revision]: stop(f"its grammar goes in the same folder as that of {l.split()[0]}, but is another version. Update that line of Grammars/pins.txt first.")
-    pin = f"{id} {url} {revision} {location} {how}"; wanted, queries = [id], {}
-    while wanted:
-        l = wanted.pop()
-        if l in queries or (ROOT / "Resources/queries" / l).exists(): continue
-        queries[l] = {f"{q}.scm": neovim[p] for q in QUERIES if (p := f"runtime/queries/{l}/{q}.scm") in neovim}
-        for q in queries[l].values():
-            for m in re.findall(r"^;+\s*inherits\s*:?\s*([\w,() ]+)$", q.decode(), re.M): wanted += [i.strip(" ()") for i in m.split(",")]
+    pin = f"{id} {url} {revision} {location} {how}"; queries = {l: q for l, q in queries_for(neovim, id).items() if not (ROOT / "Resources/queries" / l).exists()}
     if "highlights.scm" not in queries.get(id, {}): stop(f"Neovim has no colours for {id}.")
     print("Getting the grammar…", flush=True)
     with tempfile.TemporaryDirectory() as work:
@@ -416,8 +371,8 @@ def main():
         while (ROOT / f"Resources/icons/{icon_name}.svg").exists(): icon_name += "-language"
         edits.files[f"Resources/icons/{icon_name}.svg"] = logo
         if ends: edits.add("App/Style.swift", "let logos: [String: String] = [", "\n    ]\n", "\n        " + " ".join(f"{swift(e)}: {swift(icon_name)}," for e in ends))
-        if whole: edits.add("App/Style.swift", "let names: [String: String] = [", "]\n", "".join(f", {swift(f)}: {swift(icon_name)}" for f in whole))
-        if tint: edits.add("App/Style.swift", "let tints: [String: NSColor] = [", "]\n", f", {swift(icon_name)}: {tint}")
+        if whole: edits.add("App/Style.swift", "let names: [String: String] = [", "\n    ]\n", "\n        " + " ".join(f"{swift(f)}: {swift(icon_name)}," for f in whole))
+        if tint: edits.add("App/Style.swift", "let tints: [String: NSColor] = [", "\n    ]\n", f"\n        {swift(icon_name)}: {tint},")
     if line: add_server(edits, chosen["name"], line, id, spoken, title)
     edits.add("README.md", "- Rust, Go,", ", LaTeX and Typst", f", {title}")
     edits.add("docs/design.md", "## Languages\n\nRust,", ".\n", f", {title}")

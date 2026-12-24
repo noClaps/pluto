@@ -1,0 +1,36 @@
+name: Set up Pluto
+description: Xcode, rust-analyzer, the Rust cache and the grammars.
+
+runs:
+  using: composite
+  steps:
+    # The image starts with an older Xcode than the newest one it has.
+    - name: Choose the newest Xcode 27
+      shell: bash
+      run: |
+        sudo xcode-select --switch "$(printf '%s\n' /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -1)"
+        swift --version
+
+    # rustup has a stand-in for rust-analyzer that only works with the component.
+    - name: Add rust-analyzer
+      shell: bash
+      run: rustup component add rust-analyzer rust-src
+
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: core
+
+    - name: Restore grammars
+      id: grammars
+      uses: actions/cache@v6
+      with:
+        path: Grammars/repos
+        key: grammars-${{ hashFiles('Grammars/pins.txt', 'scripts/fetch-grammars.sh') }}
+
+    # Two grammars come without their generated parser.
+    - name: Fetch grammars
+      if: steps.grammars.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        npm install --global tree-sitter-cli@0.27.3
+        scripts/fetch-grammars.sh

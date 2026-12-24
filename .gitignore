@@ -4,3 +4,4 @@ target/
 .DS_Store
 Grammars/repos/
 /prototypes/
+__pycache__/

@@ -50,7 +50,11 @@ For a `pluto` command in the terminal, choose Pluto > Install “pluto” Comman
 | `Grammars`, `Resources/queries` | Tree-sitter grammars and the queries that colour them |
 | `Tests` | The app's tests, which run without showing windows |
 
-`scripts/test.sh` runs every test. GitHub runs it for each push and pull request.
+`scripts/test.sh` runs every test, and `scripts/format.sh` formats the code. On GitHub:
+
+- Every push and pull request is tested.
+- Every push is formatted. If that changes anything, GitHub commits it, so pull before you go on.
+- Every Monday `scripts/update-grammars.py` updates the grammars and their queries. The update is only committed when all tests pass.
 
 `scripts/add-language.py zig` adds a language. [docs/adding-a-language.md](docs/adding-a-language.md) explains what it does and what to check afterwards.
 
