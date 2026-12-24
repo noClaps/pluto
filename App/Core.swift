@@ -4,12 +4,16 @@ import PlutoCore
 /// Swift's side of the Rust core. Everything here may be called from any thread.
 enum Core {
     struct Found: Decodable { let path: String, hits: [Int] }
-    struct Match: Decodable { let line: Int, start: Int, end: Int; var endLine: Int?, replacement: String? }
+    struct Match: Decodable {
+        let line: Int, start: Int, end: Int
+        var endLine: Int?, replacement: String?
+    }
     struct FileMatches: Decodable { let path: String, matches: [Match] }
     struct GitStatus: Decodable { let branch: String, root: String, git: [String], files: [String: String] }
     struct Hunk: Decodable, Equatable { let start: Int, count: Int, oldStart: Int, oldCount: Int }
     struct Request: Encodable {
-        var query = "", mode = "text", caseSensitive = false, word = false, kind = "", scope = "", replacement: String?, include = "", exclude = "", unsaved: [String: String] = [:]
+        var query = "", mode = "text", caseSensitive = false, word = false, kind = "", scope = "", replacement: String?,
+            include = "", exclude = "", unsaved: [String: String] = [:]
     }
 
     static func take(_ text: UnsafeMutablePointer<CChar>?) -> String? {
@@ -17,8 +21,12 @@ enum Core {
         defer { pluto_free(text) }
         return String(cString: text)
     }
-    private static func decode<T: Decodable>(_ text: String?) -> T? { text.flatMap { try? JSONDecoder().decode(T.self, from: Data($0.utf8)) } }
-    private static func json(_ v: some Encodable) -> String { (try? JSONEncoder().encode(v)).map { String(decoding: $0, as: UTF8.self) } ?? "null" }
+    private static func decode<T: Decodable>(_ text: String?) -> T? {
+        text.flatMap { try? JSONDecoder().decode(T.self, from: Data($0.utf8)) }
+    }
+    private static func json(_ v: some Encodable) -> String {
+        (try? JSONEncoder().encode(v)).map { String(decoding: $0, as: UTF8.self) } ?? "null"
+    }
 
     /// A project's file list as it was when scanned.
     final class Files: @unchecked Sendable {
@@ -37,27 +45,49 @@ enum Core {
     private static let languages: Void = addLanguages()
     /// The core takes the first match, so languages with extensions chosen by the user come first.
     static func addLanguages() {
-        for l in Language.all.sorted(by: { Settings.language($0.id).extensions != nil && Settings.language($1.id).extensions == nil }) where !l.prose && !l.name.isEmpty { pluto_add_language(l.id, ((Settings.language(l.id).extensions ?? l.extensions) + l.filenames).joined(separator: ","), UnsafeRawPointer(l.grammar)) }
+        for l in Language.all.sorted(by: {
+            Settings.language($0.id).extensions != nil && Settings.language($1.id).extensions == nil
+        }) where !l.prose && !l.name.isEmpty {
+            pluto_add_language(
+                l.id, ((Settings.language(l.id).extensions ?? l.extensions) + l.filenames).joined(separator: ","),
+                UnsafeRawPointer(l.grammar))
+        }
     }
     /// Symbol and Pattern matches in one text.
     static func search(text: String, _ language: Language, _ request: Request) -> (matches: [Match], error: String?) {
         struct Within: Decodable { let matches: [Match], error: String? }
-        _ = languages; let r: Within? = decode(take(pluto_search_text(text, language.id, json(request)))); return (r?.matches ?? [], r?.error)
+        _ = languages
+        let r: Within? = decode(take(pluto_search_text(text, language.id, json(request))))
+        return (r?.matches ?? [], r?.error)
     }
     /// Reports each file as it is found, from several threads. Returns an error message for a bad query.
     static func search(root: URL, _ request: Request, found: @escaping (FileMatches) -> Bool) -> String? {
-        final class Box { let call: (FileMatches) -> Bool; init(_ c: @escaping (FileMatches) -> Bool) { call = c } }
-        _ = languages; let box = Box(found)
+        final class Box {
+            let call: (FileMatches) -> Bool
+            init(_ c: @escaping (FileMatches) -> Bool) { call = c }
+        }
+        _ = languages
+        let box = Box(found)
         return withExtendedLifetime(box) {
-            take(pluto_search(root.path, json(request), { context, text in
-                guard let context, let text, let file = try? JSONDecoder().decode(FileMatches.self, from: Data(bytes: text, count: strlen(text))) else { return true }
-                return Unmanaged<Box>.fromOpaque(context).takeUnretainedValue().call(file)
-            }, Unmanaged.passUnretained(box).toOpaque()))
+            take(
+                pluto_search(
+                    root.path, json(request),
+                    { context, text in
+                        guard let context, let text,
+                            let file = try? JSONDecoder().decode(
+                                FileMatches.self, from: Data(bytes: text, count: strlen(text)))
+                        else { return true }
+                        return Unmanaged<Box>.fromOpaque(context).takeUnretainedValue().call(file)
+                    }, Unmanaged.passUnretained(box).toOpaque()))
         }
     }
     static func gitStatus(_ root: URL) -> GitStatus? { decode(take(pluto_git_status(root.path))) }
     static func gitBase(_ file: URL) -> String? { take(pluto_git_base(file.path)) }
-    struct Page: Decodable { struct Code: Decodable { let language: String, text: String }; struct Caption: Decodable { let position: String, html: String }; let html: String, code: [Code], captions: [Caption] }
+    struct Page: Decodable {
+        struct Code: Decodable { let language: String, text: String }
+        struct Caption: Decodable { let position: String, html: String }
+        let html: String, code: [Code], captions: [Caption]
+    }
     static func markdown(_ s: String) -> Page? { decode(take(pluto_markdown(s))) }
     static func diff(_ before: String, _ after: String) -> [Hunk] { decode(take(pluto_diff(before, after))) ?? [] }
 }

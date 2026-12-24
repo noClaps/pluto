@@ -7,10 +7,15 @@ struct LineIndex {
     private var bend = 0, shift = 0
     private(set) var length = 0
 
-    init(_ s: NSString) { length = s.length; starts = [0] + Self.breaks(in: s, offset: 0) }
+    init(_ s: NSString) {
+        length = s.length
+        starts = [0] + Self.breaks(in: s, offset: 0)
+    }
 
     private static func breaks(in s: NSString, offset: Int) -> [Int] {
-        var out: [Int] = [], at = 0, n = s.length
+        var out: [Int] = []
+        var at = 0
+        var n = s.length
         var buffer = [unichar](repeating: 0, count: min(n, 16384))
         n = s.length
         while at < n {
@@ -24,26 +29,44 @@ struct LineIndex {
     var count: Int { starts.count }
     private subscript(i: Int) -> Int { i < bend ? starts[i] : starts[i] + shift }
     func line(at offset: Int) -> Int {
-        var lo = 0, hi = starts.count
-        while lo < hi { let m = (lo + hi) / 2; if self[m] <= offset { lo = m + 1 } else { hi = m } }
+        var lo = 0
+        var hi = starts.count
+        while lo < hi {
+            let m = (lo + hi) / 2
+            if self[m] <= offset { lo = m + 1 } else { hi = m }
+        }
         return lo - 1
     }
     func start(_ line: Int) -> Int { line >= starts.count ? length : self[max(0, line)] }
     /// The line's text without its line break.
     func content(_ line: Int, in s: NSString) -> NSRange {
-        let a = start(line); var b = line + 1 < starts.count ? self[line + 1] - 1 : length
+        let a = start(line)
+        var b = line + 1 < starts.count ? self[line + 1] - 1 : length
         if b > a, s.character(at: b - 1) == 13 { b -= 1 }
         return .init(location: a, length: max(0, b - a))
     }
-    func full(_ line: Int) -> NSRange { let a = start(line); return .init(location: a, length: (line + 1 < starts.count ? self[line + 1] : length) - a) }
-    func offset(line: Int, column: Int, in s: NSString) -> Int { let c = content(min(max(0, line), count - 1), in: s); return c.location + min(max(0, column), c.length) }
+    func full(_ line: Int) -> NSRange {
+        let a = start(line)
+        return .init(location: a, length: (line + 1 < starts.count ? self[line + 1] : length) - a)
+    }
+    func offset(line: Int, column: Int, in s: NSString) -> Int {
+        let c = content(min(max(0, line), count - 1), in: s)
+        return c.location + min(max(0, column), c.length)
+    }
 
     mutating func edit(_ range: NSRange, _ replacement: NSString) {
-        let first = line(at: range.location) + 1, last = line(at: range.upperBound) + 1, delta = replacement.length - range.length
+        let first = line(at: range.location) + 1
+        let last = line(at: range.upperBound) + 1
+        let delta = replacement.length - range.length
         let added = Self.breaks(in: replacement, offset: range.location)
         // Edits come close to one another, so there is little between the old bend and the new one.
-        if bend < last { for i in bend..<last { starts[i] += shift } } else if last < bend { for i in last..<bend { starts[i] -= shift } }
-        shift += delta; bend = first + added.count
+        if bend < last {
+            for i in bend..<last { starts[i] += shift }
+        } else if last < bend {
+            for i in last..<bend { starts[i] -= shift }
+        }
+        shift += delta
+        bend = first + added.count
         if first != last || !added.isEmpty { starts.replaceSubrange(first..<last, with: added) }
         length += delta
     }

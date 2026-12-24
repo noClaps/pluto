@@ -5,17 +5,36 @@ use comrak::{Arena, Options, format_html, parse_document};
 use serde::Serialize;
 
 #[derive(Serialize)]
-pub struct Code { pub language: String, pub text: String }
+pub struct Code {
+    pub language: String,
+    pub text: String,
+}
 /// The text under an image that stands alone in the paragraph at `position`.
 #[derive(Serialize)]
-pub struct Caption { pub position: String, pub html: String }
+pub struct Caption {
+    pub position: String,
+    pub html: String,
+}
 #[derive(Serialize)]
-pub struct Page { pub html: String, pub code: Vec<Code>, pub captions: Vec<Caption> }
+pub struct Page {
+    pub html: String,
+    pub code: Vec<Code>,
+    pub captions: Vec<Caption>,
+}
 
 fn options() -> Options<'static> {
     let mut o = Options::default();
     let e = &mut o.extension;
-    (e.strikethrough, e.table, e.autolink, e.tasklist, e.footnotes, e.alerts, e.math_dollars, e.math_code) = (true, true, true, true, true, true, true, true);
+    (
+        e.strikethrough,
+        e.table,
+        e.autolink,
+        e.tasklist,
+        e.footnotes,
+        e.alerts,
+        e.math_dollars,
+        e.math_code,
+    ) = (true, true, true, true, true, true, true, true);
     e.header_id_prefix = Some(String::new());
     e.front_matter_delimiter = Some("---".into());
     // The page removes what GitHub would.
@@ -56,15 +75,29 @@ pub fn render(text: &str) -> Page {
     for node in root.descendants() {
         let data = node.data();
         match &data.value {
-            NodeValue::CodeBlock(b) if !b.info.is_empty() => code.push(Code { language: b.info.split([' ', ',', '{']).next().unwrap_or("").into(), text: b.literal.clone() }),
-            NodeValue::Paragraph => if let Some(image) = lone_image(node) {
-                let html: String = image.children().map(|c| html(c, &plain)).collect();
-                if !html.trim().is_empty() { captions.push(Caption { position: data.sourcepos.to_string(), html }) }
-            },
+            NodeValue::CodeBlock(b) if !b.info.is_empty() => code.push(Code {
+                language: b.info.split([' ', ',', '{']).next().unwrap_or("").into(),
+                text: b.literal.clone(),
+            }),
+            NodeValue::Paragraph => {
+                if let Some(image) = lone_image(node) {
+                    let html: String = image.children().map(|c| html(c, &plain)).collect();
+                    if !html.trim().is_empty() {
+                        captions.push(Caption {
+                            position: data.sourcepos.to_string(),
+                            html,
+                        })
+                    }
+                }
+            }
             _ => {}
         }
     }
-    Page { html: html(root, &options), code, captions }
+    Page {
+        html: html(root, &options),
+        code,
+        captions,
+    }
 }
 
 #[cfg(test)]
@@ -72,15 +105,38 @@ mod tests {
     use super::*;
     #[test]
     fn github_markdown() {
-        let p = render("---\ntitle: x\n---\n# Hi there\n\n- [x] done\n\n| a | b |\n|---|--:|\n| 1 | 2 |\n\n> [!NOTE]\n> careful\n\nMath $x^2$ and $5 or $6.[^1]\n\n```rust,ignore\nfn a() {}\n```\n\n[^1]: Note\n");
-        for want in ["data-sourcepos=\"4:1-4:10\"", "id=\"hi-there\"", "checkbox", "<table", "markdown-alert-note", "data-math-style=\"inline\"", "footnote"] { assert!(p.html.contains(want), "{want} in {}", p.html) }
-        assert!(!p.html.contains("title: x")); assert!(p.html.contains("$5 or $6"));
-        assert_eq!((p.code[0].language.as_str(), p.code[0].text.as_str()), ("rust", "fn a() {}\n"));
+        let p = render(
+            "---\ntitle: x\n---\n# Hi there\n\n- [x] done\n\n| a | b |\n|---|--:|\n| 1 | 2 |\n\n> [!NOTE]\n> careful\n\nMath $x^2$ and $5 or $6.[^1]\n\n```rust,ignore\nfn a() {}\n```\n\n[^1]: Note\n",
+        );
+        for want in [
+            "data-sourcepos=\"4:1-4:10\"",
+            "id=\"hi-there\"",
+            "checkbox",
+            "<table",
+            "markdown-alert-note",
+            "data-math-style=\"inline\"",
+            "footnote",
+        ] {
+            assert!(p.html.contains(want), "{want} in {}", p.html)
+        }
+        assert!(!p.html.contains("title: x"));
+        assert!(p.html.contains("$5 or $6"));
+        assert_eq!(
+            (p.code[0].language.as_str(), p.code[0].text.as_str()),
+            ("rust", "fn a() {}\n")
+        );
     }
     #[test]
     fn captions() {
-        let p = render("![A **bold** `x`](a.png)\n\ntext ![no](b.png)\n\n![](c.png)\n\n[![linked](d.png)](https://x.y)\n");
-        assert_eq!(p.captions.iter().map(|c| c.html.as_str()).collect::<Vec<_>>(), ["A <strong>bold</strong> <code>x</code>", "linked"]);
-        assert!(p.html.contains(&format!("<p data-sourcepos=\"{}\"", p.captions[0].position)));
+        let p =
+            render("![A **bold** `x`](a.png)\n\ntext ![no](b.png)\n\n![](c.png)\n\n[![linked](d.png)](https://x.y)\n");
+        assert_eq!(
+            p.captions.iter().map(|c| c.html.as_str()).collect::<Vec<_>>(),
+            ["A <strong>bold</strong> <code>x</code>", "linked"]
+        );
+        assert!(
+            p.html
+                .contains(&format!("<p data-sourcepos=\"{}\"", p.captions[0].position))
+        );
     }
 }

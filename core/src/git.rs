@@ -5,7 +5,12 @@ use serde::Serialize;
 
 #[derive(Serialize, Debug)]
 /// `git` is where the repository keeps itself, which for a worktree or a folder inside a repository is elsewhere.
-pub struct Status { pub branch: String, pub root: String, pub git: Vec<String>, pub files: BTreeMap<String, char> }
+pub struct Status {
+    pub branch: String,
+    pub root: String,
+    pub git: Vec<String>,
+    pub files: BTreeMap<String, char>,
+}
 
 pub fn status(root: &Path) -> Option<Status> {
     let repo = gix::discover(root).ok()?;
@@ -15,7 +20,12 @@ pub fn status(root: &Path) -> Option<Status> {
         None => repo.head_id().ok()?.shorten_or_id().to_string(),
     };
     let mut files = BTreeMap::new();
-    let items = repo.status(gix::progress::Discard).ok()?.untracked_files(gix::status::UntrackedFiles::Files).into_iter(None).ok()?;
+    let items = repo
+        .status(gix::progress::Discard)
+        .ok()?
+        .untracked_files(gix::status::UntrackedFiles::Files)
+        .into_iter(None)
+        .ok()?;
     for item in items.flatten() {
         let letter = match &item {
             Item::IndexWorktree(change) => match change.summary() {
@@ -31,10 +41,25 @@ pub fn status(root: &Path) -> Option<Status> {
         let path = item.location().to_string();
         // Staged as new and then edited is still a new file.
         let old = files.get(&path).copied();
-        files.insert(path, if old == Some('A') || (letter == 'A' && old.is_some()) { 'A' } else { letter });
+        files.insert(
+            path,
+            if old == Some('A') || (letter == 'A' && old.is_some()) {
+                'A'
+            } else {
+                letter
+            },
+        );
     }
-    let git = [repo.git_dir(), repo.common_dir()].iter().filter_map(|p| Some(p.canonicalize().ok()?.to_str()?.to_owned())).collect();
-    Some(Status { branch, root: work.to_str()?.to_owned(), git, files })
+    let git = [repo.git_dir(), repo.common_dir()]
+        .iter()
+        .filter_map(|p| Some(p.canonicalize().ok()?.to_str()?.to_owned()))
+        .collect();
+    Some(Status {
+        branch,
+        root: work.to_str()?.to_owned(),
+        git,
+        files,
+    })
 }
 
 pub fn base(path: &Path) -> Option<String> {
@@ -48,13 +73,23 @@ pub fn base(path: &Path) -> Option<String> {
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct Hunk { pub start: u32, pub count: u32, pub old_start: u32, pub old_count: u32 }
+pub struct Hunk {
+    pub start: u32,
+    pub count: u32,
+    pub old_start: u32,
+    pub old_count: u32,
+}
 
 pub fn diff(before: &str, after: &str) -> Vec<Hunk> {
     let input = imara_diff::InternedInput::new(before, after);
     let mut diff = imara_diff::Diff::compute(imara_diff::Algorithm::Histogram, &input);
     diff.postprocess_lines(&input);
-    diff.hunks().map(|h| Hunk {
-        start: h.after.start, count: h.after.end - h.after.start, old_start: h.before.start, old_count: h.before.end - h.before.start,
-    }).collect()
+    diff.hunks()
+        .map(|h| Hunk {
+            start: h.after.start,
+            count: h.after.end - h.after.start,
+            old_start: h.before.start,
+            old_count: h.before.end - h.before.start,
+        })
+        .collect()
 }
