@@ -20,7 +20,7 @@ extension AppTests {
             let r = text().rangeOfComposedCharacterSequences(for: .init(location: at, length: min(n - at, [0, 0, 1, 30, 3000][random(5)])))
             if step % 9 == 8 { v._undoManager?.undo() } else { v.apply([(random(3) == 0 ? .init(location: r.location, length: 0) : r, s)]) }
             if step % 3 == 0 { continue } // several edits between two looks
-            if v.editor!.live.isOn { _ = spin(1.2) { false } } // the parser may answer later, and what is out of sight follows
+            if v.editor!.live.isOn { XCTAssertTrue(spin(20) { !v.editor!.live.isBehind }, "step \(step)", file: file, line: line) } // the parser may answer later, and what is out of sight follows
             finish(v); let kept = places(v), height = v.layoutManager.textLineForIndex(0)!.height; v.editor!.applyFont(); finish(v); let fresh = places(v)
             XCTAssertEqual(kept.count, fresh.count, file: file, line: line); XCTAssertEqual(height, v.layoutManager.textLineForIndex(0)!.height, accuracy: 0.1, file: file, line: line)
             if let i = kept.indices.first(where: { abs(kept[$0].x - fresh[$0].x) > 0.05 || abs(kept[$0].y - fresh[$0].y) > 0.05 }) { return XCTFail("step \(step), inserted \(s.prefix(9).debugDescription) at \(r): sample \(i) of \(kept.count) at \(kept[i]), not \(fresh[i])", file: file, line: line) }

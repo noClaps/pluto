@@ -1,6 +1,7 @@
 import AppKit
 import CodeEditTextView
 import PDFKit
+import PlutoCore
 import XCTest
 @testable import PlutoApp
 
@@ -113,6 +114,18 @@ extension AppTests {
     }
 }
 extension AppTests {
+    /// A server that stops listening must not take Pluto with it.
+    func testWritingToADeadServer() throws {
+        final class Box { var ended = false }; let box = Box(), launch: [String: Any] = ["program": "/bin/sh", "args": ["-c", "exec <&-; sleep 1"], "folder": "/", "path": "/bin", "log": "/dev/null"]
+        let s = try XCTUnwrap(pluto_server_start(JSON.text(launch), { c, m in if m == nil { let b = Unmanaged<Box>.fromOpaque(c!).takeUnretainedValue(); DispatchQueue.main.async { b.ended = true } } }, Unmanaged.passUnretained(box).toOpaque(), nil)); defer { pluto_server_free(s) }
+        _ = spin(0.4) { false }; for _ in 0..<3 { pluto_server_send(s, "{}"); _ = spin(0.1) { false } }; XCTAssertTrue(spin { box.ended })
+    }
+    /// The shell that runs is the one that Pluto expects, also where the account's own is another.
+    func testTerminalRunsTheChosenShell() throws {
+        XCTAssertEqual(Ghostty.shell, "zsh"); let t = try startTerminal(); run(t, "echo is $0 $ZSH_VERSION"); XCTAssertTrue(spin { t.read().range(of: #"is -?\S*zsh 5"#, options: .regularExpression) != nil }, t.read())
+    }
+}
+extension AppTests {
     /// The terminal's divider goes away with it, instead of doubling the status bar's line.
     func testTerminalLeavesNoLine() throws {
         open("src/main.rs"); w.window!.layoutIfNeeded(); let panes = w.allPanes[0], before = panes.convert(panes.bounds, to: nil); func now() -> NSRect { w.window!.layoutIfNeeded(); return panes.convert(panes.bounds, to: nil) }
@@ -129,7 +142,9 @@ extension AppTests {
         // macOS holds timers back in a program that isn't in front.
         let awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "timing"); defer { ProcessInfo.processInfo.endActivity(awake) }
         let own = NSEvent.keyRepeatInterval; guard own > KeyRepeat.interval, NSEvent.keyRepeatDelay >= 0.4 else { throw XCTSkip("this Mac repeats keys as fast already") }
-        send(.keyDown); XCTAssertEqual(at(), 1); _ = spin(0.15) { false }; XCTAssertEqual(at(), 1, "not yet"); let before = Date(); XCTAssertTrue(spin(1) { at() >= 6 }); XCTAssertLessThan(Date().timeIntervalSince(before), 0.4)
+        var ticks = 0; let probe = Date(), clock = Timer.scheduledTimer(withTimeInterval: KeyRepeat.interval, repeats: true) { _ in ticks += 1 }; _ = spin(1) { ticks >= 10 }; clock.invalidate()
+        guard Date().timeIntervalSince(probe) < 15 * KeyRepeat.interval else { throw XCTSkip("timers run late on this Mac") }
+        send(.keyDown); XCTAssertEqual(at(), 1); _ = spin(0.15) { false }; XCTAssertEqual(at(), 1, "not yet"); let before = Date(); XCTAssertTrue(spin(1) { at() >= 6 }); XCTAssertLessThan(Date().timeIntervalSince(before), NSEvent.keyRepeatDelay - 0.15 + 4 * own, "no faster than the Mac's own repeats")
         let held = at(); send(.keyDown, again: true); XCTAssertEqual(at(), held, "the Mac's own repeats don't count twice"); send(.keyUp); let end = at(); _ = spin(0.3) { false }; XCTAssertEqual(at(), end)
         send(.keyDown); _ = spin(0.3) { false }; send(.keyDown, "y", 16); let typed = at(); _ = spin(0.2) { false }; XCTAssertEqual(at(), typed, "another key ends it"); send(.keyUp, "y", 16)
         send(.keyDown); _ = spin(NSEvent.keyRepeatDelay + 3 * own + 0.2) { false }; let lost = at(); _ = spin(0.3) { false }; XCTAssertEqual(at(), lost, "a lost key-up")

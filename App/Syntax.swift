@@ -215,7 +215,7 @@ final class Syntax {
     /// Called once embedded code that takes long was parsed in the background. Without it, everything is parsed at once.
     var embeddedCodeArrived: (() -> Void)?
     static let longEmbedded = 8000
-    private var edits = 0, parsingInner = false
+    private var edits = 0; private(set) var parsingInner = false
     private var inners: [Inner] = [], old: [OpaquePointer] = []
     /// Lets go of what is no longer needed. Not while a tree is being walked.
     func tidy() { old.forEach { ts_tree_delete($0) }; old = []; if inners.count > 300 { inners.prefix(inners.count - 200).forEach { ts_tree_delete($0.tree) }; inners.removeFirst(inners.count - 200) } }

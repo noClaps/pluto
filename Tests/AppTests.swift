@@ -10,6 +10,7 @@ final class AppTests: XCTestCase {
         setenv("SHELL", "/bin/zsh", 1) // whose prompts the terminal knows best
         NSApplication.shared.setActivationPolicy(.accessory)
         Unseen.start()
+        LiveMarkdown.isDragging = { false }
     }
     override func setUpWithError() throws {
         if let downloads, FileManager.default.fileExists(atPath: downloads + "/servers/grammar-rust/installed.json") { Grammars.countsStarts = false; XCTAssertEqual(Grammars.loaded.count, Language.all.count, "the grammars in the folder are used") }
@@ -347,7 +348,7 @@ final class AppTests: XCTestCase {
         cursor(at("    let wrong")); type(v, "dou"); let c = e.assist.completion; XCTAssertTrue(spin(20) { c.shown.contains { $0.label.hasPrefix("double") } }); XCTAssertTrue(c.shown[0].label.hasPrefix("double"), "\(c.shown.prefix(4).map(\.label))"); XCTAssertTrue(spin { c.documentation.contains("Twice") }, c.documentation); key(v, tab)
         XCTAssertTrue(d.text.contains("double(n)"), v.string); XCTAssertTrue(spin(10) { e.assist.signatureShown.contains("double") }, "help with the arguments"); type(v, "4"); key(v, tab); type(v, ";\n"); XCTAssertTrue(v.string.contains("double(4);\n"), v.string)
         // Problems stay on their text while typing.
-        XCTAssertTrue(d.problems.list().contains { $0.range.location == at("\"text\"") })
+        XCTAssertTrue(spin(20) { d.problems.list().contains { $0.range.location == at("\"text\"") } }) // the server may take them back for a moment while it works
         // Other uses, definition, references.
         cursor(at("across", 2)); XCTAssertTrue(spin(20) { e.assist.uses?.count == 3 }, "\(e.assist.uses ?? [])")
         cursor(at("double(4)", 2)); w.goToDefinition(nil); XCTAssertTrue(spin(20) { self.w.activePane.tab?.name == "util.rs" }); XCTAssertEqual(w.activePane.editor!.position.line, 1)

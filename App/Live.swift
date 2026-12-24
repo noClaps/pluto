@@ -260,15 +260,17 @@ final class LiveMarkdown {
         cursors = cursors.map { $0.location >= r.upperBound ? .init(location: $0.location + n - r.length, length: 0) : $0.location > r.location ? .init(location: r.location, length: 0) : $0 }
     }
     private var ends: [NSRange] { view.selectionManager.textSelections.flatMap { [$0.range.location, $0.range.upperBound] }.map { .init(location: $0, length: 0) } }
+    /// Whether the mouse is down. The tests say no, whatever the user is doing meanwhile.
+    static var isDragging = { NSEvent.pressedMouseButtons & 1 != 0 }
     /// What the cursor left is drawn again, and what it reached shows its source.
     func moved() {
         guard isOn else { return }; let now = ends; guard now != cursors else { return }
         // While the mouse is down nothing may move under it.
-        if NSEvent.pressedMouseButtons & 1 != 0 { if !later { later = true; again() }; return }
+        if Self.isDragging() { if !later { later = true; again() }; return }
         let old = cursors; cursors = now; var lines = IndexSet(); for c in old + now { lines.insert(doc.lines.line(at: min(c.location, doc.storage.length))) }
         for l in lines.rangeView { let a = doc.lines.start(l.lowerBound), b = doc.lines.full(l.upperBound - 1).upperBound; if b - a > Self.longLine { for c in old + now where c.location >= a && c.location <= b { let x = max(a, c.location - 200); update(.init(location: x, length: min(b, c.location + 200) - x)) } } else { update(.init(location: a, length: b - a)) } }
     }
-    private func again() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in guard let self else { return }; if NSEvent.pressedMouseButtons & 1 != 0 { again() } else { later = false; moved() } } }
+    private func again() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in guard let self else { return }; if Self.isDragging() { again() } else { later = false; moved() } } }
     private func arrived() { guard isOn, !waiting.isEmpty else { return }; let all = waiting; waiting = []; for r in all.rangeView { let b = min(r.upperBound, doc.storage.length); if r.lowerBound < b { update(.init(location: r.lowerBound, length: b - r.lowerBound)) } } }
 
     // MARK: What
@@ -341,6 +343,8 @@ final class LiveMarkdown {
     private func longLine(in r: NSRange) -> NSRange? {
         for n in doc.lines.line(at: r.location)...doc.lines.line(at: max(r.location, r.upperBound - 1)) { let l = doc.lines.full(n); if l.length > Self.longLine, l.upperBound <= Self.limit, !fresh.ranges.contains(integersIn: Range(l)!) { return l } }; return nil
     }
+    /// Whether something out of sight still has to follow the last edit.
+    var isBehind: Bool { isOn && doc.storage.length > 0 && (doc.isParsing || fresh.version != doc.version || longLine(in: .init(location: 0, length: doc.storage.length)) != nil) }
     private var catching = 0
     /// An edit can change how a very long paragraph reads to its end. What is out of sight follows once nothing is typed.
     private func catchUp(_ r: NSRange) {

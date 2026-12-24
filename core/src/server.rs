@@ -11,7 +11,8 @@ pub struct Launch { program: String, args: Vec<String>, folder: String, path: St
 
 pub struct Server { input: Option<Sender<Vec<u8>>>, _alive: ChildStdin }
 
-unsafe extern "C" { fn kill(pid: i32, signal: i32) -> i32; }
+unsafe extern "C" { fn kill(pid: i32, signal: i32) -> i32; fn fcntl(file: i32, command: i32, ...) -> i32; }
+const F_SETNOSIGPIPE: i32 = 73;
 
 /// The next message, or nothing once the stream ends or stops making sense.
 fn read(from: &mut impl BufRead) -> Option<Vec<u8>> {
@@ -36,6 +37,8 @@ impl Server {
         let mut child = Command::new(&launch.program).args(&launch.args).current_dir(&launch.folder).env("PATH", &launch.path)
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(log).process_group(0).spawn().map_err(|e| e.to_string())?;
         let (mut stdin, stdout) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
+        // Writing to a server that has died is an error, and not a signal that ends Pluto.
+        unsafe { fcntl(std::os::fd::AsRawFd::as_raw_fd(&stdin), F_SETNOSIGPIPE, 1) };
         let (input, queue) = channel::<Vec<u8>>();
         std::thread::spawn(move || for m in queue {
             if write!(stdin, "Content-Length: {}\r\n\r\n", m.len()).and_then(|_| stdin.write_all(&m)).and_then(|_| stdin.flush()).is_err() { break }

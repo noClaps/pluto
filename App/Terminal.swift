@@ -8,7 +8,8 @@ final class Ghostty {
     fileprivate let all = NSHashTable<TerminalView>.weakObjects()
     private static let arguments: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?> = { let a = UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>.allocate(capacity: 1); a.initialize(to: nil); return a }()
     /// The shell that terminals run.
-    static let shell = (ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh" as String).split(separator: "/").last.map(String.init) ?? "zsh"
+    private static let program = ProcessInfo.processInfo.environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh"
+    static let shell = (program as NSString).lastPathComponent
 
     /// What a surface's callbacks get. These are never freed, because Ghostty's threads may still hold one after its terminal has closed.
     fileprivate final class Link { weak var view: TerminalView? }
@@ -82,7 +83,8 @@ final class Ghostty {
             out = (palette + [
                 "background = \(hex(Theme.background))", "foreground = \(hex(Theme.plain))", "cursor-color = \(hex(.controlAccentColor))", "cursor-text = \(hex(Theme.background))",
                 "selection-background = \(hex(.selectedTextBackgroundColor))", "selection-foreground = \(hex(.selectedTextColor))",
-                "font-family = SF Mono", "font-size = \(Double(Settings.fontSize))", "window-padding-x = 14", "window-padding-y = 6",
+                // Without this Ghostty would run the account's shell, which may be another than SHELL names.
+                "command = \(Self.program)", "font-family = SF Mono", "font-size = \(Double(Settings.fontSize))", "window-padding-x = 14", "window-padding-y = 6",
                 // The shell integration would otherwise change the cursor, and put this app's folder on the PATH.
                 "cursor-style = bar", "adjust-cursor-thickness = 1", "shell-integration-features = no-cursor,no-path,ssh-env",
                 "scrollback-limit = \(Metrics.terminalHistory)", "bell-features = no-audio,no-system,no-attention,no-title,no-border", "copy-on-select = false",

@@ -117,13 +117,15 @@ final class Document {
     }
 
     private var parseTime = 0.0, parsingLater = false
+    /// Whether a newer tree, or one of embedded code, is on its way.
+    var isParsing: Bool { parsingLater || syntax?.parsingInner == true }
     /// How long a keystroke or an opening file waits for the parser. Tests that look right after an edit wait longer.
     static var patience = 0.006
     /// Parses at once while that is quick. Otherwise the shifted old tree serves until a background parse is done.
     private func reparse() {
         guard let s = syntax else { return }
         guard !parsingLater else { return }
-        if parseTime < 0.002 { let t = CACurrentMediaTime(), done = s.parse(text, within: Self.patience); parseTime = CACurrentMediaTime() - t; if done { return } }
+        if parseTime < 0.002 { let t = CACurrentMediaTime(), done = s.parse(text, within: Self.patience); parseTime = Self.patience > 1 ? 0 : CACurrentMediaTime() - t; if done { return } }
         parsingLater = true; let start = version, work = s.parsing(text.copy() as! NSString)
         DispatchQueue.global(qos: .userInteractive).async {
             let t = CACurrentMediaTime(), new = work(), took = CACurrentMediaTime() - t
