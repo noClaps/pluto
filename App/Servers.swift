@@ -6,8 +6,8 @@ struct ServerKind {
     let id: String
     /// Pluto's language → the name the protocol uses for it.
     var languages: [String: String] = [:]
-    /// Ways to start it when it is on PATH.
-    var commands: [[String]] = []
+    /// How to start it when it is on PATH.
+    var command: [String] = []
     /// The oldest major version on PATH that will do.
     var minimumVersion: Int?
     /// Nil when it comes with a toolchain that Pluto does not install.
@@ -40,11 +40,11 @@ struct ServerKind {
         id: "bun", source: github("oven-sh/bun", "bun-darwin-aarch64.zip", "bun"), own: ["bun"])
     /// Not a server, but installed the same way: it exports Typst documents.
     static let typst = ServerKind(
-        id: "typst", commands: [["typst"]],
+        id: "typst", command: ["typst"],
         source: github("typst/typst", "typst-aarch64-apple-darwin.tar.xz", "typst"), own: ["typst"])
     /// Generates the parser of the few grammars that come without one.
     static let treeSitter = ServerKind(
-        id: "tree-sitter", commands: [["tree-sitter"]],
+        id: "tree-sitter", command: ["tree-sitter"],
         source: github("tree-sitter/tree-sitter", "tree-sitter-macos-arm64.gz", "tree-sitter"), own: ["tree-sitter"])
     static let extras = [bun, typst, treeSitter]
 
@@ -63,18 +63,18 @@ struct ServerKind {
     }()
     private init(_ s: LanguageServer) {
         id = s.name
-        commands = s.commands
+        command = s.command
         minimumVersion = s.minimumVersion
         needs = s.needs
         helpers = s.helpers.compactMap {
             guard case .github(let repository, let file, let program) = $0 else { return nil }
             return ServerKind(
-                id: program, commands: [[program]], source: Self.github(repository, file, program), own: [program])
+                id: program, command: [program], source: Self.github(repository, file, program), own: [program])
         }
         settings = s.settings
         options = s.options
         section = s.section
-        let arguments = commands[0].dropFirst()
+        let arguments = command.dropFirst()
         switch s.install {
         case .github(let repository, let file, let program)?:
             source = Self.github(repository, file, program)
@@ -88,9 +88,9 @@ struct ServerKind {
         case nil: break
         }
     }
-    init(id: String, commands: [[String]] = [], source: InstallSource? = nil, own: [String] = []) {
+    init(id: String, command: [String] = [], source: InstallSource? = nil, own: [String] = []) {
         self.id = id
-        self.commands = commands
+        self.command = command
         self.source = source
         self.own = own
     }
@@ -236,19 +236,18 @@ final class Toolbox {
     private func look(_ k: ServerKind) -> Availability {
         if let p = Settings.server(k.id).path {
             let full = (p as NSString).expandingTildeInPath
-            let name = (full as NSString).lastPathComponent
             guard FileManager.default.isExecutableFile(atPath: full) else {
                 return .needs("There is no program at \(p). Pluto’s settings name it for \(k.id).")
             }
-            return .command([full] + (k.commands.first { $0[0] == name } ?? k.commands[0]).dropFirst())
+            return .command([full] + k.command.dropFirst())
         }
-        for c in k.commands {
-            guard let p = find(c[0]) else { continue }
+        if let name = k.command.first, let p = find(name) {
+            var isNewEnough = true
             if let least = k.minimumVersion {
                 guard let v = version(p) else { return .checking }
-                if v < least { continue }
+                isNewEnough = v >= least
             }
-            return .command([p] + c.dropFirst())
+            if isNewEnough { return .command([p] + k.command.dropFirst()) }
         }
         if let n = k.needs, find(n.program) == nil { return .needs(n.advice) }
         guard let f = installed(k), !k.own.isEmpty else { return .missing }

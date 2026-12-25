@@ -77,12 +77,18 @@ public struct LanguageFile {
         l.pairs = pairs.joined()
         l.prose = f.bool("prose")
         l.closesTags = f.bool("closesTags")
-        if let i = f.fields("icon") {
-            var logo = Self.logo(id, i)
+        var logo: FileLogo?
+        if f.isText("icon") {
+            logo = FileLogo(name: id)
+            logo?.url = Self.picture("icon", f)
+        } else if let i = f.fields("icon") {
+            logo = Self.logo(id, i)
+            i.done()
+        }
+        if var logo {
             logo.extensions = l.extensions
             logo.filenames = l.filenames
             logos.append(logo)
-            i.done()
         }
         l.parts = [Self.part(id, f)]
         let more = f.object("parts", optional: true)
@@ -147,6 +153,13 @@ public struct LanguageFile {
     private static func address(_ s: String, _ r: Reader) -> Bool {
         s.wholeMatch(of: #/https:\/\/[^\s"\\\[\]{}]+/#) != nil || r.local && s.hasPrefix("file:///")
     }
+    private static func picture(_ k: String, _ f: Fields) -> String {
+        let s = f.string(k)
+        if !s.isEmpty, !address(s, f.reader) || !s.hasSuffix(".svg") {
+            f.wrong(k, "must be the https address of an SVG")
+        }
+        return s
+    }
     private static func logo(_ name: String, _ f: Fields) -> FileLogo {
         var l = FileLogo(name: name)
         if !isInside(name) || name.contains("/") { f.wrong("", "cannot be the name of a file") }
@@ -154,10 +167,7 @@ public struct LanguageFile {
             l.symbol = f.string("symbol")
             return l
         }
-        l.url = f.string("url")
-        if !l.url.isEmpty, !address(l.url, f.reader) || !l.url.hasSuffix(".svg") {
-            f.wrong("url", "must be the https address of an SVG")
-        }
+        l.url = picture("url", f)
         func colour(_ k: String) -> FileLogo.Colour? {
             guard f.has(k) else { return nil }
             let s = f.string(k)
@@ -192,14 +202,8 @@ public struct LanguageFile {
             f.wrong("name", "cannot be the name of a folder")
         }
         s.languageId = f.has("languageId") ? f.string("languageId") : id
-        for c in f.list("commands") {
-            if let c = c as? [String], c.first?.isEmpty == false {
-                s.commands.append(c)
-            } else {
-                f.wrong("commands", "must be lists of a program and its arguments")
-            }
-        }
-        if s.commands.isEmpty, f.has("commands") { f.wrong("commands", "must have at least one") }
+        s.command = f.words("command")
+        if f.has("command"), s.command.first?.isEmpty != false { f.wrong("command", "must start with a program") }
         switch f.take("minimumVersion") {
         case nil: break
         case let n as NSNumber where !Reader.isBool(n) && n.intValue > 0 && Double(n.intValue) == n.doubleValue:
@@ -295,6 +299,7 @@ final class Fields {
     func wrong(_ k: String, _ why: String) { reader.mistakes.append(name(k) + " " + why) }
     func missing(_ k: String) { wrong(k, "is missing") }
     func has(_ k: String) -> Bool { all[k] != nil }
+    func isText(_ k: String) -> Bool { all[k] is String }
     func take(_ k: String) -> Any? {
         taken.insert(k)
         return all[k]
@@ -318,7 +323,7 @@ final class Fields {
     func words(_ k: String, optional: Bool = false) -> [String] { take(k, "a list of texts", optional: optional) ?? [] }
     /// A text on its own, or a list of them.
     func oneOrMore(_ k: String) -> [String] {
-        if all[k] is String { return [string(k)] }
+        if isText(k) { return [string(k)] }
         return take(k, "a text or a list of texts", optional: false) ?? []
     }
     func list(_ k: String, optional: Bool = false) -> [Any] { take(k, "a list", optional: optional) ?? [] }

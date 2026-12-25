@@ -45,7 +45,7 @@
         {
           "name": "bash-language-server",
           "languageId": "shellscript",
-          "commands": [["bash-language-server", "start"]],
+          "command": ["bash-language-server", "start"],
           "install": {
             "from": "npm:bash-language-server",
             "program": "out/cli.js"
@@ -72,9 +72,7 @@
         "block": ["/*", "*/"]
       },
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
-      "icon": {
-        "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/c/c-original.svg"
-      },
+      "icon": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/c/c-original.svg",
       "grammar": {
         "url": "https://github.com/tree-sitter-grammars/tree-sitter-c",
         "revision": "f3202ac4f1041e0b0a2b908147d5dd0e951da7b1"
@@ -97,7 +95,7 @@
       "servers": [
         {
           "name": "clangd",
-          "commands": [["clangd"]],
+          "command": ["clangd"],
           "needs": {
             "program": "clangd",
             "advice": "Install Xcode’s command line tools to get completion and errors here."
@@ -112,9 +110,7 @@
         "block": ["/*", "*/"]
       },
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
-      "icon": {
-        "url": "https://raw.githubusercontent.com/CSS-Next/logo.css/bacc20878227204b283c68a6b935f8279e06b0cd/css.svg"
-      },
+      "icon": "https://raw.githubusercontent.com/CSS-Next/logo.css/bacc20878227204b283c68a6b935f8279e06b0cd/css.svg",
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-css",
         "revision": "dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f"
@@ -132,7 +128,7 @@
       "servers": [
         {
           "name": "oxfmt",
-          "commands": [["oxfmt", "--lsp"]],
+          "command": ["oxfmt", "--lsp"],
           "install": {
             "from": "npm:oxfmt",
             "program": "bin/oxfmt"
@@ -141,7 +137,7 @@
         },
         {
           "name": "css-language-server",
-          "commands": [["vscode-css-language-server", "--stdio"]],
+          "command": ["vscode-css-language-server", "--stdio"],
           "install": {
             "from": "npm:vscode-langservers-extracted",
             "program": "bin/vscode-css-language-server"
@@ -166,9 +162,7 @@
         "block": ["/*", "*/"]
       },
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
-      "icon": {
-        "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/go/go-original.svg"
-      },
+      "icon": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/go/go-original.svg",
       "grammar": {
         "url": "https://github.com/stefanvanburen/tree-sitter-go",
         "revision": "cdcf601f23c1101bd614b7cd2077ca4801a4ff65"
@@ -193,7 +187,7 @@
       "servers": [
         {
           "name": "gopls",
-          "commands": [["gopls"]],
+          "command": ["gopls"],
           "install": {
             "from": "go:golang.org/x/tools/gopls",
             "program": "gopls"
@@ -227,9 +221,7 @@
       },
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
       "closesTags": true,
-      "icon": {
-        "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/html5/html5-original.svg"
-      },
+      "icon": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/html5/html5-original.svg",
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-html",
         "revision": "73a3947324f6efddf9e17c0ea58d454843590cc0"
@@ -254,7 +246,7 @@
       "servers": [
         {
           "name": "superhtml",
-          "commands": [["superhtml", "lsp"]],
+          "command": ["superhtml", "lsp"],
           "install": {
             "from": "github:kristoff-it/superhtml/aarch64-macos.zip",
             "program": "superhtml"
@@ -273,9 +265,7 @@
       },
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
       "closesTags": true,
-      "icon": {
-        "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/javascript/javascript-original.svg"
-      },
+      "icon": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/javascript/javascript-original.svg",
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-javascript",
         "revision": "58404d8cf191d69f2674a8fd507bd5776f46cb11"
@@ -310,7 +300,7 @@
       "servers": [
         {
           "name": "typescript",
-          "commands": [["tsc", "--lsp", "--stdio"]],
+          "command": ["tsc", "--lsp", "--stdio"],
           "minimumVersion": 7,
           "install": {
             "from": "npm:typescript",
@@ -365,7 +355,7 @@
         },
         {
           "name": "oxlint",
-          "commands": [["oxlint", "--lsp"]],
+          "command": ["oxlint", "--lsp"],
           "install": {
             "from": "npm:oxlint",
             "program": "bin/oxlint"
@@ -373,7 +363,7 @@
         },
         {
           "name": "oxfmt",
-          "commands": [["oxfmt", "--lsp"]],
+          "command": ["oxfmt", "--lsp"],
           "install": {
             "from": "npm:oxfmt",
             "program": "bin/oxfmt"
@@ -389,9 +379,7 @@
         "line": "//"
       },
       "pairs": ["{}", "[]", "\"\""],
-      "icon": {
-        "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/json/json-original.svg"
-      },
+      "icon": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/json/json-original.svg",
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-json",
         "revision": "254c42a6476413b776221e03982ac8ae159eeb72"
@@ -406,7 +394,7 @@
       "servers": [
         {
           "name": "oxfmt",
-          "commands": [["oxfmt", "--lsp"]],
+          "command": ["oxfmt", "--lsp"],
           "install": {
             "from": "npm:oxfmt",
             "program": "bin/oxfmt"
@@ -415,7 +403,7 @@
         },
         {
           "name": "json-language-server",
-          "commands": [["vscode-json-language-server", "--stdio"]],
+          "command": ["vscode-json-language-server", "--stdio"],
           "install": {
             "from": "npm:vscode-langservers-extracted",
             "program": "bin/vscode-json-language-server"
@@ -477,7 +465,7 @@
       "servers": [
         {
           "name": "texlab",
-          "commands": [["texlab"]],
+          "command": ["texlab"],
           "install": {
             "from": "github:latex-lsp/texlab/texlab-aarch64-macos.tar.gz",
             "program": "texlab"
@@ -592,7 +580,7 @@
       "servers": [
         {
           "name": "oxfmt",
-          "commands": [["oxfmt", "--lsp"]],
+          "command": ["oxfmt", "--lsp"],
           "install": {
             "from": "npm:oxfmt",
             "program": "bin/oxfmt"
@@ -601,7 +589,7 @@
         },
         {
           "name": "marksman",
-          "commands": [["marksman", "server"]],
+          "command": ["marksman", "server"],
           "install": {
             "from": "github:artempyanykh/marksman/marksman-macos",
             "program": "marksman"
@@ -618,9 +606,7 @@
         "line": "#"
       },
       "pairs": ["()", "{}", "[]", "\"\"", "''"],
-      "icon": {
-        "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/python/python-original.svg"
-      },
+      "icon": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/python/python-original.svg",
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-python",
         "revision": "293fdc02038ee2bf0e2e206711b69c90ac0d413f"
@@ -647,7 +633,7 @@
       "servers": [
         {
           "name": "ty",
-          "commands": [["ty", "server"]],
+          "command": ["ty", "server"],
           "install": {
             "from": "github:astral-sh/ty/ty-aarch64-apple-darwin.tar.gz",
             "program": "ty"
@@ -656,7 +642,7 @@
         },
         {
           "name": "ruff",
-          "commands": [["ruff", "server"]],
+          "command": ["ruff", "server"],
           "install": {
             "from": "github:astral-sh/ruff/ruff-aarch64-apple-darwin.tar.gz",
             "program": "ruff"
@@ -702,7 +688,7 @@
       "servers": [
         {
           "name": "rust-analyzer",
-          "commands": [["rust-analyzer"]],
+          "command": ["rust-analyzer"],
           "install": {
             "from": "github:rust-lang/rust-analyzer/rust-analyzer-aarch64-apple-darwin.gz",
             "program": "rust-analyzer"
@@ -723,9 +709,7 @@
         "block": ["/*", "*/"]
       },
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
-      "icon": {
-        "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/sass/sass-original.svg"
-      },
+      "icon": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/sass/sass-original.svg",
       "grammar": {
         "url": "https://github.com/simeonoff/tree-sitter-scss",
         "revision": "db0072fc9af1a2b488b646b4e6360e96541f495d"
@@ -747,7 +731,7 @@
       "servers": [
         {
           "name": "oxfmt",
-          "commands": [["oxfmt", "--lsp"]],
+          "command": ["oxfmt", "--lsp"],
           "install": {
             "from": "npm:oxfmt",
             "program": "bin/oxfmt"
@@ -756,7 +740,7 @@
         },
         {
           "name": "css-language-server",
-          "commands": [["vscode-css-language-server", "--stdio"]],
+          "command": ["vscode-css-language-server", "--stdio"],
           "install": {
             "from": "npm:vscode-langservers-extracted",
             "program": "bin/vscode-css-language-server"
@@ -811,9 +795,7 @@
         "block": ["/*", "*/"]
       },
       "pairs": ["()", "{}", "[]", "\"\""],
-      "icon": {
-        "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/swift/swift-original.svg"
-      },
+      "icon": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/swift/swift-original.svg",
       "grammar": {
         "url": "https://github.com/alex-pinkus/tree-sitter-swift",
         "revision": "722a65a4e1d504534a7dde2053cf6d98e746d9b3"
@@ -837,7 +819,7 @@
       "servers": [
         {
           "name": "sourcekit-lsp",
-          "commands": [["sourcekit-lsp"]],
+          "command": ["sourcekit-lsp"],
           "needs": {
             "program": "sourcekit-lsp",
             "advice": "Install Xcode to get completion and errors here."
@@ -872,7 +854,7 @@
       "servers": [
         {
           "name": "oxfmt",
-          "commands": [["oxfmt", "--lsp"]],
+          "command": ["oxfmt", "--lsp"],
           "install": {
             "from": "npm:oxfmt",
             "program": "bin/oxfmt"
@@ -881,7 +863,7 @@
         },
         {
           "name": "tombi",
-          "commands": [["tombi", "lsp"]],
+          "command": ["tombi", "lsp"],
           "install": {
             "from": "github:tombi-toml/tombi/tombi-cli-*-aarch64-apple-darwin.tar.gz",
             "program": "tombi"
@@ -898,9 +880,7 @@
       },
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
       "closesTags": true,
-      "icon": {
-        "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/react/react-original.svg"
-      },
+      "icon": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/react/react-original.svg",
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-typescript",
         "revision": "75b3874edb2dc714fb1fd77a32013d0f8699989f",
@@ -942,7 +922,7 @@
         {
           "name": "typescript",
           "languageId": "typescriptreact",
-          "commands": [["tsc", "--lsp", "--stdio"]],
+          "command": ["tsc", "--lsp", "--stdio"],
           "minimumVersion": 7,
           "install": {
             "from": "npm:typescript",
@@ -998,7 +978,7 @@
         {
           "name": "oxlint",
           "languageId": "typescriptreact",
-          "commands": [["oxlint", "--lsp"]],
+          "command": ["oxlint", "--lsp"],
           "install": {
             "from": "npm:oxlint",
             "program": "bin/oxlint"
@@ -1007,7 +987,7 @@
         {
           "name": "oxfmt",
           "languageId": "typescriptreact",
-          "commands": [["oxfmt", "--lsp"]],
+          "command": ["oxfmt", "--lsp"],
           "install": {
             "from": "npm:oxfmt",
             "program": "bin/oxfmt"
@@ -1025,9 +1005,7 @@
         "block": ["/*", "*/"]
       },
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
-      "icon": {
-        "url": "https://raw.githubusercontent.com/microsoft/TypeScript-Website/0f42ac73308b35e5d595f1a6d8c593e59be05054/packages/typescriptlang-org/static/branding/ts-logo-512.svg"
-      },
+      "icon": "https://raw.githubusercontent.com/microsoft/TypeScript-Website/0f42ac73308b35e5d595f1a6d8c593e59be05054/packages/typescriptlang-org/static/branding/ts-logo-512.svg",
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-typescript",
         "revision": "75b3874edb2dc714fb1fd77a32013d0f8699989f",
@@ -1063,7 +1041,7 @@
       "servers": [
         {
           "name": "typescript",
-          "commands": [["tsc", "--lsp", "--stdio"]],
+          "command": ["tsc", "--lsp", "--stdio"],
           "minimumVersion": 7,
           "install": {
             "from": "npm:typescript",
@@ -1118,7 +1096,7 @@
         },
         {
           "name": "oxlint",
-          "commands": [["oxlint", "--lsp"]],
+          "command": ["oxlint", "--lsp"],
           "install": {
             "from": "npm:oxlint",
             "program": "bin/oxlint"
@@ -1126,7 +1104,7 @@
         },
         {
           "name": "oxfmt",
-          "commands": [["oxfmt", "--lsp"]],
+          "command": ["oxfmt", "--lsp"],
           "install": {
             "from": "npm:oxfmt",
             "program": "bin/oxfmt"
@@ -1172,7 +1150,7 @@
       "servers": [
         {
           "name": "tinymist",
-          "commands": [["tinymist", "lsp"]],
+          "command": ["tinymist", "lsp"],
           "install": {
             "from": "github:Myriad-Dreamin/tinymist/tinymist-aarch64-apple-darwin.tar.gz",
             "program": "tinymist"
@@ -1211,7 +1189,7 @@
       "servers": [
         {
           "name": "oxfmt",
-          "commands": [["oxfmt", "--lsp"]],
+          "command": ["oxfmt", "--lsp"],
           "install": {
             "from": "npm:oxfmt",
             "program": "bin/oxfmt"
@@ -1220,7 +1198,7 @@
         },
         {
           "name": "yaml-language-server",
-          "commands": [["yaml-language-server", "--stdio"]],
+          "command": ["yaml-language-server", "--stdio"],
           "install": {
             "from": "npm:yaml-language-server",
             "program": "bin/yaml-language-server"

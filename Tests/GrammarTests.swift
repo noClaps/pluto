@@ -43,6 +43,13 @@ extension AppTests {
         XCTAssertEqual(
             try toml { $0["extensions"] = ["toml", "rs"] },
             ["languages.toml: the extension “rs” is already used by languages.rust"])
+        let svg = "https://a.b/c.svg"
+        for icon in [svg, ["url": svg], ["url": svg, "dark": "text"], ["symbol": "doc"]] as [Any] {
+            XCTAssertEqual(try toml { $0["icon"] = icon }, [])
+        }
+        XCTAssertEqual(
+            try toml { $0["icon"] = "http://a.b/c.svg" }, ["languages.toml.icon must be the https address of an SVG"])
+        XCTAssertEqual(try toml { $0["icon"] = 1 }.first, "languages.toml.icon must be an object")
         for (k, bad) in [
             ("url", "https://example.com/a/b"), ("revision", "main"), ("folder", "../a"), ("branch", "../a"),
         ] {
@@ -63,10 +70,13 @@ extension AppTests {
         XCTAssertEqual(
             try toml { l in
                 var s = l["servers"] as! [[String: Any]]
-                s[0]["commands"] = [["other"]]
+                s[0]["command"] = ["other"]
                 l["servers"] = s
             },
             ["languages.toml.servers: oxfmt is described differently in languages.css, but one copy of it serves both"])
+        XCTAssertEqual(
+            try toml { $0["servers"] = [["name": "x", "command": [String]()] as [String: Any]] },
+            ["languages.toml.servers[0].command must start with a program"])
         for (from, fits) in [
             ("github:a/b/c-*.zip", true), ("npm:@a/b", true), ("npm:b", true), ("go:a.b/c/d", true), ("brew:a", false),
             ("github:a/b", false), ("npm:", false), ("npm:a/b", false), ("go:-x", false),
@@ -74,7 +84,7 @@ extension AppTests {
             let m = try toml { l in
                 l["servers"] = [
                     [
-                        "name": "x", "commands": [["x"]],
+                        "name": "x", "command": ["x"],
                         "install": ["from": from, "program": "x"],
                     ] as [String: Any]
                 ]
@@ -88,7 +98,7 @@ extension AppTests {
         ] as [([String: String], String?)] {
             let m = try toml { l in
                 l["servers"] = [
-                    ["name": "x", "commands": [["x"]], "helpers": [helper]] as [String: Any]
+                    ["name": "x", "command": ["x"], "helpers": [helper]] as [String: Any]
                 ]
             }
             XCTAssertEqual(m, mistake.map { ["languages.toml.servers[0].helpers[0].\($0)"] } ?? [])
@@ -284,7 +294,7 @@ extension AppTests {
     func testMinimumVersion() throws {
         let box = Toolbox.shared
         let k = ServerKind.named("typescript")!
-        XCTAssertEqual(k.commands, [["tsc", "--lsp", "--stdio"]])
+        XCTAssertEqual(k.command, ["tsc", "--lsp", "--stdio"])
         defer { box.usePath(Self.shellPath) }
         for (says, fits) in [("Version 7.0.2", true), ("Version 10.1.0-dev.3", true), ("Version 5.9.3", false), ("?", false)] {
             let bin = dir.appending(path: "bin-\(UUID().uuidString)")

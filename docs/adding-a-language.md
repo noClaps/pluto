@@ -42,7 +42,7 @@ Pluto understands the rules in Neovim's queries, but not every rule there is. It
 
 ## Icon
 
-`url` is the address of an SVG. `light` and `dark` are optional and draw it in one colour in that appearance: `"#1D63ED"`, or `"text"` for the colour of text. Where there is no logo, `symbol` names one of Apple's SF Symbols instead.
+The address of an SVG, or an object with it as `url`. There, `light` and `dark` are optional and draw it in one colour in that appearance: `"#1D63ED"`, or `"text"` for the colour of text. Where there is no logo, `symbol` names one of Apple's SF Symbols instead.
 
 Files without a language of their own, or that look different from the rest of their language, are under `icons` at the end of the file, with `extensions` and `filenames`.
 
@@ -52,7 +52,7 @@ Files without a language of their own, or that look different from the rest of t
 | --- | --- |
 | `name` | The server's name, which is also its key in the settings |
 | `languageId` | Optional. What the server calls the language, if not by its id |
-| `commands` | Programs to look for on PATH, each with its arguments. The copy that Pluto installs gets those of the first. |
+| `command` | The program to look for on PATH, and its arguments. The copy that Pluto installs gets the same ones. |
 | `minimumVersion` | Optional. The oldest major version on PATH that works, such as `7`. Pluto asks the program with `--version`, and uses its own copy instead of an older one. |
 | `install` | Optional. Where Pluto gets it: see below. Without it, Pluto only uses one that is on PATH. |
 | `helpers` | Optional. Programs the server looks for on PATH and does more with, each with `from`, on GitHub, and `program`. Pluto offers them together with the server. |
