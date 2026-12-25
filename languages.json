@@ -274,11 +274,8 @@
         {
           "name": "typescript",
           "languageId": "javascript",
-          "commands": [
-            ["tsgo", "--lsp", "--stdio"],
-            ["vtsls", "--stdio"],
-            ["typescript-language-server", "--stdio"]
-          ],
+          "commands": [["tsc", "--lsp", "--stdio"]],
+          "minimumVersion": 7,
           "install": {
             "from": "npm:typescript",
             "program": "bin/tsc"
@@ -888,11 +885,8 @@
         {
           "name": "typescript",
           "languageId": "typescriptreact",
-          "commands": [
-            ["tsgo", "--lsp", "--stdio"],
-            ["vtsls", "--stdio"],
-            ["typescript-language-server", "--stdio"]
-          ],
+          "commands": [["tsc", "--lsp", "--stdio"]],
+          "minimumVersion": 7,
           "install": {
             "from": "npm:typescript",
             "program": "bin/tsc"
@@ -1012,11 +1006,8 @@
         {
           "name": "typescript",
           "languageId": "typescript",
-          "commands": [
-            ["tsgo", "--lsp", "--stdio"],
-            ["vtsls", "--stdio"],
-            ["typescript-language-server", "--stdio"]
-          ],
+          "commands": [["tsc", "--lsp", "--stdio"]],
+          "minimumVersion": 7,
           "install": {
             "from": "npm:typescript",
             "program": "bin/tsc"

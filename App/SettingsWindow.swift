@@ -225,6 +225,7 @@ private struct ServerSection: View {
         if let p = box.installing[kind.id] { return ("Installing… \(Int(p * 100))%", false) }
         if let f = box.failures[kind.id] { return ("Installing failed: \(f)", true) }
         switch box.availability(kind) {
+        case .checking: return ("Checking its version…", false)
         case .command(let c):
             let ours = c.contains { $0.hasPrefix(Toolbox.folder.path) }
             return (ours ? "Installed by Pluto" : (c[0] as NSString).abbreviatingWithTildeInPath, false)

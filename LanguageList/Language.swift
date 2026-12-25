@@ -52,6 +52,8 @@ public struct LanguageServer {
     public var languageId = ""
     /// Ways to start it when it is on PATH. Pluto's own copy gets the arguments of the first.
     public var commands: [[String]] = []
+    /// The oldest major version on PATH that will do, as it says itself with `--version`.
+    public var minimumVersion: Int?
     /// Nil when it comes with a toolchain that Pluto does not install.
     public var install: Install?
     /// A program this needs, and what to tell the user when it is missing.
@@ -65,7 +67,7 @@ public struct LanguageServer {
     /// What has to be the same wherever this server is listed, since one process serves all its languages.
     var shared: String {
         let a: [Any] = [
-            commands, String(describing: install), needs.map { [$0.program, $0.advice] } ?? [], settings,
+            commands, minimumVersion ?? 0, String(describing: install), needs.map { [$0.program, $0.advice] } ?? [], settings,
             options,
             section ?? "",
         ]

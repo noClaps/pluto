@@ -172,6 +172,12 @@ public struct LanguageFile {
             }
         }
         if s.commands.isEmpty, f.has("commands") { f.wrong("commands", "must have at least one") }
+        switch f.take("minimumVersion") {
+        case nil: break
+        case let n as NSNumber where !Reader.isBool(n) && n.intValue > 0 && Double(n.intValue) == n.doubleValue:
+            s.minimumVersion = n.intValue
+        default: f.wrong("minimumVersion", "must be a whole number, such as 7")
+        }
         if let i = f.fields("install", optional: true) {
             let program = i.string("program")
             if !program.isEmpty, !isInside(program) { i.wrong("program", "must be inside the download") }

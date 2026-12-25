@@ -8,6 +8,8 @@ struct ServerKind {
     var languages: [String: String] = [:]
     /// Ways to start it when it is on PATH.
     var commands: [[String]] = []
+    /// The oldest major version on PATH that will do.
+    var minimumVersion: Int?
     /// Nil when it comes with a toolchain that Pluto does not install.
     var source: [String: Any]?
     /// Its command inside Pluto's own copy. "bun" stands for Pluto's JavaScript runtime.
@@ -63,6 +65,7 @@ struct ServerKind {
     private init(_ s: LanguageServer) {
         id = s.name
         commands = s.commands
+        minimumVersion = s.minimumVersion
         needs = s.needs
         settings = s.settings
         options = s.options
@@ -101,6 +104,8 @@ final class Toolbox {
     enum Availability: Equatable {
         case command([String])
         case missing
+        /// Its version is being asked for.
+        case checking
         case needs(String)
     }
     static let shared = Toolbox(), changed = Notification.Name("PlutoServersChanged")
@@ -187,6 +192,39 @@ final class Toolbox {
         known[k.id] = a
         return a
     }
+    private var versions: [String: Int] = [:], asking: Set<String> = []
+    /// The major version a program says it has, or 0 when it says none. Nil until it answered. Asked again when the program changes.
+    private func version(_ program: String) -> Int? {
+        let real = URL(filePath: program).resolvingSymlinksInPath()
+        let date = (try? FileManager.default.attributesOfItem(atPath: real.path))?[.modificationDate] as? Date
+        let key = "\(real.path) \(date?.timeIntervalSince1970 ?? 0)"
+        if let v = versions[key] { return v }
+        guard asking.insert(key).inserted, let path else { return nil }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let v = Self.askVersion(program, path)
+            DispatchQueue.main.async { [self] in
+                versions[key] = v
+                asking.remove(key)
+                known = [:]
+                announce()
+            }
+        }
+        return nil
+    }
+    private static func askVersion(_ program: String, _ path: String) -> Int {
+        let p = Process()
+        let out = Pipe()
+        p.executableURL = URL(filePath: program)
+        p.arguments = ["--version"]
+        p.environment = ProcessInfo.processInfo.environment.merging(["PATH": path]) { $1 }
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        p.standardInput = FileHandle.nullDevice
+        do { try p.run() } catch { return 0 }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10) { if p.isRunning { p.terminate() } }
+        let s = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        return s.firstMatch(of: #/(\d+)\.\d/#).flatMap { Int($0.1) } ?? 0
+    }
     private func look(_ k: ServerKind) -> Availability {
         if let p = Settings.server(k.id).path {
             let full = (p as NSString).expandingTildeInPath
@@ -196,7 +234,14 @@ final class Toolbox {
             }
             return .command([full] + (k.commands.first { $0[0] == name } ?? k.commands[0]).dropFirst())
         }
-        for c in k.commands { if let p = find(c[0]) { return .command([p] + c.dropFirst()) } }
+        for c in k.commands {
+            guard let p = find(c[0]) else { continue }
+            if let least = k.minimumVersion {
+                guard let v = version(p) else { return .checking }
+                if v < least { continue }
+            }
+            return .command([p] + c.dropFirst())
+        }
         if let n = k.needs, find(n.program) == nil { return .needs(n.advice) }
         guard let f = installed(k), !k.own.isEmpty else { return .missing }
         if k.own[0] == "bun" {

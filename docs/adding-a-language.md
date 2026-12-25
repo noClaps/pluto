@@ -51,6 +51,7 @@ Files without a language of their own, or that look different from the rest of t
 | `name` | The server's name, which is also its key in the settings |
 | `languageId` | What the server calls the language |
 | `commands` | Programs to look for on PATH, each with its arguments. The copy that Pluto installs gets those of the first. |
+| `minimumVersion` | Optional. The oldest major version on PATH that works, such as `7`. Pluto asks the program with `--version`, and uses its own copy instead of an older one. |
 | `install` | Optional. Where Pluto gets it: see below. Without it, Pluto only uses one that is on PATH. |
 | `needs` | Optional. A `program` it cannot work without, and the `advice` to show when that is missing |
 | `formats` | Optional. `true` if this one formats the language, and not another |

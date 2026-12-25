@@ -256,6 +256,24 @@ extension AppTests {
         }
         XCTAssertEqual(Grammars.needGenerator, [])
     }
+    /// Only TypeScript 7 has a language server of its own, so an older one on PATH does not count.
+    func testMinimumVersion() throws {
+        let box = Toolbox.shared
+        let k = ServerKind.named("typescript")!
+        XCTAssertEqual(k.commands, [["tsc", "--lsp", "--stdio"]])
+        defer { box.usePath(Self.shellPath) }
+        for (says, fits) in [("Version 7.0.2", true), ("Version 10.1.0-dev.3", true), ("Version 5.9.3", false), ("?", false)] {
+            let bin = dir.appending(path: "bin-\(UUID().uuidString)")
+            let tsc = bin.appending(path: "tsc").path
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            try "#!/bin/sh\necho '\(says)'\n".write(toFile: tsc, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tsc)
+            box.usePath(bin.path + ":/usr/bin:/bin")
+            XCTAssertEqual(box.availability(k), .checking, "nothing is offered before the answer")
+            XCTAssertTrue(spin { box.availability(k) != .checking })
+            XCTAssertEqual(box.availability(k), fits ? .command([tsc, "--lsp", "--stdio"]) : .missing, says)
+        }
+    }
     /// 4 spaces until a formatter wrote something else.
     func testIndentationFollowsTheFormatter() throws {
         try write("a.go", "package a\n")
