@@ -203,8 +203,7 @@ extension AppTests {
                 t.read().contains(self.dir.lastPathComponent) && t.read().contains("xterm-ghostty")
                     && t.read().contains("é✓")
             }, t.read())
-        print("DBG", t.read())
-        XCTAssertEqual(t.name, "zsh")
+        XCTAssertTrue(spin { t.name == "zsh" }, t.name)  // the last of them may still be running
         for c in "echo typed" { key(t, String(c), 0) }
         key(t, "\r", 36)
         XCTAssertTrue(spin { t.read().components(separatedBy: "typed").count > 2 }, t.read())

@@ -1603,12 +1603,12 @@ final class AppTests: XCTestCase {
         defer { all.forEach(State.shared.accept) }
         XCTAssertNil(i.offer(d))
         State.shared.accept("bash-language-server")
-        // A server from PATH that writes down the PATH it was given.
+        // A server from PATH that writes down the PATH it was given. Its own output stays open, or it would count as crashed.
         let bin = dir.appending(path: "bin")
         let seen = dir.appending(path: "seen").path
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let server = bin.appending(path: "bash-language-server").path
-        try "#!/bin/sh\necho \"$PATH\" >> '\(seen)'\nexec /bin/cat > /dev/null\n".write(
+        try "#!/bin/sh\necho \"$PATH\" >> '\(seen)'\n/bin/cat > /dev/null\n".write(
             toFile: server, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: server)
         func starts() -> [String] {
@@ -1625,7 +1625,7 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(starts()[1].hasPrefix(bin.path + ":"), "the user's own programs come first")
         XCTAssertEqual(i.offer(d), .install(["shellcheck"]))
         box.settingsChanged()
-        _ = spin(0.5) { false }
+        _ = spin(1.5) { false }
         XCTAssertEqual(starts().count, 2, "and only then")
         State.shared.decline(["shellcheck"])
         XCTAssertNil(i.offer(d))
