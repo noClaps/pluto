@@ -60,6 +60,29 @@ extension AppTests {
                 l["servers"] = s
             },
             ["languages.toml.servers: oxfmt is described differently in languages.css, but one copy of it serves both"])
+        for (from, fits) in [
+            ("github:a/b/c-*.zip", true), ("npm:@a/b", true), ("npm:b", true), ("go:a.b/c/d", true), ("brew:a", false),
+            ("github:a/b", false), ("npm:", false), ("npm:a/b", false), ("go:-x", false),
+        ] {
+            let m = try toml { l in
+                l["servers"] = [
+                    [
+                        "name": "x", "languageId": "toml", "commands": [["x"]],
+                        "install": ["from": from, "program": "x"],
+                    ] as [String: Any]
+                ]
+            }
+            XCTAssertEqual(m.isEmpty, fits, "\(from): \(m)")
+        }
+        // The sources reach the installer whole.
+        func source(_ id: String) -> [String: Any] { ServerKind.named(id)!.source! }
+        XCTAssertEqual(source("tombi")["url"] as? String, "https://api.github.com/repos/tombi-toml/tombi/releases/latest")
+        XCTAssertEqual(source("tombi")["asset"] as? String, "tombi-cli-*-aarch64-apple-darwin.tar.gz")
+        XCTAssertEqual(source("gopls")["package"] as? String, "golang.org/x/tools/gopls")
+        XCTAssertEqual(source("oxfmt")["package"] as? String, "oxfmt")
+        XCTAssertEqual(ServerKind.named("tombi")!.own, ["tombi", "lsp"])
+        XCTAssertEqual(
+            ServerKind.named("typescript")!.own, ["bun", "node_modules/typescript/bin/tsc", "--lsp", "--stdio"])
         XCTAssertThrowsError(try LanguageFile(Data("{".utf8)))
         // A list for a newer Pluto can have more in it.
         let more = Data(#"{"languages": {}, "new": 1}"#.utf8)

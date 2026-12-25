@@ -50,20 +50,20 @@ Files without a language of their own, or that look different from the rest of t
 | --- | --- |
 | `name` | The server's name, which is also its key in the settings |
 | `languageId` | What the server calls the language |
-| `commands` | Programs to look for on PATH, each with its arguments |
+| `commands` | Programs to look for on PATH, each with its arguments. The copy that Pluto installs gets those of the first. |
 | `install` | Optional. Where Pluto gets it: see below. Without it, Pluto only uses one that is on PATH. |
 | `needs` | Optional. A `program` it cannot work without, and the `advice` to show when that is missing |
 | `formats` | Optional. `true` if this one formats the language, and not another |
 | `settings`, `options` | Optional. What it is sent |
 | `section` | Optional. Where in `settings` the user's own options go |
 
-`install` has `from`, `program` and `arguments`, and:
+`install` has `from` and `program`:
 
-| `from` | Also needs | `program` is |
-| --- | --- | --- |
-| `"github"` | `repository`, and `file`, the name of the download in its latest release, with `*` for a version | the program inside the download |
-| `"npm"` | `package` | its path inside the package |
-| `"go"` | `package` | the program Go builds |
+| `from` | `program` is |
+| --- | --- |
+| `github:<user>/<repository>/<file>`, where the file is a download of the latest release, with `*` for a version | the program inside the download |
+| `npm:<package>` | its path inside the package |
+| `go:<package>` | the program Go builds |
 
 A server that several languages use is written out in each of them. It has to be the same everywhere, since one copy serves them all.
 

@@ -175,15 +175,16 @@ public struct LanguageFile {
         if let i = f.fields("install", optional: true) {
             let program = i.string("program")
             if !program.isEmpty, !isInside(program) { i.wrong("program", "must be inside the download") }
-            switch i.string("from") {
-            case "github":
-                s.install = .github(repository: i.string("repository"), file: i.string("file"), program: program)
-            case "npm": s.install = .npm(package: i.string("package"), program: program)
-            case "go": s.install = .go(package: i.string("package"), program: program)
-            case "": break
-            default: i.wrong("from", "must be “github”, “npm” or “go”")
+            let from = i.string("from")
+            if let m = from.wholeMatch(of: #/github:([\w.\-]+\/[\w.\-]+)\/([\w.+*\-]+)/#) {
+                s.install = .github(repository: String(m.1), file: String(m.2), program: program)
+            } else if let m = from.wholeMatch(of: #/npm:((?:@[\w.\-]+\/)?[\w.\-]+)/#) {
+                s.install = .npm(package: String(m.1), program: program)
+            } else if let m = from.wholeMatch(of: #/go:([\w.\-]+(?:\/[\w.\-]+)+)/#) {
+                s.install = .go(package: String(m.1), program: program)
+            } else if !from.isEmpty {
+                i.wrong("from", "must be “github:<user>/<repository>/<file>”, “npm:<package>” or “go:<package>”")
             }
-            s.arguments = i.words("arguments")
             i.done()
         }
         if let n = f.fields("needs", optional: true) {

@@ -67,16 +67,17 @@ struct ServerKind {
         settings = s.settings
         options = s.options
         section = s.section
+        let arguments = commands[0].dropFirst()
         switch s.install {
         case .github(let repository, let file, let program)?:
             source = Self.github(repository, file, program)
-            own = [program] + s.arguments
+            own = [program] + arguments
         case .npm(let package, let program)?:
             source = ["kind": "npm", "registry": "https://registry.npmjs.org", "package": package]
-            own = ["bun", "node_modules/\(package)/\(program)"] + s.arguments
+            own = ["bun", "node_modules/\(package)/\(program)"] + arguments
         case .go(let package, let program)?:
             source = ["kind": "go", "proxy": "https://proxy.golang.org", "package": package, "program": program]
-            own = [program] + s.arguments
+            own = [program] + arguments
         case nil: break
         }
     }

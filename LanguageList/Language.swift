@@ -50,10 +50,10 @@ public struct LanguageServer {
     public let name: String
     /// The protocol's name for the language.
     public var languageId = ""
-    /// Ways to start it when it is on PATH.
+    /// Ways to start it when it is on PATH. Pluto's own copy gets the arguments of the first.
     public var commands: [[String]] = []
     /// Nil when it comes with a toolchain that Pluto does not install.
-    public var install: Install?, arguments: [String] = []
+    public var install: Install?
     /// A program this needs, and what to tell the user when it is missing.
     public var needs: (program: String, advice: String)?
     /// Whether it formats this language, even where another server could.
@@ -65,7 +65,7 @@ public struct LanguageServer {
     /// What has to be the same wherever this server is listed, since one process serves all its languages.
     var shared: String {
         let a: [Any] = [
-            commands, String(describing: install), arguments, needs.map { [$0.program, $0.advice] } ?? [], settings,
+            commands, String(describing: install), needs.map { [$0.program, $0.advice] } ?? [], settings,
             options,
             section ?? "",
         ]
