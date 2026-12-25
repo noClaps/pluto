@@ -1,5 +1,65 @@
 {
   "languages": {
+    "bash": {
+      "name": "Bash",
+      "extensions": ["sh", "bash"],
+      "filenames": [".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".bash_aliases", ".profile"],
+      "aliases": ["sh", "shell", "zsh"],
+      "comment": {
+        "line": "#"
+      },
+      "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
+      "icon": {
+        "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/bash/bash-original.svg"
+      },
+      "grammar": {
+        "url": "https://github.com/tree-sitter/tree-sitter-bash",
+        "revision": "a06c2e4415e9bc0346c6b86d401879ffb44058f7"
+      },
+      "queries": {
+        "highlights": [
+          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/bash/highlights.scm"
+        ],
+        "injections": [
+          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/bash/injections.scm"
+        ],
+        "folds": [
+          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/bash/folds.scm"
+        ],
+        "locals": [
+          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/bash/locals.scm"
+        ]
+      },
+      "example": [
+        "#!/bin/bash",
+        "# c",
+        "set -euo pipefail",
+        "name=\"${1:-world}\"",
+        "greet() {",
+        "    local n=$1",
+        "    if [[ -n $n && $n != 'x' ]]; then",
+        "        echo \"Hello $(whoami), $n\" | tr a-z A-Z > /dev/null",
+        "    fi",
+        "}",
+        "for i in 1 2 3; do greet \"$name\"; done",
+        "case $name in a*) echo a ;; *) echo b ;; esac",
+        "cat << EOF",
+        "$name",
+        "EOF"
+      ],
+      "servers": [
+        {
+          "name": "bash-language-server",
+          "languageId": "shellscript",
+          "commands": [["bash-language-server", "start"]],
+          "install": {
+            "from": "npm:bash-language-server",
+            "program": "out/cli.js"
+          },
+          "section": "bashIde"
+        }
+      ]
+    },
     "c": {
       "name": "C",
       "extensions": ["c", "h"],
@@ -1208,9 +1268,9 @@
     }
   },
   "icons": {
-    "bash": {
+    "zsh": {
       "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/bash/bash-original.svg",
-      "extensions": ["sh", "bash", "zsh"]
+      "extensions": ["zsh"]
     },
     "docker": {
       "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/8bfa5320cbdd23ae5160ec5bb74e8464d1f48480/icons/docker.svg",
