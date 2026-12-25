@@ -142,6 +142,22 @@ final class CodeTextView: TextView {
                 return
             }
         }
+        // So does the word that ends a block in Bash, once it is clear that it is no longer one, such as `find`.
+        if " ;|&<>".contains(s), rs.allSatisfy(\.isEmpty) {
+            let leads = rs.map { blockLead($0.location) }
+            if leads.contains(where: { $0 != nil }) {
+                change(
+                    zip(rs, leads).map { r, lead in
+                        guard let lead else { return .init(range: r, string: s) }
+                        let a = doc.lines.start(doc.lines.line(at: r.location))
+                        let word = ns.substring(with: .init(location: a, length: r.location - a)).drop {
+                            $0 == " " || $0 == "\t"
+                        }
+                        return .init(range: .init(location: a, length: r.location - a), string: lead + word + s)
+                    })
+                return
+            }
+        }
         // A closing bracket alone on its line moves out one level.
         if "}])".contains(s),
             rs.allSatisfy({ r in
@@ -165,6 +181,44 @@ final class CodeTextView: TextView {
         }
         super.insertText(string, replacementRange: replacementRange)
         if s == ">", language.closesTags { closeTag() }
+    }
+    private static let blockWord = try! NSRegularExpression(
+        pattern: #"(?:^|[;&|({]|\b(?:then|do|else)\s)\s*(if|fi|do|done)(?=$|[\s;&|<>)])"#)
+    /// The indentation of the `if` or `do` that a Bash word right before `at` belongs to, if the word is alone on its line and further in than that.
+    private func blockLead(_ at: Int) -> String? {
+        guard doc.language?.id == "bash" else { return nil }
+        func lead(_ s: String) -> String { String(s.prefix { $0 == " " || $0 == "\t" }) }
+        let l = doc.lines.line(at: at)
+        let a = doc.lines.start(l)
+        let line = ns.substring(with: .init(location: a, length: at - a))
+        let now = lead(line)
+        let word = String(line.dropFirst(now.count))
+        guard !now.isEmpty, ["fi", "else", "elif", "done"].contains(word), !(doc.tree?.isText(at: a + now.count) ?? false)
+        else { return nil }
+        let (opens, closes) = word == "done" ? ("do", "done") : ("if", "fi")
+        // Blocks that ended in between are passed over.
+        var ended = 0
+        for k in stride(from: l - 1, through: max(0, l - 5000), by: -1) {
+            let b = doc.lines.start(k)
+            let s = ns.substring(with: .init(location: b, length: doc.lines.start(k + 1) - b)).trimmingCharacters(
+                in: .newlines)
+            for m in Self.blockWord.matches(in: s, range: .init(location: 0, length: s.utf16.count)).reversed() {
+                let r = m.range(at: 1)
+                let found = (s as NSString).substring(with: r)
+                guard found == opens || found == closes, !(doc.tree?.isText(at: b + r.location) ?? false) else {
+                    continue
+                }
+                if found == closes {
+                    ended += 1
+                } else if ended > 0 {
+                    ended -= 1
+                } else {
+                    let to = lead(s)
+                    return to.count < now.count ? to : nil
+                }
+            }
+        }
+        return nil
     }
     private func outdented(_ lead: String) -> String {
         if lead.hasSuffix("\t") { return String(lead.dropLast()) }
@@ -196,8 +250,16 @@ final class CodeTextView: TextView {
                 let l = lines.line(at: r.location)
                 let a = lines.start(l)
                 let before = ns.substring(with: .init(location: a, length: r.location - a))
-                let lead = String(before.prefix { $0 == " " || $0 == "\t" })
+                var lead = String(before.prefix { $0 == " " || $0 == "\t" })
                 let body = before.dropFirst(lead.count)
+                // The word that ends a block in Bash moves out first, and the new line starts from there.
+                var r = r
+                var moved = ""
+                if let to = blockLead(r.location) {
+                    r = .init(location: a, length: r.upperBound - a)
+                    moved = to + body
+                    lead = to
+                }
                 let trimmed = body.trimmingCharacters(in: .whitespaces)
                 // Lists and quotes continue, and an empty item ends them.
                 if doc.language?.id == "markdown",
@@ -229,7 +291,7 @@ final class CodeTextView: TextView {
                 }
                 let last = trimmed.last.map(String.init) ?? ""
                 let next = character(r.upperBound)
-                let text = doc.tree?.isText(at: r.location) ?? false
+                let text = doc.tree?.isText(at: a + before.utf16.count) ?? false
                 let opens =
                     !text
                     && ("{[(".contains(last) && !last.isEmpty
@@ -240,7 +302,7 @@ final class CodeTextView: TextView {
                 let tag =
                     doc.language?.closesTags ?? false && last == ">" && next == "<"
                     && character(r.upperBound + 1) == "/" && !trimmed.hasPrefix("</")
-                let inner = newline + lead + (opens || tag ? unit : "")
+                let inner = moved + newline + lead + (opens || tag ? unit : "")
                 return closes && opens || tag
                     ? .init(
                         range: r, string: inner + newline + lead, select: .init(location: inner.utf16.count, length: 0))

@@ -112,6 +112,44 @@ final class AppTests: XCTestCase {
         type(v, "\n")
         XCTAssertEqual(shown(v), "let then\n|", "only in Bash")
     }
+    func testBashBlocksEnd() throws {
+        for (before, typed, after) in [
+            ("|", "if a; then\nb\nelse\nc\nfi\nd", "if a; then\n    b\nelse\n    c\nfi\nd|"),
+            ("|", "if a; then\nb\nelif c; then\nd\nfi\n", "if a; then\n    b\nelif c; then\n    d\nfi\n|"),
+            (
+                "|", "for i in 1; do\nif a; then\nb\nfi\ndone < c\n",
+                "for i in 1; do\n    if a; then\n        b\n    fi\ndone < c\n|"
+            ),
+            ("|", "ls | while read x; do\na\ndone; b", "ls | while read x; do\n    a\ndone; b|"),
+            ("|", "while a\ndo\nb\ndone\n", "while a\ndo\n    b\ndone\n|"),
+            // Not other words that start the same way.
+            ("if a; then\n    |", "find b\n", "if a; then\n    find b\n    |"),
+            ("if a; then\n    |", "echo fi\n", "if a; then\n    echo fi\n    |"),
+            // Moved by hand already.
+            ("if a; then\n    b\n|", "fi\n", "if a; then\n    b\nfi\n|"),
+            ("a() {\n    if b; then\n        c\n    |", "fi\n", "a() {\n    if b; then\n        c\n    fi\n    |"),
+            // What ended in between, or on one line, does not count.
+            (
+                "if a; then\n    if b; then c; fi\n    if d; then\n        e\n    fi\n    |", "fi\n",
+                "if a; then\n    if b; then c; fi\n    if d; then\n        e\n    fi\nfi\n|"
+            ),
+            ("if a; then\n    # if b\n    |", "fi\n", "if a; then\n    # if b\nfi\n|"),
+            ("    |", "fi\n", "    fi\n    |"),
+        ] {
+            let v = try rust(before, "\(UUID().uuidString).sh")
+            type(v, typed)
+            XCTAssertEqual(shown(v), after)
+        }
+        // One step to undo, and several cursors.
+        let v = try rust("if a; then\n    fi|\nif b; then\n    fi|", "undo.sh")
+        type(v, "\n")
+        XCTAssertEqual(shown(v), "if a; then\nfi\n|\nif b; then\nfi\n|")
+        v._undoManager?.undo()
+        XCTAssertEqual(v.string, "if a; then\n    fi\nif b; then\n    fi")
+        let o = try rust("if a\n    fi|", "fi.rs")
+        type(o, "\n")
+        XCTAssertEqual(shown(o), "if a\n    fi\n    |", "only in Bash")
+    }
     func testHashbang() throws {
         func language(_ name: String, _ text: String) throws -> String? {
             try write(name, text)
