@@ -96,7 +96,7 @@ extension TextLayoutManager {
             let linePositionNeedsLayout = linePosition.data.needsLayout(maxWidth: maxLineLayoutWidth)
             let wasNotVisible = !visibleLineIds.contains(linePosition.data.id)
             let lineNotEntirelyLaidOut = !linePosition.data.isAway
-                && linePosition.height != linePosition.data.lineFragments.height
+                && linePosition.textHeight != linePosition.data.lineFragments.height
 
             defer {
                 newVisibleLines.insert(linePosition.data.id)
@@ -153,6 +153,8 @@ extension TextLayoutManager {
         for line in laidOut where !newVisibleLines.contains(line.id) { line.putAway() }
         laidOut = newLines
 
+        defer { didLayOutLines?() }
+
         // The delegate methods below may call another layout pass, make sure we don't send it into a loop of forced
         // layout.
         needsLayout = false
@@ -191,12 +193,13 @@ extension TextLayoutManager {
         textStorage: NSTextStorage,
         yRange: Range<CGFloat>
     ) -> (CGFloat, wasLineHeightChanged: Bool) {
-        let lineSize = layoutLineViews(
+        var lineSize = layoutLineViews(
             linePosition,
             textStorage: textStorage,
             layoutData: LineLayoutData(minY: yRange.lowerBound, maxY: yRange.upperBound, maxWidth: maxLineLayoutWidth),
             laidOutFragmentIDs: &usedFragmentIDs
         )
+        lineSize.height += linePosition.data.spaceAbove + linePosition.data.spaceBelow
         let wasLineHeightChanged = lineSize.height != linePosition.height
         var yContentAdjustment: CGFloat = 0.0
 
@@ -293,7 +296,7 @@ extension TextLayoutManager {
             layoutFragmentView(
                 inLine: position,
                 for: lineFragmentPosition,
-                at: position.yPos + lineFragmentPosition.yPos
+                at: position.textY + lineFragmentPosition.yPos
             )
 
             width = max(width, lineFragment.width)
@@ -329,10 +332,10 @@ extension TextLayoutManager {
         usedFragmentIDs: inout Set<LineFragment.ID>
     ) {
         for fragment in position.data.lineFragments.linesStartingAt(
-            max(0, minY - position.yPos), until: max(0, maxY - position.yPos)
+            max(0, minY - position.textY), until: max(0, maxY - position.textY)
         ) {
             fragment.data.documentRange = fragment.range.translate(location: position.range.location)
-            layoutFragmentView(inLine: position, for: fragment, at: position.yPos + fragment.yPos)
+            layoutFragmentView(inLine: position, for: fragment, at: position.textY + fragment.yPos)
             usedFragmentIDs.insert(fragment.data.id)
         }
     }
@@ -379,7 +382,7 @@ extension TextLayoutManager {
             lineFragmentPosition.data.documentRange = lineFragmentPosition.range.translate(
                 location: position.range.location
             )
-            view.frame.origin = CGPoint(x: edgeInsets.left, y: position.yPos + lineFragmentPosition.yPos)
+            view.frame.origin = CGPoint(x: edgeInsets.left, y: position.textY + lineFragmentPosition.yPos)
         }
         return false
     }

@@ -35,7 +35,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 ## Editing
 
-- Conventional editing with Zed's shortcuts, including its multiple-cursor set (⌘D, ⇧⌘L, ⌥-click, ⌥⌘↑/↓).
+- Conventional editing with Zed's shortcuts, including its multiple-cursor set (⌘D, ⇧⌘L, ⌥-click, ⌥⌘↑/↓). ⌃⌘→ and ⌃⌘← (or ⌃⇧→ and ⌃⇧←) expand the selection to the syntax around it and shrink it again; ⌃⌘↓ and ⌃⌘↑ select the next and previous sibling.
 - Holding an arrow key repeats it every 30 ms after 225 ms, the fastest macOS can be set to, whatever it is set to.
 - Cursor: 2 pt accent bar that glides on every move, travels steadily while a key repeats, sticks to the pointer while dragging, and blinks only at rest. Dragging always selects. Selections have rounded corners.
 - Gutter: git bar, line number, then a fold arrow on hover. Deleted lines are a red triangle.
@@ -60,7 +60,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 ## Code intelligence
 
-- Completion with a scrolling list, documentation beside it, imports added, Tab or Return to accept. Hover after 0.3 s: problem, type, documentation. Signature help. Inlay hints, off by default.
+- Completion with a scrolling list, documentation beside it, imports added, Tab or Return to accept. Hover after 0.3 s: problem, type, documentation. It stays for half a second after the pointer leaves, and for as long as the pointer moves towards it. Signature help. Inlay hints, off by default.
 - ⌘-click or F12 for definitions, ⌃− and ⌃⇧− for history. Several definitions, references and the problems list open as editable excerpts. F2 rename, F8 next problem, ⇧⌘M problems, ⌘. actions. A lightbulb takes the place of the current line's number when it has a fix.
 - In the problems list, messages are in the grey line above each excerpt. The same mistake reported by two tools shows once.
 - Servers on PATH are used silently. Otherwise Pluto asks once in a bar above the code, then keeps its copy updated. If a toolchain is missing it says so and installs nothing. Pluto manages its own JavaScript runtime.
@@ -101,7 +101,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 ## Git
 
 - Everything about Git comes from the installed `git`. Without it there are no letters, gutter marks or branches.
-- Gutter compares with the last commit; clicking shows the old text and can revert. Commits are noticed in worktrees and in folders inside a larger repository too.
+- Gutter compares with the last commit. Clicking a mark, or ⌘' with the cursor there, shows the change in the text as Zed does: the old lines in red above the new ones in green, with the words that differ marked when up to five lines were replaced by as many. The coloured block starts at the mark in the gutter, with square corners there and round ones at the far end. Old lines can be selected and copied, not edited, and have no numbers. The change under the pointer, or else the one with the cursor, has buttons to revert it and to go to the next or previous one. ⇧⌘' shows all, Escape hides them, and ⌘F8 and ⇧⌘F8 go to the next and previous change. There is no staging. Commits are noticed in worktrees and in folders inside a larger repository too.
 - The status bar's branch opens a menu that lists local and remote branches and can create one. Remote branches that also exist locally are left out. It runs the installed `git switch` and never stashes or discards; when git refuses, its reason is shown.
 - Hooks, filters and other programs that a repository's own settings name run only in a trusted project. Until then, changes inside submodules are not looked for.
 
@@ -118,7 +118,9 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 ## Languages
 
-Rust, Go, TypeScript, TSX, JavaScript, Python, C, HTML, CSS, SCSS, SQL, Markdown, JSON, TOML, YAML, LaTeX, Typst, Swift, Bash.
+Rust, Go, TypeScript, TSX, JavaScript, Python, C, HTML, CSS, SCSS, SQL, Markdown, JSON, JSONC, TOML, YAML, LaTeX, Typst, Swift, Bash, Makefiles, and Git's own files: ignore, attributes, config, commit messages and rebase lists.
+
+JSON is strict. JSONC allows comments and trailing commas, and is also used for files that allow them in spite of their name, such as `tsconfig.json`, `bun.lock` and what is in `.vscode`. Makefiles are always indented with tabs, since they do not work otherwise.
 
 Servers, which may be several for one language:
 
@@ -131,14 +133,14 @@ Servers, which may be several for one language:
 | C | clangd | clangd | clangd |
 | Swift | sourcekit-lsp | | sourcekit-lsp |
 | HTML | superhtml | superhtml | superhtml |
-| CSS, SCSS, JSON | VS Code's servers | | oxfmt |
+| CSS, SCSS, JSON, JSONC | VS Code's servers | | oxfmt |
 | YAML | yaml-language-server | | oxfmt |
 | TOML | tombi | | oxfmt |
 | Markdown | marksman | | oxfmt |
 | LaTeX | texlab | | texlab |
 | Typst | tinymist | | tinymist |
 | Bash | bash-language-server | shellcheck | shfmt |
-| SQL | | | |
+| SQL, Makefiles, Git's files | | | |
 
 superhtml always indents with tabs. texlab formats only when `latexindent` is installed. marksman resolves links between files only in a project that uses git or has a `.marksman.toml`. CSS and JSON come from the `vscode-langservers-extracted` package. bash-language-server runs shellcheck and shfmt itself, so Pluto offers those with it and starts it again once they are installed. Zsh files only have an icon.
 

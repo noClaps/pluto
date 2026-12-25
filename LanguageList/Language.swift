@@ -4,7 +4,9 @@ import Foundation
 /// Everything Pluto knows about one kind of file, from its entry in `languages.json`.
 public struct Language {
     public let id: String
-    public var name = "", extensions: [String] = [], filenames: [String] = [], aliases: [String] = []
+    public var name = "", extensions: [String] = [], aliases: [String] = []
+    /// Whole names. They may have a `*`, and folders before them.
+    public var filenames: [String] = []
     /// Programs whose name after `#!` says that a file is in this language.
     public var interpreters: [String] = []
     public var lineComment: String?, blockComment: (String, String)?
@@ -13,9 +15,26 @@ public struct Language {
     /// Characters that close themselves when typed.
     public var pairs = ""
     public var closesTags = false
+    /// It only works when indented with tabs.
+    public var tabs = false
     /// Its own grammar, then others that only work together with it. Those are languages without a name.
     public var parts: [Part] = []
     public var servers: [LanguageServer] = []
+
+    /// Whether a path ends with one of the names that have a folder or `*`, like `.git/config` or `tsconfig.*.json`.
+    public static func named(_ names: [String], _ path: String) -> Bool {
+        names.contains { n in
+            guard n.contains("/") || n.contains("*") else { return false }
+            let want = n.split(separator: "/")
+            let have = path.split(separator: "/").suffix(want.count)
+            return have.count == want.count
+                && zip(want, have).allSatisfy { w, h in
+                    guard let star = w.firstIndex(of: "*") else { return w == h }
+                    let (a, b) = (w[..<star], w[w.index(after: star)...])
+                    return h.count >= a.count + b.count && h.hasPrefix(a) && h.hasSuffix(b)
+                }
+        }
+    }
 
     /// Stands for what is downloaded for it, so that two lists can be compared.
     public var version: String {
@@ -30,8 +49,6 @@ public struct Language {
 public struct Part: Equatable {
     public let id: String
     public var url = "", revision = "", folder = "."
-    /// One of the system's own, instead of an address.
-    public var symbol: String?
     /// Addresses, and lines of queries that are written in the list itself.
     public var queries: [String: [String]] = [:]
     /// Text without mistakes, which a new grammar has to parse before it is used.

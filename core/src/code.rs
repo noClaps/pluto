@@ -39,6 +39,19 @@ pub unsafe fn add(id: &str, names: &str, grammar: *const c_void) {
 pub fn named(id: &str) -> Option<Lang> {
     LANGUAGES.read().unwrap().iter().find(|l| l.id == id).cloned()
 }
+/// Whether a path ends with names like `.git/config` or `tsconfig.*.json`. Plain names are looked up faster.
+fn fits(pattern: &str, path: &Path) -> bool {
+    if pattern.starts_with("#!") || !pattern.contains(['*', '/']) {
+        return false;
+    }
+    let mut parts = path.iter().rev().map(|p| p.to_str().unwrap_or(""));
+    pattern.rsplit('/').all(|want| {
+        parts.next().is_some_and(|part| match want.split_once('*') {
+            Some((a, b)) => part.len() >= a.len() + b.len() && part.starts_with(a) && part.ends_with(b),
+            None => part == want,
+        })
+    })
+}
 pub fn of(path: &Path) -> Option<Lang> {
     let (name, ext) = (
         path.file_name()?.to_str()?,
@@ -47,6 +60,7 @@ pub fn of(path: &Path) -> Option<Lang> {
     let all = LANGUAGES.read().unwrap();
     all.iter()
         .find(|l| l.names.iter().any(|n| n == name))
+        .or_else(|| all.iter().find(|l| l.names.iter().any(|n| fits(n, path))))
         .or_else(|| all.iter().find(|l| !ext.is_empty() && l.names.contains(&ext)))
         .cloned()
 }
@@ -81,7 +95,7 @@ impl ast_grep_core::Language for Lang {
         match self.id.as_str() {
             "rust" | "go" | "swift" => 'µ',
             "c" => '𐀀',
-            "css" | "scss" | "sql" => '_',
+            "css" | "scss" | "sql" | "make" => '_',
             "html" => 'z',
             _ => '$',
         }
@@ -455,7 +469,25 @@ impl Places<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::interpreter;
+    use super::{fits, interpreter};
+    use std::path::Path;
+    #[test]
+    fn names_with_folders() {
+        for (pattern, path, is) in [
+            (".git/config", "/a/.git/config", true),
+            (".git/config", "/a/config", false),
+            (".git/config", "/a/b.git/config", false),
+            ("tsconfig.*.json", "/a/tsconfig.app.json", true),
+            ("tsconfig.*.json", "/a/tsconfig.json", false),
+            (".vscode/*.json", "/a/.vscode/b.json", true),
+            (".vscode/*.json", "/a/.vscode/b/c.json", false),
+            // Plain names are compared elsewhere.
+            ("Makefile", "/a/Makefile", false),
+            ("#!a/b*", "/#!a/b*", false),
+        ] {
+            assert_eq!(fits(pattern, Path::new(path)), is, "{pattern} {path}");
+        }
+    }
     #[test]
     fn interpreters() {
         for (line, name) in [

@@ -135,7 +135,7 @@ extension TextView {
 
     /// The range of the fragment at a vertical position in a wrapped line.
     private func fragment(atY yPos: CGFloat, in line: TextLineStorage<TextLine>.TextLinePosition) -> NSRange? {
-        line.data.lineFragments.getLine(atPosition: min(max(0, yPos - line.yPos), line.height - 0.5))?
+        line.data.lineFragments.getLine(atPosition: min(max(0, yPos - line.textY), line.textHeight - 0.5))?
             .range.translate(location: line.range.location)
     }
 

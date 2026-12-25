@@ -297,7 +297,11 @@ final class CodeTextView: TextView {
                     && ("{[(".contains(last) && !last.isEmpty
                         || (last == ":" && ["yaml", "python"].contains(doc.language?.id ?? ""))
                         || (doc.language?.id == "bash"
-                            && trimmed.range(of: #"(^|;)\s*(then|do|else)$"#, options: .regularExpression) != nil))
+                            && trimmed.range(of: #"(^|;)\s*(then|do|else)$"#, options: .regularExpression) != nil)
+                        // A rule, but not an assignment or a special target like `.PHONY`.
+                        || (doc.language?.id == "make"
+                            && before.range(of: #"^(?!\.[A-Z])[^\s#=:][^=:]*::?(?!=)[^=]*$"#, options: .regularExpression)
+                                != nil))
                 let closes = ["{": "}", "[": "]", "(": ")"][last] == next && !next.isEmpty
                 let tag =
                     doc.language?.closesTags ?? false && last == ">" && next == "<"
@@ -606,18 +610,85 @@ final class CodeTextView: TextView {
         }
         selectionManager.setSelections(out.map { ($0, $0.location) })
     }
+    /// What was selected before each expansion, to shrink back to, and what it became.
+    private var expansions: [(before: [(range: NSRange, pivot: Int?)], after: [NSRange])] = []
+    /// Selects the syntax around each selection. In strings and prose, the word comes first.
+    @objc func expandSelection(_ sender: Any?) {
+        guard let tree = doc.tree else { return }
+        let old = selectionManager.textSelections.map { (range: $0.range, pivot: $0.pivot) }
+        if expansions.last?.after != ranges { expansions = [] }
+        let new = old.map { s -> NSRange in
+            var r = s.range
+            while let n = tree.larger(than: r, ns, doc.lines) {
+                if r == s.range, ["string_content", "inline"].contains(n.type), let w = wordRange(at: r.location), w != r,
+                    w == wordRange(at: r.upperBound)
+                {
+                    return w
+                }
+                r = n.range
+                if !isInFold(r.location), !isInFold(r.upperBound) { return r }
+            }
+            return s.range
+        }
+        guard new != old.map(\.range) else { return }
+        // The end that moved has the cursor, and the start if both did.
+        selectSyntax(zip(old, new).map { ($1, $0.range.location != $1.location ? $1.upperBound : $1.location) })
+        expansions.append((old, ranges))
+    }
+    @objc func shrinkSelection(_ sender: Any?) {
+        guard let last = expansions.popLast() else { return }
+        guard last.after == ranges else {
+            expansions = []
+            return
+        }
+        selectSyntax(last.before)
+    }
+    @objc func selectNextSibling(_ sender: Any?) { selectSibling(next: true) }
+    @objc func selectPreviousSibling(_ sender: Any?) { selectSibling(next: false) }
+    private func selectSibling(next: Bool) {
+        guard let tree = doc.tree else { return }
+        let new = ranges.map { tree.sibling(of: $0, next: next, ns, doc.lines) ?? $0 }
+        guard new != ranges else { return }
+        new.forEach { r in [r.location, r.upperBound].forEach(unfold(containing:)) }
+        selectSyntax(new.map { ($0, $0.location) })
+    }
+    /// Selections that came to overlap become one. As much as fits is scrolled into view.
+    private func selectSyntax(_ all: [(range: NSRange, pivot: Int?)]) {
+        var out: [(range: NSRange, pivot: Int?)] = []
+        for s in all.sorted(by: { ($0.range.location, -$0.range.length) < ($1.range.location, -$1.range.length) }) {
+            if let l = out.last, s.range.location < l.range.upperBound {
+                let r = l.range.union(s.range)
+                out[out.count - 1] = (r, l.pivot == l.range.upperBound ? r.upperBound : r.location)
+            } else {
+                out.append(s)
+            }
+        }
+        selectionManager.setSelections(out)
+        if let r = out.last?.range, let a = layoutManager.rectForOffset(r.location),
+            let b = layoutManager.rectForOffset(r.upperBound), b.maxY - a.minY < visibleRect.height
+        {
+            scrollToVisible(.init(x: visibleRect.minX, y: a.minY, width: 1, height: b.maxY - a.minY))
+        }
+        scrollSelectionToVisible()
+    }
+    private func isInFold(_ offset: Int) -> Bool {
+        layoutManager.attachments.getAttachmentsOverlapping(.init(location: offset, length: 1)).contains {
+            $0.attachment is FoldMark && $0.range.location < offset && offset < $0.range.upperBound
+        }
+    }
     @objc func addCursorAbove(_ sender: Any?) { addCursor(-1) }
     @objc func addCursorBelow(_ sender: Any?) { addCursor(1) }
     private func addCursor(_ d: CGFloat) {
         let all = selectionManager.textSelections
         guard let from = d < 0 ? all.first : all.last, let r = layoutManager.rectForOffset(from.head) else { return }
-        let y = d < 0 ? r.minY - 2 : r.maxY + 2
+        let y = layoutManager.skippingSpace(d < 0 ? r.minY - 2 : r.maxY + 2, up: d < 0)
         guard y >= 0, y < layoutManager.estimatedHeight() else { return }
         guard let o = layoutManager.textOffsetAtPoint(.init(x: r.minX, y: y)) else { return }
         selectionManager.setSelections(all.map { ($0.range, $0.pivot) } + [(.init(location: o, length: 0), nil)])
         scrollToRange(.init(location: o, length: 0), center: false)
     }
     override func cancelOperation(_ sender: Any?) {
+        if editor?.changes.closeAll() ?? false { return }
         if selectionManager.textSelections.count > 1 || !(ranges.first?.isEmpty ?? true) {
             let s = selectionManager.textSelections[0]
             selectionManager.setSelectedRange(.init(location: s.head, length: 0))
@@ -795,6 +866,24 @@ final class CodeTextView: TextView {
         editor?.gutter.needsDisplay = true
     }
 
+    // MARK: Changes since the last commit
+    @objc func toggleChange(_ sender: Any?) {
+        guard let e = editor else { return }
+        let lines = selectedLines()
+        e.changes.toggle(e.hunks.filter { h in lines.contains { $0.contains { e.hunk(at: $0) == h } } })
+    }
+    @objc func showAllChanges(_ sender: Any?) { editor?.changes.open(editor?.hunks ?? []) }
+    @objc func nextChange(_ sender: Any?) { editor?.changes.go(1) }
+    @objc func previousChange(_ sender: Any?) { editor?.changes.go(-1) }
+    /// Old lines and their buttons take their own clicks.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let p = convert(point, from: superview)
+        for v in editor?.changes.views ?? [] where !v.isHidden && v.superview === self && v.frame.contains(p) {
+            if let hit = v.hitTest(p) { return hit }
+        }
+        return super.hitTest(point)
+    }
+
     // MARK: Pointer
     private var link: NSRange? {
         didSet {
@@ -818,12 +907,14 @@ final class CodeTextView: TextView {
         super.mouseMoved(with: e)
         let p = convert(e.locationInWindow, from: nil)
         follow(p, e.modifierFlags)
+        editor?.changes.pointer = p
         if link == nil { editor?.assist.pointer(at: p) }
     }
     override func mouseExited(with e: NSEvent) {
         super.mouseExited(with: e)
         link = nil
         editor?.assist.pointerLeft()
+        editor?.changes.pointer = nil
     }
     private lazy var held: KeyRepeat = .init { [unowned self] in
         if window?.firstResponder === self { again($0) } else { held.stop() }
@@ -925,8 +1016,8 @@ final class CodeTextView: TextView {
                 let d = textStorage.attribute(.liveDecor, at: l.range.location, effectiveRange: nil) as? LiveDecor
             {
                 // On whole pixels, so that no seam shows between lines.
-                let a = (l.yPos * 2).rounded() / 2
-                let r = NSRect(x: left, y: a, width: right - left, height: ((l.yPos + l.height) * 2).rounded() / 2 - a)
+                let a = (l.textY * 2).rounded() / 2
+                let r = NSRect(x: left, y: a, width: right - left, height: ((l.textY + l.textHeight) * 2).rounded() / 2 - a)
                 if behind { d.drawCode(r) } else { d.drawBars(r) }
             }
             // Below the text the last line is found again.
@@ -1049,6 +1140,7 @@ final class CodeTextView: TextView {
         super.draw(dirty)
         drawDecor(visible, behind: false)
         editor?.excerpts?.drawHeaders(in: self)
+        editor?.changes.draw()
         drawGuides()
         func fill(_ r: NSRange, _ c: NSColor) {
             c.setFill()
@@ -1135,7 +1227,7 @@ final class CodeTextView: TextView {
             }
             var x = 0
             while x < d {
-                if x > 0 || d > 0 { NSRect(x: CGFloat(x) * cw, y: line.yPos, width: 1, height: line.height).fill() }
+                if x > 0 || d > 0 { NSRect(x: CGFloat(x) * cw, y: line.textY, width: 1, height: line.textHeight).fill() }
                 x += w
             }
         }

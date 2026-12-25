@@ -8,14 +8,13 @@ final class Assist: NSObject, NSTextFieldDelegate {
     private(set) var sessions: [SnippetSession] = [], fixes: Set<Int> = [], uses: [NSRange]?
     private let hover = FloatPanel(), signature = FloatPanel(), hoverText = ProseView(), signatureText = ProseView()
     private var asking = 0, hoverAt: NSRange?, hoverTimer: DispatchWorkItem?, idle: DispatchWorkItem?,
+        hoverNext: NSRange?, hoverEnd: DispatchWorkItem?, hoverDistance = CGFloat.infinity,
         field: NSTextField?, renaming: Spot?, justTyped = false
     init(_ e: EditorView) {
         editor = e
         super.init()
         hover.left = { [weak self] in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                if let self, !self.hover.pointerInside, !self.overHovered { self.hideHover() }
-            }
+            self?.endHover()
         }
     }
     var window: NSWindow? { editor.window }
@@ -204,7 +203,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
         }
         let word = CodeTextView.isWord(s) || s == "-" && ["css", "scss"].contains(language ?? "")
         if word, completion.isOpen, !completion.incomplete { return }
-        if word, editor.document.tree?.isText(at: editor.cursor) ?? false, language != "json" {
+        if word, editor.document.tree?.isText(at: editor.cursor) ?? false, !["json", "jsonc"].contains(language ?? "") {
             if !completion.isOpen { return }
         }
         if word || server?.capabilities.completionProvider.triggerCharacters.strings.contains(s) ?? false
@@ -653,9 +652,13 @@ final class Assist: NSObject, NSTextFieldDelegate {
     }
 
     // MARK: Hover
+    static let hoverStays = 0.5
     private func hideHover() {
         hoverTimer?.cancel()
+        hoverEnd?.cancel()
+        hoverDistance = .infinity
         hoverAt = nil
+        hoverNext = nil
         hover.hide()
     }
     private var overHovered: Bool {
@@ -663,29 +666,59 @@ final class Assist: NSObject, NSTextFieldDelegate {
         let p = text.convert(w.mouseLocationOutsideOfEventStream, from: nil)
         return text.layoutManager.rectsFor(range: r).contains { $0.insetBy(dx: -2, dy: -3).contains(p) }
     }
+    /// Hides what is shown soon, unless the pointer got to it or back to the name by then.
+    private func endHover() {
+        hoverEnd?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            hoverEnd = nil
+            if !hover.pointerInside, !overHovered { hideHover() }
+        }
+        hoverEnd = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.hoverStays, execute: w)
+    }
+    /// Whether the pointer moved closer to what is shown. That stays for as long as it does, whatever is in between.
+    private func approaches(_ p: NSPoint) -> Bool {
+        guard let w = window, let f = hover.place else { return false }
+        let q = w.convertPoint(toScreen: text.convert(p, to: nil))
+        let d = hypot(max(f.minX - q.x, 0, q.x - f.maxX), max(f.minY - q.y, 0, q.y - f.maxY))
+        defer { hoverDistance = d }
+        return d < hoverDistance
+    }
     func pointer(at p: NSPoint) {
+        let closer = hover.isVisible && approaches(p)
         guard let o = text.layoutManager.textOffsetAtPoint(p),
             let r = text.wordRange(at: o) ?? editor.problems(near: o).first,
             text.layoutManager.rectsFor(range: r).contains(where: { $0.contains(p) })
         else {
             hoverTimer?.cancel()
-            if hover.isVisible, !hover.pointerInside {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-                    if let self, !hover.pointerInside, !overHovered { hideHover() }
-                }
-            }
+            hoverNext = nil
+            if hover.isVisible, closer || hoverEnd?.isCancelled ?? true { endHover() }
             return
         }
-        if r == hoverAt { return }
-        hideHover()
-        hoverAt = r
-        let w = DispatchWorkItem { [weak self] in self?.showHover(r, at: o) }
+        if r == hoverAt {
+            hoverTimer?.cancel()
+            hoverEnd?.cancel()
+            hoverNext = nil
+            return
+        }
+        if hover.isVisible, closer || hoverEnd?.isCancelled ?? true { endHover() }
+        if r == hoverNext, !closer { return }
+        hoverTimer?.cancel()
+        hoverNext = r
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, !hover.pointerInside else { return }
+            hideHover()
+            hoverAt = r
+            showHover(r, at: o)
+        }
         hoverTimer = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
     }
     func pointerLeft() {
         hoverTimer?.cancel()
-        if !hover.isVisible { hoverAt = nil }
+        hoverNext = nil
+        if hover.isVisible { endHover() } else { hoverAt = nil }
     }
     /// The problem first, then the type, then documentation.
     private func showHover(_ r: NSRange, at o: Int, problemOnly: Bool = false) {

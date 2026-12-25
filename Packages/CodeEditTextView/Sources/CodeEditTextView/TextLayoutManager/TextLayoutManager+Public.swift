@@ -15,7 +15,7 @@ extension TextLayoutManager {
     }
 
     public func estimatedWidth() -> CGFloat {
-        maxLineWidth + edgeInsets.horizontal
+        max(maxLineWidth, minimumWidth) + edgeInsets.horizontal
     }
 
     // MARK: - Text Lines
@@ -74,7 +74,7 @@ extension TextLayoutManager {
         }
         restore(linePosition)
         guard let fragmentPosition = linePosition.data.typesetter.lineFragments.getLine(
-                atPosition: point.y - linePosition.yPos
+                atPosition: min(max(0, point.y - linePosition.textY), max(0, linePosition.textHeight - 0.5))
               ) else {
             return nil
         }
@@ -180,7 +180,7 @@ extension TextLayoutManager {
         guard let fragmentPosition = linePosition.data.typesetter.lineFragments.getLine(
             atOffset: offset - linePosition.range.location
         ) else {
-            return CGRect(x: edgeInsets.left, y: linePosition.yPos, width: 0, height: linePosition.height)
+            return CGRect(x: edgeInsets.left, y: linePosition.textY, width: 0, height: linePosition.textHeight)
         }
 
         // Get the *real* length of the character at the offset. If this is a surrogate pair it'll return the correct
@@ -204,7 +204,7 @@ extension TextLayoutManager {
 
         return CGRect(
             x: minXPos + edgeInsets.left,
-            y: linePosition.yPos + fragmentPosition.yPos,
+            y: linePosition.textY + fragmentPosition.yPos,
             width: maxXPos - minXPos,
             height: fragmentPosition.data.scaledHeight
         )
@@ -265,7 +265,7 @@ extension TextLayoutManager {
             rects.append(
                 CGRect(
                     x: fragmentRect.minX + edgeInsets.left,
-                    y: fragmentPosition.yPos + line.yPos,
+                    y: fragmentPosition.yPos + line.textY,
                     width: fragmentRect.width,
                     height: fragmentRect.height
                 )
@@ -327,7 +327,7 @@ extension TextLayoutManager {
         if let last = lineStorage.last {
             if last.range.isEmpty {
                 // Return a 0-width rect at the end of the last line.
-                return CGRect(x: edgeInsets.left, y: last.yPos, width: 0, height: last.height)
+                return CGRect(x: edgeInsets.left, y: last.textY, width: 0, height: last.textHeight)
             } else if let rect = rectForOffset(last.range.max - 1) {
                 return  CGRect(x: rect.maxX, y: rect.minY, width: 0, height: rect.height)
             }

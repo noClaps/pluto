@@ -65,6 +65,7 @@ final class Document {
             parsed = false
             finish()
             if (oldValue?.id == "markdown") != (language?.id == "markdown") { editors.forEach { $0.liveChanged() } }
+            if language?.tabs ?? false { indentation.tabs = true }
         }
     }
     /// The user picked it in the status bar, so the text no longer decides.
@@ -141,7 +142,7 @@ final class Document {
         if let language, saved.length > 2000, saved.length < Self.atOnce, let s = Syntax(language) {
             ahead = Ahead(s.parsing(saved.copy() as! NSString), language.id)
         }
-        (indentation, config) = Indentation.detect(saved, url: url)
+        (indentation, config) = Indentation.detect(saved, url: url, language: language)
         Self.everyone.add(self)
     }
     init(untitled text: String = "", name: String? = nil, id: UUID = UUID()) {
@@ -192,7 +193,7 @@ final class Document {
 
     /// Follows what a formatter made of the text, so that typing goes on in its style.
     func followIndentation() {
-        let new = Indentation.detect(text, url: url, before: indentation).0
+        let new = Indentation.detect(text, url: url, language: language, before: indentation).0
         guard new != indentation else { return }
         indentation = new
         editors.forEach { $0.applyFont() }
@@ -394,7 +395,7 @@ final class Document {
         Self.open[new] = Weak(document: self)
         languageChosen = false
         language = Language.of(new, text)
-        (indentation, config) = Indentation.detect(text, url: new)
+        (indentation, config) = Indentation.detect(text, url: new, language: language)
         try save()
         changed()
     }

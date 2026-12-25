@@ -58,11 +58,13 @@ package extension TextSelectionManager {
         up: Bool,
         suggestedXPos: CGFloat?
     ) -> NSRange {
-        guard let point = layoutManager?.rectForOffset(offset)?.origin,
-              let newOffset = layoutManager?.textOffsetAtPoint(
+        guard let layoutManager, let point = layoutManager.rectForOffset(offset)?.origin,
+              let newOffset = layoutManager.textOffsetAtPoint(
                 CGPoint(
                     x: suggestedXPos ?? point.x,
-                    y: point.y - (layoutManager?.estimateLineHeight() ?? 2.0)/2 * (up ? 1 : -3)
+                    y: layoutManager.skippingSpace(
+                        point.y - layoutManager.estimateLineHeight() / 2 * (up ? 1 : -3), up: up
+                    )
                 )
               ) else {
             return NSRange(location: offset, length: 0)

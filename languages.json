@@ -153,6 +153,156 @@
         }
       ]
     },
+    "git_config": {
+      "name": "Git Config",
+      "extensions": ["gitconfig"],
+      "filenames": [".gitconfig", ".gitmodules", "gitconfig", ".git/config", "git/config", "config.worktree"],
+      "aliases": ["gitconfig"],
+      "comment": {
+        "line": "#"
+      },
+      "pairs": ["[]", "\"\""],
+      "icon": "https://raw.githubusercontent.com/git/git-scm.com/25931c1af051082ab62e71768b9e0009682caa32/static/images/logos/downloads/Git-Icon-1788C.svg",
+      "grammar": {
+        "url": "https://github.com/the-mikedavis/tree-sitter-git-config",
+        "revision": "3a61756a81a86291a0f48e3eeeaa0692b9981aa9"
+      },
+      "queries": {
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/git_config/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/git_config/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/git_config/folds.scm"
+      },
+      "example": [
+        "# c",
+        "[user]",
+        "\tname = A B",
+        "\temail = \"a@b.c\"",
+        "[core]",
+        "\tautocrlf = false",
+        "\tabbrev = 12",
+        "[remote \"origin\"]",
+        "\turl = https://a.b/c.git",
+        "[alias]",
+        "\tl = !git log | head"
+      ]
+    },
+    "git_rebase": {
+      "name": "Git Rebase",
+      "extensions": [],
+      "filenames": ["git-rebase-todo"],
+      "comment": {
+        "line": "#"
+      },
+      "pairs": [],
+      "icon": "https://raw.githubusercontent.com/git/git-scm.com/25931c1af051082ab62e71768b9e0009682caa32/static/images/logos/downloads/Git-Icon-1788C.svg",
+      "grammar": {
+        "url": "https://github.com/the-mikedavis/tree-sitter-git-rebase",
+        "revision": "32686d6b72980b36f876ae2d07719c9c3ed154e2"
+      },
+      "queries": {
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/git_rebase/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/git_rebase/injections.scm"
+      },
+      "example": [
+        "pick 1234567 a b",
+        "squash 89abcde c",
+        "exec make test",
+        "",
+        "# Rebase 1234567..89abcde onto 1234567 (3 commands)"
+      ]
+    },
+    "gitattributes": {
+      "name": "Git Attributes",
+      "extensions": ["gitattributes"],
+      "filenames": [".gitattributes", "git/attributes", "info/attributes"],
+      "comment": {
+        "line": "#"
+      },
+      "pairs": ["[]", "\"\""],
+      "icon": "https://raw.githubusercontent.com/git/git-scm.com/25931c1af051082ab62e71768b9e0009682caa32/static/images/logos/downloads/Git-Icon-1788C.svg",
+      "grammar": {
+        "url": "https://github.com/tree-sitter-grammars/tree-sitter-gitattributes",
+        "revision": "8aa2846322d8d4f0711156418a51edcb149ff66a"
+      },
+      "queries": {
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/gitattributes/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/gitattributes/injections.scm",
+        "locals": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/gitattributes/locals.scm"
+      },
+      "example": [
+        "# c",
+        "* text=auto eol=lf",
+        "*.png binary",
+        "a/[bc]*.d -diff !merge linguist-vendored",
+        "[attr]e -diff"
+      ]
+    },
+    "gitcommit": {
+      "name": "Git Commit",
+      "extensions": [],
+      "filenames": ["COMMIT_EDITMSG", "MERGE_MSG", "SQUASH_MSG", "TAG_EDITMSG", "NOTES_EDITMSG"],
+      "comment": {
+        "line": "#"
+      },
+      "pairs": ["()", "[]", "\"\"", "``"],
+      "icon": "https://raw.githubusercontent.com/git/git-scm.com/25931c1af051082ab62e71768b9e0009682caa32/static/images/logos/downloads/Git-Icon-1788C.svg",
+      "grammar": {
+        "url": "https://github.com/gbprod/tree-sitter-gitcommit",
+        "revision": "55a265cf763ec15d6e2d96bb206e3f5e30d82bae"
+      },
+      "queries": {
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/gitcommit/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/gitcommit/injections.scm"
+      },
+      "example": [
+        "feat(a): b c",
+        "",
+        "D e.",
+        "",
+        "Co-Authored-By: F <f@g.h>",
+        "# Please enter the commit message for your changes.",
+        "# On branch main",
+        "# Changes to be committed:",
+        "#\tmodified:   a.txt"
+      ]
+    },
+    "gitignore": {
+      "name": "Git Ignore",
+      "extensions": ["gitignore"],
+      "filenames": [
+        ".gitignore",
+        ".ignore",
+        ".rgignore",
+        ".fdignore",
+        ".npmignore",
+        ".prettierignore",
+        ".eslintignore",
+        "git/ignore",
+        "info/exclude"
+      ],
+      "aliases": ["ignore"],
+      "comment": {
+        "line": "#"
+      },
+      "pairs": ["[]"],
+      "icon": "https://raw.githubusercontent.com/git/git-scm.com/25931c1af051082ab62e71768b9e0009682caa32/static/images/logos/downloads/Git-Icon-1788C.svg",
+      "grammar": {
+        "url": "https://github.com/shunsambongi/tree-sitter-gitignore",
+        "revision": "f4685bf11ac466dd278449bcfe5fd014e94aa504"
+      },
+      "queries": {
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/gitignore/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/gitignore/injections.scm"
+      },
+      "example": [
+        "# c",
+        "/a/",
+        "!b/*.c",
+        "**/d?",
+        "e[0-9]",
+        "\\#f"
+      ]
+    },
     "go": {
       "name": "Go",
       "extensions": ["go"],
@@ -374,10 +524,7 @@
     },
     "json": {
       "name": "JSON",
-      "extensions": ["json", "jsonc"],
-      "comment": {
-        "line": "//"
-      },
+      "extensions": ["json"],
       "pairs": ["{}", "[]", "\"\""],
       "icon": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/json/json-original.svg",
       "grammar": {
@@ -421,6 +568,122 @@
                 {
                   "fileMatch": ["tsconfig.json", "tsconfig.*.json"],
                   "url": "https://json.schemastore.org/tsconfig.json"
+                },
+                {
+                  "fileMatch": [
+                    "*.jsonc",
+                    "*.code-workspace",
+                    "tsconfig.json",
+                    "tsconfig.*.json",
+                    "jsconfig.json",
+                    ".oxlintrc.json",
+                    ".oxfmtrc.json",
+                    ".eslintrc.json",
+                    ".babelrc",
+                    ".swcrc",
+                    "devcontainer.json",
+                    "bun.lock",
+                    ".vscode/*.json",
+                    ".zed/*.json"
+                  ],
+                  "schema": {
+                    "allowTrailingCommas": true
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "jsonc": {
+      "name": "JSONC",
+      "extensions": ["jsonc", "code-workspace"],
+      "filenames": [
+        "tsconfig.json",
+        "tsconfig.*.json",
+        "jsconfig.json",
+        ".oxlintrc.json",
+        ".oxfmtrc.json",
+        ".eslintrc.json",
+        ".babelrc",
+        ".swcrc",
+        "devcontainer.json",
+        "bun.lock",
+        ".vscode/*.json",
+        ".zed/*.json"
+      ],
+      "comment": {
+        "line": "//",
+        "block": ["/*", "*/"]
+      },
+      "pairs": ["{}", "[]", "\"\""],
+      "icon": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/json/json-original.svg",
+      "grammar": {
+        "url": "https://github.com/tree-sitter/tree-sitter-json",
+        "revision": "254c42a6476413b776221e03982ac8ae159eeb72"
+      },
+      "queries": {
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/json/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/json/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/json/folds.scm",
+        "locals": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/json/locals.scm"
+      },
+      "example": [
+        "// c",
+        "{ \"a\": [1, true, null, \"b\\n\"] /* d */ }"
+      ],
+      "servers": [
+        {
+          "name": "oxfmt",
+          "command": ["oxfmt", "--lsp"],
+          "install": {
+            "from": "npm:oxfmt",
+            "program": "bin/oxfmt"
+          },
+          "formats": true
+        },
+        {
+          "name": "json-language-server",
+          "command": ["vscode-json-language-server", "--stdio"],
+          "install": {
+            "from": "npm:vscode-langservers-extracted",
+            "program": "bin/vscode-json-language-server"
+          },
+          "settings": {
+            "json": {
+              "validate": {
+                "enable": true
+              },
+              "schemas": [
+                {
+                  "fileMatch": ["package.json"],
+                  "url": "https://json.schemastore.org/package.json"
+                },
+                {
+                  "fileMatch": ["tsconfig.json", "tsconfig.*.json"],
+                  "url": "https://json.schemastore.org/tsconfig.json"
+                },
+                {
+                  "fileMatch": [
+                    "*.jsonc",
+                    "*.code-workspace",
+                    "tsconfig.json",
+                    "tsconfig.*.json",
+                    "jsconfig.json",
+                    ".oxlintrc.json",
+                    ".oxfmtrc.json",
+                    ".eslintrc.json",
+                    ".babelrc",
+                    ".swcrc",
+                    "devcontainer.json",
+                    "bun.lock",
+                    ".vscode/*.json",
+                    ".zed/*.json"
+                  ],
+                  "schema": {
+                    "allowTrailingCommas": true
+                  }
                 }
               ]
             }
@@ -472,6 +735,49 @@
           },
           "section": "texlab"
         }
+      ]
+    },
+    "make": {
+      "name": "Makefile",
+      "extensions": ["mk", "mak"],
+      "filenames": ["Makefile", "makefile", "GNUmakefile"],
+      "interpreters": ["make"],
+      "aliases": ["makefile"],
+      "comment": {
+        "line": "#"
+      },
+      "pairs": ["()", "{}", "\"\"", "''", "``"],
+      "tabs": true,
+      "icon": {
+        "symbol": "hammer"
+      },
+      "grammar": {
+        "url": "https://github.com/tree-sitter-grammars/tree-sitter-make",
+        "revision": "70613f3d812cbabbd7f38d104d60a409c4008b43"
+      },
+      "queries": {
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/make/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/make/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/make/folds.scm"
+      },
+      "example": [
+        "# c",
+        "A := b",
+        "C ?= $(shell pwd)",
+        "include d.mk",
+        "",
+        ".PHONY: all",
+        "all: e.o",
+        "\t@echo $(A) $@",
+        "",
+        "%.o: %.c",
+        "\t$(CC) -c $< -o $@",
+        "",
+        "ifeq ($(A),b)",
+        "F = 1",
+        "else",
+        "F = 2",
+        "endif"
       ]
     },
     "markdown": {
@@ -1234,10 +1540,6 @@
       "light": "#1D63ED",
       "dark": "#1D63ED",
       "filenames": ["Dockerfile"]
-    },
-    "git": {
-      "url": "https://raw.githubusercontent.com/git/git-scm.com/25931c1af051082ab62e71768b9e0009682caa32/static/images/logos/downloads/Git-Icon-1788C.svg",
-      "filenames": [".gitignore", ".gitattributes", ".gitmodules"]
     },
     "go-module": {
       "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/go/go-original.svg",

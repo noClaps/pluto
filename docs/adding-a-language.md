@@ -8,13 +8,14 @@ The key, such as `toml`, is the language's id: a-z, 0-9 and `_`. Code blocks in 
 | --- | --- |
 | `name` | What the menus call it |
 | `extensions` | In lowercase, without the dot |
-| `filenames` | Optional. Whole file names, such as `Cargo.lock` |
+| `filenames` | Optional. Whole file names, such as `Cargo.lock`. They can start with folders, as in `.git/config`, and each part can have one `*`, as in `tsconfig.*.json`. |
 | `interpreters` | Optional. Programs whose name after `#!` on the first line says that a file is in this language, without a version. Only counts where the file's name says nothing. |
 | `aliases` | Optional. Other names for it in Markdown's code blocks |
 | `comment` | Optional. `line`, such as `"#"`, and `block`, such as `["/*", "*/"]`, or one of them |
 | `pairs` | What closes itself when typed, such as `"()"` |
 | `prose` | Optional. `true` for text that wraps |
 | `closesTags` | Optional. `true` if typing `<a>` adds `</a>` |
+| `tabs` | Optional. `true` if it only works when indented with tabs |
 | `icon` | See below |
 | `grammar`, `queries` | See below |
 | `parts` | Optional. More grammars that only work together with this one, each with its own `grammar`, `queries` and `example`. Only Markdown needs it. |

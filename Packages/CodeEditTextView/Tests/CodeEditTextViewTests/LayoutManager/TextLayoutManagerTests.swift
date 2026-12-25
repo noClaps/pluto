@@ -48,6 +48,31 @@ struct TextLayoutManagerTests {
         layoutManager = try #require(textView.layoutManager)
     }
 
+    /// Space moves the text below it, stays with its line through edits, and is all taken back.
+    @Test
+    func spacesAroundLines() throws {
+        layoutManager.layoutLines()
+        let line = layoutManager.estimateLineHeight(), full = layoutManager.lineStorage.height
+        layoutManager.setSpaces([.init(line: 1, above: 30), .init(line: 3, above: 0, below: 10)])
+        layoutManager.layoutLines()
+        #expect(abs(layoutManager.lineStorage.height - full - 40) < 0.01)
+        let rect = try #require(layoutManager.rectForOffset(2))
+        #expect(abs(rect.minY - line - 30) < 0.01)
+        #expect(abs(rect.height - line) < 0.01)
+        #expect(layoutManager.textOffsetAtPoint(CGPoint(x: 0, y: line + 31)) == 2)
+        #expect(layoutManager.skippingSpace(line + 15, up: true) < line)
+        #expect(layoutManager.skippingSpace(line + 15, up: false) > line + 30)
+
+        textStorage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "0\n")
+        layoutManager.layoutLines()
+        #expect(abs(try #require(layoutManager.rectForOffset(4)).minY - line * 2 - 30) < 0.01)
+        layoutManager.lineStorage.validateInternalState()
+
+        layoutManager.setSpaces([])
+        layoutManager.layoutLines()
+        #expect(abs(layoutManager.lineStorage.height - full - line) < 0.01)
+    }
+
     @Test(
         arguments: [
             ("\nE", NSRange(location: 6, length: 0), 5),

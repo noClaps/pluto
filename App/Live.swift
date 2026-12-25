@@ -1888,7 +1888,7 @@ final class LiveMarkdown {
                 let q = view.layoutManager.rectForOffset(a.range.location), p.x >= q.minX - 2, p.x <= q.minX + m.width
             else { continue }
             if m is LiveHTML || p.y >= q.minY && p.y <= q.maxY {
-                return (m, a.range, .init(x: p.x - q.minX, y: p.y - l.yPos))
+                return (m, a.range, .init(x: p.x - q.minX, y: p.y - l.textY))
             }
         }
         return nil
@@ -2090,7 +2090,7 @@ final class LiveMarkdown {
         guard isOn, let l = view.layoutManager.textLineForPosition(p.y) else { return nil }
         for a in view.layoutManager.attachments.getAttachmentsStartingIn(l.range) {
             if let t = a.attachment as? LiveTable, let q = view.layoutManager.rectForOffset(a.range.location) {
-                return (t, a.range.location, .init(x: p.x - q.minX, y: p.y - l.yPos))
+                return (t, a.range.location, .init(x: p.x - q.minX, y: p.y - l.textY))
             }
         }
         return nil

@@ -5,6 +5,8 @@ final class FloatPanel: NSPanel {
     private let back = NSVisualEffectView()
     var left: () -> Void = {}
     private(set) var pointerInside = false
+    /// Where it is on screen, while it is.
+    var place: NSRect? { isVisible ? frame : nil }
     init() {
         super.init(
             contentRect: .init(x: 0, y: 0, width: 100, height: 40), styleMask: [.borderless, .nonactivatingPanel],

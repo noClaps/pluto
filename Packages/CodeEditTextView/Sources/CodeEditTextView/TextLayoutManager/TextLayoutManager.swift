@@ -228,6 +228,12 @@ public class TextLayoutManager: NSObject {
 
     /// Called after more of a very long line was laid out than the last edit needed, so that things may have moved.
     public var didContinueLayout: (() -> Void)?
+    /// Called after every pass of layout, when lines may have moved.
+    public var didLayOutLines: (() -> Void)?
+    /// Lines with space around them.
+    var spaced: [TextLine] = []
+    /// How wide the view is at least, for what is shown in that space.
+    public var minimumWidth: CGFloat = 0
     var continuation: DispatchWorkItem?
     var isContinuing = false
 

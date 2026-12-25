@@ -30,8 +30,8 @@ class DraggingTextRenderer: NSView {
 
         for range in ranges {
             for line in layoutManager.lineStorage.linesInRange(range) {
-                minY = min(minY, line.yPos)
-                maxY = max(maxY, line.yPos + line.height)
+                minY = min(minY, line.textY)
+                maxY = max(maxY, line.textY + line.textHeight)
             }
         }
 
@@ -80,7 +80,7 @@ class DraggingTextRenderer: NSView {
                   fragmentRange.intersection(selectedRange) != nil else {
                 continue
             }
-            let fragmentYPos = line.yPos + fragment.yPos - yOffset
+            let fragmentYPos = line.textY + fragment.yPos - yOffset
             renderer.draw(lineFragment: fragment.data, in: context, yPos: fragmentYPos)
 
             // Clear text that's not selected

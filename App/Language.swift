@@ -16,7 +16,7 @@ extension Language {
     static func of(_ url: URL) -> Language? {
         let e = url.pathExtension.lowercased()
         let f = url.lastPathComponent
-        return all.first { $0.filenames.contains(f) }
+        return all.first { $0.filenames.contains(f) } ?? all.first { named($0.filenames, url.path) }
             ?? (e.isEmpty
                 ? nil
                 : all.first { Settings.language($0.id).extensions?.contains(e) ?? false }

@@ -84,7 +84,7 @@ extension TextSelectionManager {
             if endOfLine && !(endOfDocument && !emptyLine) {
                 maxRect = CGRect(
                     x: rect.maxX,
-                    y: fragmentPosition.yPos + linePosition.yPos,
+                    y: fragmentPosition.yPos + linePosition.textY,
                     width: 0,
                     height: fragmentPosition.height
                 )

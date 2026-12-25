@@ -25,6 +25,10 @@ public final class TextLine: Identifiable, Equatable {
     /// A line that isn't laid out has no fragments, and nothing changes these.
     private static let nothing = Typesetter()
 
+    /// Room for something else around the line's text, set with ``TextLayoutManager/setSpaces(_:)``. The line's position and
+    /// height include it.
+    public internal(set) var spaceAbove: CGFloat = 0, spaceBelow: CGFloat = 0
+
     /// How wide the line was when last laid out. Kept when its layout is thrown away, so the view doesn't narrow
     /// because a line out of sight changed colour.
     private(set) var width: CGFloat = 0

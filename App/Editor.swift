@@ -15,6 +15,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         return a
     }
     private(set) lazy var live = LiveMarkdown(self)
+    private(set) lazy var changes = Changes(self)
     /// What servers found wrong, in this view's positions.
     func problems(in r: NSRange? = nil) -> [(range: NSRange, value: Problem)] {
         let r = r ?? .init(location: 0, length: document.storage.length)
@@ -28,7 +29,9 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
     }
     var moved: () -> Void = {}, edited: () -> Void = {}
     private(set) var hunks: [Core.Hunk] = []
-    private var base: String?, baseLoaded = false, diffing = false, observers: [Any] = [], colouredVersion = -1,
+    /// The last commit's text.
+    private(set) var base: String?
+    private var baseLoaded = false, diffing = false, observers: [Any] = [], colouredVersion = -1,
         coloured = IndexSet()
     private var gutterWidth: NSLayoutConstraint!
     override var isFlipped: Bool { true }
@@ -83,6 +86,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
             gutter.needsDisplay = true
             textView.needsDisplay = true
         }
+        textView.layoutManager.didLayOutLines = { [weak self] in self?.changes.place() }
         on(NSView.boundsDidChangeNotification, scroll.contentView) {
             $0.colour()
             $0.gutter.needsDisplay = true
@@ -115,6 +119,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         textView.lineHeight = (Metrics.lineHeight * Settings.fontSize).rounded() / natural
         textView.layoutManager.resetEstimates()
         if window != nil, document.language?.id == "markdown" { live.refresh() }
+        changes.renew()
         textView.updateFrameIfNeeded()
         gutter.needsDisplay = true
     }
@@ -382,9 +387,15 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let b = git?.base(url)
             DispatchQueue.main.async { [weak self] in
-                self?.base = b
-                self?.baseLoaded = true
-                self?.updateDiff()
+                guard let self else { return }
+                if b != base {
+                    base = b
+                    hunks = []
+                    gutter.needsDisplay = true
+                    changes.baseChanged()
+                }
+                baseLoaded = true
+                updateDiff()
             }
         }
     }
@@ -398,12 +409,8 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
     }
     /// The last commit's text for a change, without its final line break.
     func oldText(_ h: Core.Hunk) -> String {
-        guard let base, h.oldCount > 0 else { return "" }
-        let t = base as NSString
-        let l = LineIndex(t)
-        let a = l.start(h.oldStart)
-        return t.substring(
-            with: .init(location: a, length: l.content(h.oldStart + h.oldCount - 1, in: t).upperBound - a))
+        guard let old = changes.old, h.oldCount > 0 else { return "" }
+        return old.text.substring(with: changes.oldRange(h))
     }
     /// Puts the last commit's text back, as one undoable step.
     func revert(_ h: Core.Hunk) {
@@ -440,6 +447,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         guard baseLoaded, let base, !diffing else {
             if base == nil && !hunks.isEmpty {
                 hunks = []
+                changes.update()
                 gutter.needsDisplay = true
             }
             return
@@ -452,11 +460,16 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 diffing = false
-                if h != hunks {
-                    hunks = h
-                    gutter.needsDisplay = true
+                let isCurrent = document.version == version
+                // What is shown in the text has to fit it exactly.
+                if isCurrent || changes.open.isEmpty {
+                    if h != hunks {
+                        hunks = h
+                        gutter.needsDisplay = true
+                    }
+                    changes.update()
                 }
-                if document.version != version { updateDiff() }
+                if !isCurrent { updateDiff() }
             }
         }
     }
@@ -531,9 +544,11 @@ final class Gutter: NSView {
             return
         }
         if p.x < 14, let h = editor.hunk(at: line) {
-            OldText.show(h, in: editor, at: .init(x: 0, y: l.yPos - top, width: 12, height: l.height), of: self)
+            editor.changes.toggle([h])
             return
         }
+        // Old lines have no number and nothing to fold.
+        if p.y + top < l.textY || p.y + top >= l.textY + l.textHeight, l.data.spaceAbove + l.data.spaceBelow > 0 { return }
         if p.x > bounds.width - 20 {
             text.toggleFold(line: line)
         } else {
@@ -560,18 +575,19 @@ final class Gutter: NSView {
         let normal = layout.estimateLineHeight()
         for l in layout.linesStartingAt(max(0, top), until: top + bounds.height) {
             let line = doc.lines.line(at: l.range.location)
-            let y = l.yPos - top
+            let y = l.textY - top
+            let height = l.textHeight
             layout.restore(l)
-            let h = l.data.lineFragments.first?.height ?? l.height
+            let h = l.data.lineFragments.first?.height ?? height
             let current = currents.contains(line)
             if editor.excerpts?.isHeader(line) ?? false {
                 Theme.guide.setFill()
-                NSRect(x: 0, y: y, width: w, height: l.height).fill()
+                NSRect(x: 0, y: y, width: w, height: height).fill()
                 continue
             }
             if current && plain {
                 Theme.currentLine.setFill()
-                NSRect(x: 0, y: y, width: w, height: l.height).fill()
+                NSRect(x: 0, y: y, width: w, height: height).fill()
             }
             // Below the last excerpt there is no line to count.
             guard let number = editor.excerpts.map({ $0.sourceLine(line) }) ?? line else { continue }
@@ -617,19 +633,43 @@ final class Gutter: NSView {
                 p.stroke()
             }
             for hunk in editor.hunks {
-                if hunk.count > 0, line >= hunk.start, line < hunk.start + hunk.count {
-                    (hunk.oldCount == 0 ? NSColor.systemGreen : .systemOrange).setFill()
-                    NSRect(x: 4, y: y, width: 3, height: l.height).fill()
-                } else if hunk.count == 0,
-                    line == hunk.start || (line == hunk.start - 1 && hunk.start == doc.lines.count)
-                {
-                    let e = line == hunk.start ? y : y + l.height
+                let isOpen = editor.changes.isOpen(hunk)
+                let isAdded = hunk.count > 0 && line >= hunk.start && line < hunk.start + hunk.count
+                let isBelow = hunk.start == doc.lines.count && line == hunk.start - 1
+                let colour: NSColor =
+                    hunk.oldCount == 0 ? .systemGreen : hunk.count == 0 ? .systemRed : .systemOrange
+                if isAdded {
+                    if isOpen {
+                        // The current line's colour does not go past the bar.
+                        Theme.background.setFill()
+                        NSRect(x: 0, y: y, width: ChangeBlock.left, height: height).fill()
+                        Theme.added.setFill()
+                        NSRect(x: ChangeBlock.left, y: y, width: w - ChangeBlock.left, height: height)
+                            .fill(using: .sourceOver)
+                    }
+                    colour.setFill()
+                    NSRect(x: ChangeBlock.left, y: y, width: 3, height: height).fill()
+                }
+                guard hunk.oldCount > 0, line == hunk.start || isBelow else { continue }
+                if isOpen {
+                    let space =
+                        isBelow
+                        ? NSRect(x: 0, y: y + height, width: w, height: l.data.spaceBelow)
+                        : NSRect(x: 0, y: y - l.data.spaceAbove, width: w, height: l.data.spaceAbove)
+                    let block = NSRect(
+                        x: ChangeBlock.left, y: space.minY, width: w - ChangeBlock.left, height: space.height)
+                    Theme.deleted.setFill()
+                    block.fill(using: .sourceOver)
+                    colour.setFill()
+                    NSRect(x: block.minX, y: block.minY, width: 3, height: block.height).fill()
+                } else if hunk.count == 0 {
+                    let e = isBelow ? y + height : y
                     let p = NSBezierPath()
                     p.move(to: .init(x: 4, y: e - 4))
                     p.line(to: .init(x: 10, y: e))
                     p.line(to: .init(x: 4, y: e + 4))
                     p.close()
-                    NSColor.systemRed.setFill()
+                    colour.setFill()
                     p.fill()
                 }
             }

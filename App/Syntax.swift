@@ -723,6 +723,72 @@ final class Syntax {
         let n = ts_node_descendant_for_byte_range(root, UInt32(offset * 2), UInt32((offset + length) * 2))
         return n.isNull ? nil : n
     }
+    /// The trees around a range: the file's own, then those of the code embedded there.
+    private func around(_ range: NSRange, _ text: NSString, _ lines: LineIndex, _ use: (TSNode) -> Void) {
+        let all = NSRange(location: 0, length: text.length)
+        let near = NSIntersectionRange(.init(location: max(0, range.location - 1), length: range.length + 2), all)
+        func go(_ root: TSNode, _ language: Language, _ depth: Int) {
+            use(root)
+            guard depth < 3 else { return }
+            for i in injections(root, language, in: near, text, lines) {
+                guard let a = i.ranges.first?.location, let b = i.ranges.last?.upperBound, a <= range.location,
+                    range.upperBound <= b, let tree = inner(i, text, lines)
+                else { continue }
+                go(ts_tree_root_node(tree), i.language, depth + 1)
+            }
+        }
+        if let root { go(root, language, 0) }
+    }
+    /// The smallest node that holds a range. Next to a cursor, a named one wins, and then the one after it.
+    private static func holding(_ range: NSRange, _ root: TSNode) -> TSNode? {
+        func find(_ a: Int, _ b: Int) -> TSNode? {
+            let n = ts_node_descendant_for_byte_range(root, UInt32(a * 2), UInt32(b * 2))
+            return n.isNull || n.range.location > range.location || n.range.upperBound < range.upperBound ? nil : n
+        }
+        guard range.isEmpty else { return find(range.location, range.upperBound) }
+        let at = range.location
+        let before = at > 0 ? find(at - 1, at) : nil
+        guard let after = find(at, at + 1) else { return before }
+        guard let before else { return after }
+        if before.range.upperBound == at, after.range.location == at {
+            return ts_node_is_named(after) || !ts_node_is_named(before) ? after : before
+        }
+        return before.range.length < after.range.length ? before : after
+    }
+    /// The next larger piece of syntax around a range, and its type.
+    func larger(than range: NSRange, _ text: NSString, _ lines: LineIndex) -> (range: NSRange, type: String)? {
+        var range = range
+        while true {
+            var best: TSNode?
+            around(range, text, lines) { root in
+                var n = Self.holding(range, root)
+                while let c = n, c.range.length <= range.length { n = c.parent }
+                if let n, n.range.length <= best?.range.length ?? .max { best = n }
+            }
+            guard let best else { return nil }
+            if ts_node_is_named(best) { return (best.range, best.type) }
+            range = best.range
+        }
+    }
+    /// The piece of syntax after or before the one that holds a range, or else after or before what that is in.
+    func sibling(of range: NSRange, next: Bool, _ text: NSString, _ lines: LineIndex) -> NSRange? {
+        var best: NSRange?
+        around(range, text, lines) { root in
+            var n = Self.holding(range, root)
+            while let c = n {
+                let s = next ? ts_node_next_sibling(c) : ts_node_prev_sibling(c)
+                if !s.isNull {
+                    let r = s.range
+                    if best.map({ next ? r.location <= $0.location : r.upperBound >= $0.upperBound }) ?? true {
+                        best = r
+                    }
+                    return
+                }
+                n = c.parent
+            }
+        }
+        return best
+    }
     /// Whether typing here would be inside a comment or string.
     func isText(at offset: Int) -> Bool {
         var n = node(at: max(0, offset - 1), length: 1)

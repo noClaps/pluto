@@ -136,6 +136,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         func key(_ k: Int) -> String { String(UnicodeScalar(k)!) }
         let up = key(NSUpArrowFunctionKey)
         let down = key(NSDownArrowFunctionKey)
+        let left = key(NSLeftArrowFunctionKey)
+        let right = key(NSRightArrowFunctionKey)
+        let n: NSEvent.ModifierFlags = [.control, .command]
         typealias W = ProjectWindow
         typealias T = CodeTextView
         menu(
@@ -188,16 +191,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ("New Line Below", #selector(T.newlineBelow(_:)), "\r", c),
                 ("New Line Above", #selector(T.newlineAbove(_:)), "\r", cs),
             ])
-        menu(
+        let selection = menu(
             "Selection",
             [
                 ("Select All", #selector(NSText.selectAll(_:)), "a", c),
-                ("Select Line", #selector(T.selectLines(_:)), "l", c), line,
+                ("Select Line", #selector(T.selectLines(_:)), "l", c),
+                ("Expand Selection", #selector(T.expandSelection(_:)), right, n),
+                ("Shrink Selection", #selector(T.shrinkSelection(_:)), left, n),
+                ("Select Next Sibling", #selector(T.selectNextSibling(_:)), down, n),
+                ("Select Previous Sibling", #selector(T.selectPreviousSibling(_:)), up, n), line,
                 ("Add Next Occurrence", #selector(T.selectNextOccurrence(_:)), "d", c),
                 ("Select All Occurrences", #selector(T.selectAllOccurrences(_:)), "l", cs),
                 ("Add Cursor Above", #selector(T.addCursorAbove(_:)), up, co),
                 ("Add Cursor Below", #selector(T.addCursorBelow(_:)), down, co),
             ])
+        // Zed has these keys for them too.
+        for (t, a, k) in [
+            ("Expand Selection", #selector(T.expandSelection(_:)), right),
+            ("Shrink Selection", #selector(T.shrinkSelection(_:)), left),
+        ] {
+            let i = selection.addItem(withTitle: t, action: a, keyEquivalent: k)
+            i.keyEquivalentModifierMask = [.control, .shift]
+            i.isHidden = true
+            i.allowsKeyEquivalentWhenHidden = true
+        }
         menu(
             "View",
             [
@@ -205,7 +222,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ("Wrap Lines", #selector(T.toggleWrap(_:)), "z", o),
                 ("Inlay Hints", #selector(W.toggleHints(_:)), "", []),
                 ("Live Markdown", #selector(W.toggleLive(_:)), "", []),
-                ("Problems", #selector(W.showProblems(_:)), "m", cs), line,
+                ("Problems", #selector(W.showProblems(_:)), "m", cs),
+                ("Toggle Change", #selector(T.toggleChange(_:)), "'", c),
+                ("Show All Changes", #selector(T.showAllChanges(_:)), "'", cs), line,
                 ("Preview", #selector(W.showPreview(_:)), "v", cs),
                 ("Preview to the Side", #selector(W.showPreviewAside(_:)), "v", co), line,
                 ("Show Terminal", #selector(W.toggleTerminal(_:)), "`", .control),
@@ -229,7 +248,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ("Go to Implementation", #selector(W.goToImplementation(_:)), key(NSF12FunctionKey), .shift),
                 ("Find References", #selector(W.findReferences(_:)), key(NSF12FunctionKey), os),
                 ("Next Problem", #selector(W.nextProblem(_:)), key(NSF8FunctionKey), []),
-                ("Previous Problem", #selector(W.previousProblem(_:)), key(NSF8FunctionKey), .shift), line,
+                ("Previous Problem", #selector(W.previousProblem(_:)), key(NSF8FunctionKey), .shift),
+                ("Next Change", #selector(T.nextChange(_:)), key(NSF8FunctionKey), c),
+                ("Previous Change", #selector(T.previousChange(_:)), key(NSF8FunctionKey), cs), line,
                 ("Open Excerpt’s File", #selector(W.openExcerpt(_:)), "\r", o), line,
                 ("Next Tab", #selector(W.nextTab(_:)), "]", cs),
                 ("Previous Tab", #selector(W.previousTab(_:)), "[", cs),

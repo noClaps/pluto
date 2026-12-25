@@ -152,7 +152,7 @@ private struct Languages: View {
                 Label {
                     Text(l.name)
                 } icon: {
-                    Icon(name: "x." + (l.extensions.first ?? "")).frame(width: 16, height: 16)
+                    Icon(name: l.extensions.first.map { "x." + $0 } ?? l.filenames.first ?? "").frame(width: 16, height: 16)
                 }.listRowSeparator(.hidden)
             }.frame(width: 190)
             Divider()

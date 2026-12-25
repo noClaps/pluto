@@ -6,10 +6,17 @@ struct Indentation: Equatable {
     var title: String { tabs ? "Tabs: \(width)" : "Spaces: \(width)" }
 
     /// What the file already uses, else its `.editorconfig`, else 4 spaces or what was used `before`.
-    static func detect(_ text: NSString, url: URL?, before: Indentation = .init()) -> (Indentation, EditorConfig) {
+    /// Languages that only work with tabs always get them.
+    static func detect(
+        _ text: NSString, url: URL?, language: Language? = nil, before: Indentation = .init()
+    ) -> (Indentation, EditorConfig) {
         let config = url.map(EditorConfig.init) ?? .init()
         var out = Indentation(
             tabs: config.tabs ?? before.tabs, width: config.width ?? before.width)
+        if language?.tabs ?? false {
+            out.tabs = true
+            return (out, config)
+        }
         guard config.tabs == nil else { return (out, config) }
         var tabs = 0
         var spaces = 0

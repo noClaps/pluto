@@ -77,6 +77,7 @@ public struct LanguageFile {
         l.pairs = pairs.joined()
         l.prose = f.bool("prose")
         l.closesTags = f.bool("closesTags")
+        l.tabs = f.bool("tabs")
         var logo: FileLogo?
         if f.isText("icon") {
             logo = FileLogo(name: id)

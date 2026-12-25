@@ -55,9 +55,9 @@ extension TextSelectionManager {
 
         let selectionRect = CGRect(
             x: insetXPos,
-            y: linePosition.yPos,
+            y: linePosition.textY,
             width: min(rect.width, maxWidth),
-            height: linePosition.height
+            height: linePosition.textHeight
         ).pixelAligned
 
         if selectionRect.intersects(rect) {
@@ -103,7 +103,7 @@ extension TextSelectionManager {
                 let hasBreak = isLast && end == full.max && end < layoutManager.lineStorage.length
                 let rect = CGRect(
                     x: left + layoutManager.edgeInsets.left,
-                    y: line.yPos + fragment.yPos,
+                    y: line.textY + fragment.yPos,
                     width: right - left + (hasBreak ? breakWidth : 0),
                     height: fragment.height
                 )

@@ -42,6 +42,10 @@ enum Theme {
     static let attribute = dyn(0x815F03, 0xBF8555)
     static let preprocessor = dyn(0x643820, 0xFD8F3F)
     static let link = dyn(0x0E0EFF, 0x5482FF)
+    /// Behind lines that were added or deleted, and behind the words in them that are different.
+    static let added = NSColor.systemGreen.withAlphaComponent(0.14), deleted = NSColor.systemRed.withAlphaComponent(0.14)
+    static let addedWord = NSColor.systemGreen.withAlphaComponent(0.28)
+    static let deletedWord = NSColor.systemRed.withAlphaComponent(0.28)
     static let guide = dyn(0xE6E6EA, 0x33343B)
     static let match = dyn(0xFFE58A, 0x6B5A17)
     static let occurrence = dyn(0xDDE3EA, 0x3A3D45)
@@ -225,7 +229,7 @@ enum FileIcon {
     /// The logos in `languages.json`. The first that names a file or its extension counts.
     private static func logo(_ name: String, _ ext: String) -> FileLogo? {
         let all = Language.list.logos
-        return all.first { $0.filenames.contains(name) }
+        return all.first { $0.filenames.contains(name) } ?? all.first { Language.named($0.filenames, name) }
             ?? (ext.isEmpty ? nil : all.first { $0.extensions.contains(ext) })
     }
     private static func colour(_ c: FileLogo.Colour) -> NSColor {
