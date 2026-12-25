@@ -1,6 +1,6 @@
 # Swift owns the window and the text; Rust does the rest
 
-Pluto must feel like a native Mac app and only ever run on macOS, so the UI is Swift and AppKit. Swift also owns the text, cursors, undo and syntax tree, because everything that must update before the next frame has to live together. Rust handles work that may lag slightly behind: file finding, project search, language server communication and downloads, and git comparisons. It receives a stream of edits and never holds the authoritative text.
+Pluto must feel like a native Mac app and only ever run on macOS, so the UI is Swift and AppKit. Swift also owns the text, cursors, undo and syntax tree, because everything that must update before the next frame has to live together. Rust handles work that may lag slightly behind: file finding, project search, language server communication, and git comparisons. It receives a stream of edits and never holds the authoritative text.
 
 ## Considered options
 

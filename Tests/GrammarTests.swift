@@ -87,11 +87,16 @@ extension AppTests {
             XCTAssertEqual(m, mistake.map { ["languages.toml.servers[0].helpers[0].\($0)"] } ?? [])
         }
         // The sources reach the installer whole.
-        func source(_ id: String) -> [String: Any] { ServerKind.named(id)!.source! }
-        XCTAssertEqual(source("tombi")["url"] as? String, "https://api.github.com/repos/tombi-toml/tombi/releases/latest")
-        XCTAssertEqual(source("tombi")["asset"] as? String, "tombi-cli-*-aarch64-apple-darwin.tar.gz")
-        XCTAssertEqual(source("gopls")["package"] as? String, "golang.org/x/tools/gopls")
-        XCTAssertEqual(source("oxfmt")["package"] as? String, "oxfmt")
+        XCTAssertEqual(
+            ServerKind.named("tombi")!.source,
+            .release(
+                url: "https://api.github.com/repos/tombi-toml/tombi/releases/latest",
+                asset: "tombi-cli-*-aarch64-apple-darwin.tar.gz", program: "tombi"))
+        XCTAssertEqual(
+            ServerKind.named("gopls")!.source,
+            .go(proxy: "https://proxy.golang.org", package: "golang.org/x/tools/gopls", program: "gopls"))
+        XCTAssertEqual(
+            ServerKind.named("oxfmt")!.source, .npm(registry: "https://registry.npmjs.org", package: "oxfmt"))
         XCTAssertEqual(ServerKind.named("tombi")!.own, ["tombi", "lsp"])
         XCTAssertEqual(
             ServerKind.named("typescript")!.own, ["bun", "node_modules/typescript/bin/tsc", "--lsp", "--stdio"])

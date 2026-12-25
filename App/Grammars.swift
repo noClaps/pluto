@@ -4,7 +4,7 @@ import PlutoCore
 import TreeSitter
 
 /// The grammars and queries that Pluto downloaded. None comes with Pluto: it asks about a language when a file first needs it, and
-/// the core downloads and compiles what `languages.json` names. Once a day Pluto reads the newest version of that file, and asks
+/// `Installer` downloads and compiles what `languages.json` names. Once a day Pluto reads the newest version of that file, and asks
 /// again about a language that changed.
 enum Grammars {
     static let languages = Language.all.filter { !$0.name.isEmpty }.map(\.id), prefix = "grammar-"
@@ -199,7 +199,7 @@ enum Grammars {
     private(set) static var needGenerator: Set<String> = []
     /// True when the user has to be asked about that program instead of being told of a failure.
     static func asksForGenerator(_ kind: String, _ error: String) -> Bool {
-        guard kind.hasPrefix(prefix), error == "The tree-sitter program is missing.",
+        guard kind.hasPrefix(prefix), error == Installer.needsGenerator,
             Toolbox.shared.availability(.treeSitter) == .missing
         else { return false }
         needGenerator.insert(String(kind.dropFirst(prefix.count)))
@@ -237,13 +237,11 @@ enum Grammars {
                     })
         }
     }
-    static func source(_ l: Language) -> [String: Any] {
-        [
-            "kind": "grammars", "version": l.version, "checker": checker?.path ?? "/nonexistent",
-            // What Pluto was built with is known to work with it.
-            "compare": l.version != Language.all.first { $0.id == l.id }?.version,
-            "parts": l.parts.map { $0.source.merging(["example": $0.example]) { a, _ in a } },
-        ]
+    static func source(_ l: Language) -> InstallSource {
+        // What Pluto was built with is known to work with it.
+        .grammars(
+            version: l.version, parts: l.parts, compare: l.version != Language.all.first { $0.id == l.id }?.version,
+            checker: checker?.path ?? "/nonexistent")
     }
     static func decline(_ ids: [String]) {
         State.shared.decline(ids.map(question(for:)))
@@ -354,11 +352,10 @@ public func installGrammars(_ list: String, _ folder: String) -> Never {
     let lock = NSLock()
     var failed = false
     DispatchQueue.concurrentPerform(iterations: all.count) { i in
-        let source = Grammars.source(all[i]).merging(["generator": generator]) { $1 }
-        let error = Core.take(
-            pluto_install(
-                JSON.text(source), URL(filePath: folder).appending(path: Grammars.prefix + all[i].id).path, path,
-                { _, _ in }, nil))
+        let error = Installer(
+            source: Grammars.source(all[i]),
+            folder: URL(filePath: folder).appending(path: Grammars.prefix + all[i].id), path: path, generator: generator
+        ).run()
         if let error {
             lock.withLock { failed = true }
             print("\(all[i].id): \(error)")

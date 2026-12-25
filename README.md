@@ -35,9 +35,9 @@ For a `pluto` command in the terminal, choose Pluto > Install “pluto” Comman
 
 | Folder | What is in it |
 | --- | --- |
-| `App` | The app: windows, editor, live Markdown, Typst preview, language servers |
+| `App` | The app: windows, editor, live Markdown, Typst preview, installing language servers and grammars |
 | `Main` | The program that starts it |
-| `core` | The Rust core: search, Git, installing servers, compiling grammars |
+| `core` | The Rust core: search, Git, talking to language servers |
 | `Packages/CodeEditTextView` | The text view, changed from the original for long lines and speed |
 | `languages.json` | Every language: its files, grammar, queries, icon and servers |
 | `LanguageList`, `LanguageTool`, `Plugins` | What reads that file, for the app and while building |

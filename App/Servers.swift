@@ -11,7 +11,7 @@ struct ServerKind {
     /// The oldest major version on PATH that will do.
     var minimumVersion: Int?
     /// Nil when it comes with a toolchain that Pluto does not install.
-    var source: [String: Any]?
+    var source: InstallSource?
     /// Its command inside Pluto's own copy. "bun" stands for Pluto's JavaScript runtime.
     var own: [String] = []
     /// Programs it does more with, and looks for on PATH.
@@ -33,11 +33,8 @@ struct ServerKind {
         return k
     }
 
-    private static func github(_ repo: String, _ asset: String, _ program: String) -> [String: Any] {
-        [
-            "kind": "release", "url": "https://api.github.com/repos/\(repo)/releases/latest", "asset": asset,
-            "program": program,
-        ]
+    private static func github(_ repo: String, _ asset: String, _ program: String) -> InstallSource {
+        .release(url: "https://api.github.com/repos/\(repo)/releases/latest", asset: asset, program: program)
     }
     static let bun = ServerKind(
         id: "bun", source: github("oven-sh/bun", "bun-darwin-aarch64.zip", "bun"), own: ["bun"])
@@ -83,15 +80,15 @@ struct ServerKind {
             source = Self.github(repository, file, program)
             own = [program] + arguments
         case .npm(let package, let program)?:
-            source = ["kind": "npm", "registry": "https://registry.npmjs.org", "package": package]
+            source = .npm(registry: "https://registry.npmjs.org", package: package)
             own = ["bun", "node_modules/\(package)/\(program)"] + arguments
         case .go(let package, let program)?:
-            source = ["kind": "go", "proxy": "https://proxy.golang.org", "package": package, "program": program]
+            source = .go(proxy: "https://proxy.golang.org", package: package, program: program)
             own = [program] + arguments
         case nil: break
         }
     }
-    init(id: String, commands: [[String]] = [], source: [String: Any]? = nil, own: [String] = []) {
+    init(id: String, commands: [[String]] = [], source: InstallSource? = nil, own: [String] = []) {
         self.id = id
         self.commands = commands
         self.source = source
@@ -300,32 +297,21 @@ final class Toolbox {
         let path = path ?? ""
         for k in list {
             queue.async { [self] in
-                var source = k.source!
-                let what = source["kind"] as? String
-                if what == "npm" {
-                    source["runtime"] =
-                        DispatchQueue.main.sync { self.installed(.bun)?.appending(path: "bun").path } ?? "/nonexistent"
+                let (runtime, generator) = DispatchQueue.main.sync {
+                    let generator = if case .command(let c) = self.availability(.treeSitter) { c[0] } else { "" }
+                    return (self.installed(.bun)?.appending(path: "bun").path ?? "/nonexistent", generator)
                 }
-                if what == "grammars" {
-                    source["generator"] = DispatchQueue.main.sync {
-                        if case .command(let c) = self.availability(.treeSitter) { c[0] } else { "" }
-                    }
-                }
-                let box = Box { p in
+                let error = Installer(
+                    source: k.source!, folder: Self.folder.appending(path: k.id), path: path, runtime: runtime,
+                    generator: generator
+                ) { p in
                     DispatchQueue.main.async {
                         if !updating, let old = self.installing[k.id], p - old > 0.01 {
                             self.installing[k.id] = p
                             self.announce()
                         }
                     }
-                }
-                let error = withExtendedLifetime(box) {
-                    Core.take(
-                        pluto_install(
-                            JSON.text(source), Self.folder.appending(path: k.id).path, path,
-                            { Unmanaged<Box>.fromOpaque($0!).takeUnretainedValue().call($1) },
-                            Unmanaged.passUnretained(box).toOpaque()))
-                }
+                }.run()
                 DispatchQueue.main.async { [self] in
                     installing[k.id] = nil
                     known = [:]
@@ -338,10 +324,6 @@ final class Toolbox {
                 }
             }
         }
-    }
-    private final class Box {
-        let call: (Double) -> Void
-        init(_ c: @escaping (Double) -> Void) { call = c }
     }
     func forget(failure ids: [String]) {
         ids.forEach { failures[$0] = nil }

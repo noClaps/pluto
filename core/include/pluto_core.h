@@ -32,6 +32,3 @@ PlutoServer *pluto_server_start(const char *command, void (*event)(void *, const
 void pluto_server_send(const PlutoServer *server, const char *message);
 /// Closes the server's input and ends it if it is still running shortly afterwards. `event` may still be called until its NULL.
 void pluto_server_free(PlutoServer *server);
-/// Installs or updates a language server in `folder`, leaving "installed.json" there: {"version", "folder"}. Blocks. NULL or an error message.
-char *pluto_install(const char *source, const char *folder, const char *path, void (*progress)(void *, double), void *context);
-/// GitHub's Markdown: {"html", "code": [{"language", "text"}], "captions": [{"position", "html"}]}

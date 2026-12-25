@@ -27,7 +27,7 @@ public struct Language {
 }
 
 /// One grammar with the queries written for it.
-public struct Part {
+public struct Part: Equatable {
     public let id: String
     public var url = "", revision = "", folder = "."
     /// Addresses, and lines of queries that are written in the list itself.

@@ -27,7 +27,7 @@ runs:
         path: |
           build/grammars
           build/icons
-        key: languages-${{ hashFiles('languages.json', 'core/src/grammars.rs') }}
+        key: languages-${{ hashFiles('languages.json', 'App/GrammarBuilder.swift') }}
         restore-keys: languages-
 
     # Two grammars come without their generated parser.

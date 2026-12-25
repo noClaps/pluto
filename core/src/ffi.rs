@@ -1,7 +1,7 @@
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::Path;
 
-use crate::{code, files::Files, git, install, search, server::Server};
+use crate::{code, files::Files, git, search, server::Server};
 
 /// # Safety
 /// `text` must be null or a valid C string that outlives the call.
@@ -185,25 +185,4 @@ unsafe extern "C" fn pluto_server_free(server: *mut Server) {
     if !server.is_null() {
         drop(unsafe { Box::from_raw(server) })
     }
-}
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn pluto_install(
-    source: *const c_char,
-    folder: *const c_char,
-    path: *const c_char,
-    progress: extern "C" fn(*mut c_void, f64),
-    context: *mut c_void,
-) -> *mut c_char {
-    let result = serde_json::from_str(unsafe { text(source) })
-        .map_err(|e| e.to_string())
-        .and_then(|s| {
-            install::run(
-                &s,
-                Path::new(unsafe { text(folder) }),
-                unsafe { text(path) },
-                &mut |p| progress(context, p),
-            )
-        });
-    result.err().map_or(std::ptr::null_mut(), give)
 }
