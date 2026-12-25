@@ -51,10 +51,16 @@ final class Ghostty {
             },
             action_cb: { _, target, action in
                 guard target.tag == GHOSTTY_TARGET_SURFACE, let s = target.target.surface,
-                    let v = Ghostty.view(ghostty_surface_userdata(s))
+                    let p = ghostty_surface_userdata(s), let work = Ghostty.read(action)
                 else { return false }
-                guard let work = Ghostty.read(action) else { return false }
-                if Thread.isMainThread { work(v) } else { DispatchQueue.main.async { [weak v] in v.map(work) } }
+                if Thread.isMainThread {
+                    guard let v = Ghostty.view(p) else { return false }
+                    work(v)
+                } else {
+                    // Only the main thread may hold the view, or another could be the last to let go of it.
+                    let l = Unmanaged<Link>.fromOpaque(p).takeUnretainedValue()
+                    DispatchQueue.main.async { l.view.map(work) }
+                }
                 return true
             },
             read_clipboard_cb: { p, _, request, _, _, _ in

@@ -55,7 +55,13 @@ final class TypstExport: NSObject {
             }
         }
     }
+    /// What to do once each program has ended. The background work only knows the number, since it could otherwise be the
+    /// last to let go of a dialog.
+    private static var waiting: [UUID: (Int32, String) -> Void] = [:]
+    /// Only from the main thread, where `then` is called as well.
     static func run(_ program: String, _ arguments: [String], in folder: URL, then: @escaping (Int32, String) -> Void) {
+        let id = UUID()
+        waiting[id] = then
         let p = Process()
         let out = Pipe()
         p.executableURL = URL(filePath: program)
@@ -66,12 +72,12 @@ final class TypstExport: NSObject {
         p.standardInput = FileHandle.nullDevice
         DispatchQueue.global(qos: .userInitiated).async {
             do { try p.run() } catch {
-                DispatchQueue.main.async { then(-1, error.localizedDescription) }
+                DispatchQueue.main.async { waiting.removeValue(forKey: id)?(-1, error.localizedDescription) }
                 return
             }
             let s = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             p.waitUntilExit()
-            DispatchQueue.main.async { then(p.terminationStatus, s) }
+            DispatchQueue.main.async { waiting.removeValue(forKey: id)?(p.terminationStatus, s) }
         }
     }
     static func version(in s: String) -> String? {

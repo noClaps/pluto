@@ -415,6 +415,22 @@ extension AppTests {
         XCTAssertTrue(text().contains("Typed5"), "the last good pages stay")
     }
     /// Against the real program, when PLUTO_TYPST names one.
+    /// What waits for a program holds a dialog, so only the main thread may be the last to let go of it.
+    func testTypstLetsGoOnTheMainThread() {
+        final class Held {
+            nonisolated(unsafe) static var away = 0, gone = 0
+            deinit {
+                if !Thread.isMainThread { Self.away += 1 }
+                Self.gone += 1
+            }
+        }
+        for _ in 1...150 {
+            let held = Held()
+            TypstExport.run("/usr/bin/true", [], in: URL(filePath: "/")) { _, _ in _ = held }
+        }
+        XCTAssertTrue(spin(10) { Held.gone == 150 })
+        XCTAssertEqual(Held.away, 0)
+    }
     func testRealTypstExport() throws {
         guard let real = ProcessInfo.processInfo.environment["PLUTO_TYPST"] else { throw XCTSkip("no typst given") }
         typealias X = TypstExport
