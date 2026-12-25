@@ -1700,7 +1700,7 @@ final class AppTests: XCTestCase {
         }
         NSApp.appearance = NSAppearance(named: .aqua)
         NSApp.activate()
-        let e = w.activePane.open(root.appending(path: "src/git.rs"), keep: true)!.editor!
+        let e = w.activePane.open(root.appending(path: "src/search.rs"), keep: true)!.editor!
         e.reveal(line: 30, column: 12)
         let q = w.split(w.activePane, .maxXEdge)
         q.open(root.appending(path: "CONTEXT.md"), keep: false)
@@ -1749,7 +1749,7 @@ final class AppTests: XCTestCase {
         c.search()
         _ = spin { !c.isSearching }
         snap("pattern-light")
-        let ed = w.activePane.open(root.appending(path: "src/git.rs"), keep: true)!.editor!
+        let ed = w.activePane.open(root.appending(path: "src/search.rs"), keep: true)!.editor!
         _ = spin { !ed.hunks.isEmpty }
         ed.textView.apply([(ed.document.lines.content(9, in: ed.document.text), "    let repo = open(root);")])
         _ = spin { ed.hunks.count > 1 }

@@ -1,12 +1,11 @@
 use pluto_core::{
+    diff::{Hunk, diff},
     files::Files,
-    git,
     search::{self, FileMatches, Match, Request},
 };
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
     sync::Mutex,
 };
 
@@ -224,69 +223,18 @@ fn searches() {
     assert_eq!(paths(&search(&t.0, Request { unsaved, ..q() })), ["b.md", "sub/c.rs"]);
 }
 #[test]
-fn compares_with_git() {
-    let t = project(
-        "git",
-        &[
-            ("a.txt", "1\n2\n3\n"),
-            ("gone.txt", "x"),
-            ("same.txt", "s"),
-            (".gitignore", "ign\n"),
-        ],
-    );
-    let run = |a: &[&str]| {
-        assert!(
-            Command::new("git")
-                .args([
-                    "-c",
-                    "user.name=t",
-                    "-c",
-                    "user.email=t@t",
-                    "-c",
-                    "commit.gpgsign=false"
-                ])
-                .args(a)
-                .current_dir(&t.0)
-                .output()
-                .unwrap()
-                .status
-                .success()
-        )
-    };
-    run(&["init", "-q", "-b", "trunk"]);
-    assert_eq!(
-        git::status(&t.0).unwrap().branch,
-        "trunk",
-        "works before the first commit"
-    );
-    run(&["add", "."]);
-    run(&["commit", "-qm", "x"]);
-    fs::write(t.0.join("a.txt"), "1\nTWO\n3\n4\n").unwrap();
-    fs::write(t.0.join("new.txt"), "").unwrap();
-    fs::write(t.0.join("ign"), "").unwrap();
-    fs::write(t.0.join("staged.txt"), "").unwrap();
-    run(&["add", "staged.txt"]);
-    fs::remove_file(t.0.join("gone.txt")).unwrap();
-    let s = git::status(&t.0).unwrap();
-    let files: Vec<_> = s.files.iter().map(|(k, v)| (k.as_str(), *v)).collect();
-    assert_eq!(
-        files,
-        [("a.txt", 'M'), ("gone.txt", 'D'), ("new.txt", '?'), ("staged.txt", 'A')]
-    );
-    let base = git::base(&t.0.join("a.txt")).unwrap();
-    assert_eq!(base, "1\n2\n3\n");
-    assert!(git::base(&t.0.join("new.txt")).is_none());
-    let h = git::diff(&base, "1\nTWO\n3\n4\n");
+fn compares_texts() {
+    let h = diff("1\n2\n3\n", "1\nTWO\n3\n4\n");
     assert_eq!(
         h,
         [
-            git::Hunk {
+            Hunk {
                 start: 1,
                 count: 1,
                 old_start: 1,
                 old_count: 1
             },
-            git::Hunk {
+            Hunk {
                 start: 3,
                 count: 1,
                 old_start: 3,

@@ -143,7 +143,7 @@ final class SidebarVC: NSViewController, NSOutlineViewDataSource, NSOutlineViewD
         }
         visit(root)
     }
-    func update(git s: Core.GitStatus?) {
+    func update(git s: Git.Status?) {
         // Git reports /private/tmp for what macOS calls /tmp.
         let top = s.map { URL(filePath: $0.root).resolvingSymlinksInPath().path } ?? ""
         let base = root.url.path == top ? "" : String(root.url.path.dropFirst(top.count + 1)) + "/"

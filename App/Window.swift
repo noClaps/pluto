@@ -675,12 +675,13 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
             return
         }
         gitBusy = true
+        let git = Git(trusted: intelligence?.trusted == true)
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let s = Core.gitStatus(root)
+            let s = git?.status(root)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 branch = s?.branch
-                watchGit(s?.git ?? [])
+                watchGit(s?.folders ?? [])
                 sidebar?.update(git: s)
                 refreshStatus()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in

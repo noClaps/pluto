@@ -377,8 +377,10 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
     // MARK: Git
     func loadBase() {
         guard excerpts == nil, let url = document.url, document.storage.length < 2_000_000 else { return }
+        // Reading what was committed runs nothing that would need trust.
+        let git = Git(trusted: false)
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let b = Core.gitBase(url)
+            let b = git?.base(url)
             DispatchQueue.main.async { [weak self] in
                 self?.base = b
                 self?.baseLoaded = true

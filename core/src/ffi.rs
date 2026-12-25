@@ -6,7 +6,7 @@ use globset::GlobSet;
 use crate::{
     code,
     files::{self, Files},
-    git, search,
+    search,
     server::Server,
 };
 
@@ -155,18 +155,8 @@ unsafe extern "C" fn pluto_search_text(
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn pluto_git_status(root: *const c_char) -> *mut c_char {
-    git::status(Path::new(unsafe { text(root) })).map_or(std::ptr::null_mut(), |s| json(&s))
-}
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn pluto_git_base(path: *const c_char) -> *mut c_char {
-    git::base(Path::new(unsafe { text(path) })).map_or(std::ptr::null_mut(), give)
-}
-
-#[unsafe(no_mangle)]
 unsafe extern "C" fn pluto_diff(before: *const c_char, after: *const c_char) -> *mut c_char {
-    json(&git::diff(unsafe { text(before) }, unsafe { text(after) }))
+    json(&crate::diff::diff(unsafe { text(before) }, unsafe { text(after) }))
 }
 
 type Event = extern "C" fn(*mut c_void, *const c_char);

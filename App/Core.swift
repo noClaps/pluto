@@ -9,7 +9,6 @@ enum Core {
         var endLine: Int?, replacement: String?
     }
     struct FileMatches: Decodable { let path: String, matches: [Match] }
-    struct GitStatus: Decodable { let branch: String, root: String, git: [String], files: [String: String] }
     struct Hunk: Decodable, Equatable { let start: Int, count: Int, oldStart: Int, oldCount: Int }
     struct Request: Encodable {
         var query = "", mode = "text", caseSensitive = false, word = false, kind = "", scope = "", replacement: String?,
@@ -91,7 +90,5 @@ enum Core {
         }
     }
     static func unescape(_ html: String, attribute: Bool) -> String { take(pluto_unescape(html, attribute)) ?? html }
-    static func gitStatus(_ root: URL) -> GitStatus? { decode(take(pluto_git_status(root.path))) }
-    static func gitBase(_ file: URL) -> String? { take(pluto_git_base(file.path)) }
     static func diff(_ before: String, _ after: String) -> [Hunk] { decode(take(pluto_diff(before, after))) ?? [] }
 }

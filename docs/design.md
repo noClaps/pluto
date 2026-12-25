@@ -100,8 +100,10 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 ## Git
 
-- Gutter compares with the last commit through a compiled-in library; clicking shows the old text and can revert. Commits are noticed in worktrees and in folders inside a larger repository too.
-- The status bar's branch opens a menu that lists local and remote branches and can create one. Remote branches that also exist locally are left out. It runs the installed `git switch` and never stashes or discards; when git refuses, its reason is shown. Hooks run only in a trusted project.
+- Everything about Git comes from the installed `git`. Without it there are no letters, gutter marks or branches.
+- Gutter compares with the last commit; clicking shows the old text and can revert. Commits are noticed in worktrees and in folders inside a larger repository too.
+- The status bar's branch opens a menu that lists local and remote branches and can create one. Remote branches that also exist locally are left out. It runs the installed `git switch` and never stashes or discards; when git refuses, its reason is shown.
+- Hooks, filters and other programs that a repository's own settings name run only in a trusted project. Until then, changes inside submodules are not looked for.
 
 ## Other files and windows
 

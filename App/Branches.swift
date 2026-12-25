@@ -23,37 +23,19 @@ struct Branch: Equatable {
 extension ProjectWindow {
     private func git(_ a: [String], then: @escaping (Int32, String) -> Void) {
         guard let root else { return }
-        Toolbox.shared.whenReady { [weak self] path in
+        Toolbox.shared.whenReady { [weak self] _ in
             guard let self else { return }
-            guard let git = Toolbox.shared.find("git") else {
+            // Hooks are programs too, so they only run in a trusted project.
+            guard let git = Git(trusted: intelligence?.trusted == true) else {
                 gitFailed(
                     "Git is not installed",
                     "Branches need the git program. Apple’s developer tools include it: run “xcode-select --install” in a terminal."
                 )
                 return
             }
-            // Hooks are programs too, so they only run in a trusted project.
-            let safe =
-                intelligence?.trusted == true ? [] : ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
-            let p = Process()
-            let out = Pipe()
-            p.executableURL = URL(filePath: git)
-            p.arguments = safe + a
-            p.currentDirectoryURL = root
-            p.environment = ProcessInfo.processInfo.environment.merging(["PATH": path, "GIT_TERMINAL_PROMPT": "0"]) {
-                $1
-            }
-            p.standardOutput = out
-            p.standardError = out
-            p.standardInput = FileHandle.nullDevice
             DispatchQueue.global(qos: .userInitiated).async {
-                do { try p.run() } catch {
-                    DispatchQueue.main.async { then(-1, error.localizedDescription) }
-                    return
-                }
-                let s = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-                p.waitUntilExit()
-                DispatchQueue.main.async { then(p.terminationStatus, s) }
+                let (code, d) = git.run(a, in: root, errors: true)
+                DispatchQueue.main.async { then(code, String(decoding: d, as: UTF8.self)) }
             }
         }
     }
@@ -103,8 +85,9 @@ extension ProjectWindow {
     }
     @objc func chooseBranch(_ i: NSMenuItem) { if let b = i.representedObject as? Branch, !b.current { switchTo(b) } }
     func switchTo(_ b: Branch, then: (() -> Void)? = nil) {
-        git(b.remote.map { ["switch", "-c", b.name, "--track", "\($0)/\(b.name)"] } ?? ["switch", b.name]) {
-            [weak self] code, s in
+        // Quietly, because the changes it would list are found by looking into submodules, whose settings name programs too.
+        let target = b.remote.map { ["-c", b.name, "--track", "\($0)/\(b.name)"] } ?? [b.name]
+        git(["switch", "--quiet"] + target) { [weak self] code, s in
             if code != 0 { self?.gitFailed("Could not switch to “\(b.name)”", s) }
             self?.refreshGit()
             then?()
@@ -128,7 +111,7 @@ extension ProjectWindow {
         }
     }
     func createBranch(_ n: String, then: (() -> Void)? = nil) {
-        git(["switch", "-c", n]) { [weak self] code, s in
+        git(["switch", "--quiet", "-c", n]) { [weak self] code, s in
             if code != 0 { self?.gitFailed("Could not create “\(n)”", s) }
             self?.refreshGit()
             then?()

@@ -26,10 +26,6 @@ char *pluto_interpreter(const char *line);
 void pluto_add_language(const char *id, const char *names, const void *grammar);
 /// Symbol and Pattern matches in one text: {"matches": [...], "error": string | null}
 char *pluto_search_text(const char *text, const char *language, const char *request);
-/// {"branch", "root", "files": {path: "M" | "A" | "D" | "?"}}
-char *pluto_git_status(const char *root);
-/// The file as it was in the last commit, as plain text.
-char *pluto_git_base(const char *path);
 /// Changed line ranges: [{"start", "count", "oldStart", "oldCount"}]
 char *pluto_diff(const char *before, const char *after);
 /// Starts {"program", "args", "folder", "path", "log"}. `event` gets each message from another thread, then NULL once when it has gone.

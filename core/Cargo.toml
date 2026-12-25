@@ -9,7 +9,7 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 ast-grep-core = "0.51.4"
-gix = { version = "0", default-features = false, features = ["status", "revision", "blob-diff", "sha1", "parallel"] }
+gix-imara-diff = "0.3"
 globset = "0.4"
 grep-matcher = "0.1"
 grep-regex = "0.1"
@@ -32,8 +32,6 @@ panic = "abort"
 opt-level = 3
 [profile.release.package.bstr]
 opt-level = 3
-[profile.release.package.gix-hash]
-opt-level = 3
 [profile.release.package.gix-imara-diff]
 opt-level = 3
 [profile.release.package.globset]
@@ -53,10 +51,6 @@ opt-level = 3
 [profile.release.package.regex-automata]
 opt-level = 3
 [profile.release.package.tree-sitter]
-opt-level = 3
-[profile.release.package.zlib-rs]
-opt-level = 3
-[profile.release.package.sha1dc]
 opt-level = 3
 [profile.release.package.pluto_core]
 opt-level = 3
