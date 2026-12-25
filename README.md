@@ -2,7 +2,7 @@
 
 A small, opinionated code editor for macOS, built for one person's daily use. The interface is Swift and AppKit, the core is Rust.
 
-- Rust, Go, TypeScript, TSX, JavaScript, Python, C, Swift, HTML, CSS, Markdown, JSON, TOML, YAML, LaTeX and Typst
+- Rust, Go, TypeScript, TSX, JavaScript, Python, C, Swift, HTML, CSS, SCSS, SQL, Bash, Markdown, JSON, TOML, YAML, LaTeX and Typst
 - Completion, errors, renaming and formatting through language servers, which Pluto can install and keep up to date
 - Project search by text, regular expression, symbol or code pattern, with results you can edit in place
 - Live Markdown, and a preview for Typst
@@ -15,10 +15,11 @@ A small, opinionated code editor for macOS, built for one person's daily use. Th
 You need an Apple silicon Mac with macOS 27, Xcode 27, and Rust. Then:
 
 ```sh
-scripts/build-app.sh   # makes build/Pluto.app
+scripts/install.sh     # builds Pluto and puts it in Applications
+scripts/build-app.sh   # only makes build/Pluto.app
 ```
 
-The first build also downloads Ghostty's terminal library, the Rust packages and the file icons. Move `build/Pluto.app` to Applications if you like. There is no installer, and Pluto does not update itself.
+The first build also downloads Ghostty's terminal library, the Rust packages and the file icons. Pluto does not update itself: run `scripts/install.sh` again for a newer version.
 
 For a `pluto` command in the terminal, choose Pluto > Install “pluto” Command. It opens folders and files: `pluto .`, `pluto src/main.rs:22`.
 

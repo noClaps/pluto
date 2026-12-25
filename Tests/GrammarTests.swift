@@ -44,12 +44,19 @@ extension AppTests {
             try toml { $0["extensions"] = ["toml", "rs"] },
             ["languages.toml: the extension “rs” is already used by languages.rust"])
         for (k, bad) in [
-            ("url", "https://example.com/a/b"), ("revision", "main"), ("folder", "../a"),
+            ("url", "https://example.com/a/b"), ("revision", "main"), ("folder", "../a"), ("branch", "../a"),
         ] {
             let m = try toml { inside(&$0, "grammar") { $0[k] = bad } }
             XCTAssertEqual(m.count, 1)
             XCTAssertTrue(m[0].hasPrefix("languages.toml.grammar.\(k) must be"), m[0])
         }
+        XCTAssertEqual(try toml { inside(&$0, "queries") { $0["folds"] = ["(a) @fold"] } }, [])
+        XCTAssertEqual(try toml { inside(&$0, "queries") { $0["folds"] = "(a) @fold" } }, [])
+        XCTAssertEqual(
+            try toml { inside(&$0, "queries") { $0["folds"] = 1 } },
+            ["languages.toml.queries.folds must be a text or a list of texts"])
+        XCTAssertEqual(Language.named("toml")!.servers.map(\.languageId), ["toml", "toml"])
+        XCTAssertEqual(Set(Language.named("tsx")!.servers.map(\.languageId)), ["typescriptreact"])
         XCTAssertEqual(
             try toml { inside(&$0, "queries") { $0["folds"] = ["http://a.b/c.scm"] } },
             ["languages.toml.queries.folds has an address that is not https: http://a.b/c.scm"])
@@ -67,7 +74,7 @@ extension AppTests {
             let m = try toml { l in
                 l["servers"] = [
                     [
-                        "name": "x", "languageId": "toml", "commands": [["x"]],
+                        "name": "x", "commands": [["x"]],
                         "install": ["from": from, "program": "x"],
                     ] as [String: Any]
                 ]
@@ -81,7 +88,7 @@ extension AppTests {
         ] as [([String: String], String?)] {
             let m = try toml { l in
                 l["servers"] = [
-                    ["name": "x", "languageId": "toml", "commands": [["x"]], "helpers": [helper]] as [String: Any]
+                    ["name": "x", "commands": [["x"]], "helpers": [helper]] as [String: Any]
                 ]
             }
             XCTAssertEqual(m, mistake.map { ["languages.toml.servers[0].helpers[0].\($0)"] } ?? [])
@@ -426,7 +433,11 @@ extension AppTests {
     }
     func testIconsComeFromTheList() throws {
         for l in Language.list.logos {
-            XCTAssertNotNil(NSImage(contentsOf: Resources.icons.appending(path: "\(l.name).svg")), l.name)
+            if let s = l.symbol {
+                XCTAssertNotNil(NSImage(systemSymbolName: s, accessibilityDescription: nil), l.name)
+            } else {
+                XCTAssertNotNil(NSImage(contentsOf: Resources.icons.appending(path: "\(l.name).svg")), l.name)
+            }
         }
     }
 }

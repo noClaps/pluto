@@ -27,6 +27,7 @@ The key, such as `toml`, is the language's id: a-z, 0-9 and `_`. Code blocks in 
 | --- | --- |
 | `url` | The repository, on GitHub, GitLab or Codeberg |
 | `revision` | A whole commit |
+| `branch` | Optional. Where newer commits are looked for, if not on the main branch |
 | `folder` | Optional. Where the grammar is, if not at the top |
 
 Pluto finds the rest itself. It compiles `src/parser.c`, and `src/scanner.c`, `.cc` or `.cpp` if there is one. Without `src/parser.c` it has the `tree-sitter` program make it.
@@ -35,13 +36,13 @@ Pluto finds the rest itself. It compiles `src/parser.c`, and `src/scanner.c`, `.
 
 `highlights` is needed. `injections`, `folds`, `locals` and `symbols` are optional. `symbols` marks characters that are drawn dimmer.
 
-Each is a list that is joined in order: addresses, or lines of a query written right there. When a query starts with `; inherits:`, list the ones it names before it. Put the commit in the address, as in `https://raw.githubusercontent.com/<owner>/<repository>/<commit>/<path>`, so that it cannot change by itself.
+Each is an address, a line of a query written right there, or a list of both that is joined in order. When a query starts with `; inherits:`, list the ones it names before it. Put the commit in the address, as in `https://raw.githubusercontent.com/<owner>/<repository>/<commit>/<path>`, so that it cannot change by itself.
 
 Pluto understands the rules in Neovim's queries, but not every rule there is. It says so when it meets another one.
 
 ## Icon
 
-`url` is the address of an SVG. `light` and `dark` are optional and draw it in one colour in that appearance: `"#1D63ED"`, or `"text"` for the colour of text.
+`url` is the address of an SVG. `light` and `dark` are optional and draw it in one colour in that appearance: `"#1D63ED"`, or `"text"` for the colour of text. Where there is no logo, `symbol` names one of Apple's SF Symbols instead.
 
 Files without a language of their own, or that look different from the rest of their language, are under `icons` at the end of the file, with `extensions` and `filenames`.
 
@@ -50,7 +51,7 @@ Files without a language of their own, or that look different from the rest of t
 | Field | What it says |
 | --- | --- |
 | `name` | The server's name, which is also its key in the settings |
-| `languageId` | What the server calls the language |
+| `languageId` | Optional. What the server calls the language, if not by its id |
 | `commands` | Programs to look for on PATH, each with its arguments. The copy that Pluto installs gets those of the first. |
 | `minimumVersion` | Optional. The oldest major version on PATH that works, such as `7`. Pluto asks the program with `--version`, and uses its own copy instead of an older one. |
 | `install` | Optional. Where Pluto gets it: see below. Without it, Pluto only uses one that is on PATH. |

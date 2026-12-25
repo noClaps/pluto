@@ -19,18 +19,10 @@
         "revision": "a06c2e4415e9bc0346c6b86d401879ffb44058f7"
       },
       "queries": {
-        "highlights": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/bash/highlights.scm"
-        ],
-        "injections": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/bash/injections.scm"
-        ],
-        "folds": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/bash/folds.scm"
-        ],
-        "locals": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/bash/locals.scm"
-        ]
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/bash/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/bash/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/bash/folds.scm",
+        "locals": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/bash/locals.scm"
       },
       "example": [
         "#!/bin/bash",
@@ -88,18 +80,10 @@
         "revision": "f3202ac4f1041e0b0a2b908147d5dd0e951da7b1"
       },
       "queries": {
-        "highlights": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/c/highlights.scm"
-        ],
-        "injections": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/c/injections.scm"
-        ],
-        "folds": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/c/folds.scm"
-        ],
-        "locals": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/c/locals.scm"
-        ]
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/c/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/c/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/c/folds.scm",
+        "locals": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/c/locals.scm"
       },
       "example": [
         "#include <stdio.h>",
@@ -113,7 +97,6 @@
       "servers": [
         {
           "name": "clangd",
-          "languageId": "c",
           "commands": [["clangd"]],
           "needs": {
             "program": "clangd",
@@ -137,15 +120,9 @@
         "revision": "dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f"
       },
       "queries": {
-        "highlights": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/css/highlights.scm"
-        ],
-        "injections": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/css/injections.scm"
-        ],
-        "folds": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/css/folds.scm"
-        ]
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/css/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/css/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/css/folds.scm"
       },
       "example": [
         "@media (min-width: 1px) { a.b#c > d:hover { color: #fff; width: calc(1px + 2em); } }",
@@ -155,7 +132,6 @@
       "servers": [
         {
           "name": "oxfmt",
-          "languageId": "css",
           "commands": [["oxfmt", "--lsp"]],
           "install": {
             "from": "npm:oxfmt",
@@ -165,7 +141,6 @@
         },
         {
           "name": "css-language-server",
-          "languageId": "css",
           "commands": [["vscode-css-language-server", "--stdio"]],
           "install": {
             "from": "npm:vscode-langservers-extracted",
@@ -173,6 +148,9 @@
           },
           "settings": {
             "css": {
+              "validate": true
+            },
+            "scss": {
               "validate": true
             }
           }
@@ -196,18 +174,10 @@
         "revision": "cdcf601f23c1101bd614b7cd2077ca4801a4ff65"
       },
       "queries": {
-        "highlights": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/go/highlights.scm"
-        ],
-        "injections": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/go/injections.scm"
-        ],
-        "folds": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/go/folds.scm"
-        ],
-        "locals": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/go/locals.scm"
-        ]
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/go/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/go/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/go/folds.scm",
+        "locals": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/go/locals.scm"
       },
       "example": [
         "package main",
@@ -223,7 +193,6 @@
       "servers": [
         {
           "name": "gopls",
-          "languageId": "go",
           "commands": [["gopls"]],
           "install": {
             "from": "go:golang.org/x/tools/gopls",
@@ -274,12 +243,8 @@
           "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/html_tags/injections.scm",
           "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/html/injections.scm"
         ],
-        "folds": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/html/folds.scm"
-        ],
-        "locals": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/html/locals.scm"
-        ]
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/html/folds.scm",
+        "locals": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/html/locals.scm"
       },
       "example": [
         "<!DOCTYPE html>",
@@ -289,7 +254,6 @@
       "servers": [
         {
           "name": "superhtml",
-          "languageId": "html",
           "commands": [["superhtml", "lsp"]],
           "install": {
             "from": "github:kristoff-it/superhtml/aarch64-macos.zip",
@@ -346,7 +310,6 @@
       "servers": [
         {
           "name": "typescript",
-          "languageId": "javascript",
           "commands": [["tsc", "--lsp", "--stdio"]],
           "minimumVersion": 7,
           "install": {
@@ -402,7 +365,6 @@
         },
         {
           "name": "oxlint",
-          "languageId": "javascript",
           "commands": [["oxlint", "--lsp"]],
           "install": {
             "from": "npm:oxlint",
@@ -411,7 +373,6 @@
         },
         {
           "name": "oxfmt",
-          "languageId": "javascript",
           "commands": [["oxfmt", "--lsp"]],
           "install": {
             "from": "npm:oxfmt",
@@ -436,24 +397,15 @@
         "revision": "254c42a6476413b776221e03982ac8ae159eeb72"
       },
       "queries": {
-        "highlights": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/json/highlights.scm"
-        ],
-        "injections": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/json/injections.scm"
-        ],
-        "folds": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/json/folds.scm"
-        ],
-        "locals": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/json/locals.scm"
-        ]
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/json/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/json/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/json/folds.scm",
+        "locals": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/json/locals.scm"
       },
       "example": ["{ \"a\": [1, true, null, \"b\\n\"] }"],
       "servers": [
         {
           "name": "oxfmt",
-          "languageId": "json",
           "commands": [["oxfmt", "--lsp"]],
           "install": {
             "from": "npm:oxfmt",
@@ -463,7 +415,6 @@
         },
         {
           "name": "json-language-server",
-          "languageId": "json",
           "commands": [["vscode-json-language-server", "--stdio"]],
           "install": {
             "from": "npm:vscode-langservers-extracted",
@@ -508,15 +459,9 @@
         "revision": "1d8222213289185a99ca1098c4cd67742e4d71e6"
       },
       "queries": {
-        "highlights": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/latex/highlights.scm"
-        ],
-        "injections": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/latex/injections.scm"
-        ],
-        "folds": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/latex/folds.scm"
-        ]
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/latex/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/latex/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/latex/folds.scm"
       },
       "example": [
         "\\documentclass{article}",
@@ -532,7 +477,6 @@
       "servers": [
         {
           "name": "texlab",
-          "languageId": "latex",
           "commands": [["texlab"]],
           "install": {
             "from": "github:latex-lsp/texlab/texlab-aarch64-macos.tar.gz",
@@ -561,15 +505,9 @@
         "folder": "tree-sitter-markdown"
       },
       "queries": {
-        "highlights": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/markdown/highlights.scm"
-        ],
-        "injections": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/markdown/injections.scm"
-        ],
-        "folds": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/markdown/folds.scm"
-        ],
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/markdown/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/markdown/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/markdown/folds.scm",
         "symbols": [
           "; Pluto's own: characters that only mark up the text, shown dimmer than it.",
           "[",
@@ -632,12 +570,8 @@
             "folder": "tree-sitter-markdown-inline"
           },
           "queries": {
-            "highlights": [
-              "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/markdown_inline/highlights.scm"
-            ],
-            "injections": [
-              "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/markdown_inline/injections.scm"
-            ],
+            "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/markdown_inline/highlights.scm",
+            "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/markdown_inline/injections.scm",
             "symbols": [
               "; Pluto's own: characters that only mark up the text, shown dimmer than it.",
               "[",
@@ -658,7 +592,6 @@
       "servers": [
         {
           "name": "oxfmt",
-          "languageId": "markdown",
           "commands": [["oxfmt", "--lsp"]],
           "install": {
             "from": "npm:oxfmt",
@@ -668,7 +601,6 @@
         },
         {
           "name": "marksman",
-          "languageId": "markdown",
           "commands": [["marksman", "server"]],
           "install": {
             "from": "github:artempyanykh/marksman/marksman-macos",
@@ -694,18 +626,10 @@
         "revision": "293fdc02038ee2bf0e2e206711b69c90ac0d413f"
       },
       "queries": {
-        "highlights": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/python/highlights.scm"
-        ],
-        "injections": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/python/injections.scm"
-        ],
-        "folds": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/python/folds.scm"
-        ],
-        "locals": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/python/locals.scm"
-        ]
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/python/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/python/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/python/folds.scm",
+        "locals": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/python/locals.scm"
       },
       "example": [
         "import a",
@@ -723,7 +647,6 @@
       "servers": [
         {
           "name": "ty",
-          "languageId": "python",
           "commands": [["ty", "server"]],
           "install": {
             "from": "github:astral-sh/ty/ty-aarch64-apple-darwin.tar.gz",
@@ -733,7 +656,6 @@
         },
         {
           "name": "ruff",
-          "languageId": "python",
           "commands": [["ruff", "server"]],
           "install": {
             "from": "github:astral-sh/ruff/ruff-aarch64-apple-darwin.tar.gz",
@@ -762,18 +684,10 @@
         "revision": "77a3747266f4d621d0757825e6b11edcbf991ca5"
       },
       "queries": {
-        "highlights": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/rust/highlights.scm"
-        ],
-        "injections": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/rust/injections.scm"
-        ],
-        "folds": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/rust/folds.scm"
-        ],
-        "locals": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/rust/locals.scm"
-        ]
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/rust/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/rust/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/rust/folds.scm",
+        "locals": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/rust/locals.scm"
       },
       "example": [
         "use std::fmt;",
@@ -788,7 +702,6 @@
       "servers": [
         {
           "name": "rust-analyzer",
-          "languageId": "rust",
           "commands": [["rust-analyzer"]],
           "install": {
             "from": "github:rust-lang/rust-analyzer/rust-analyzer-aarch64-apple-darwin.gz",
@@ -800,6 +713,93 @@
           },
           "section": "rust-analyzer"
         }
+      ]
+    },
+    "scss": {
+      "name": "SCSS",
+      "extensions": ["scss"],
+      "comment": {
+        "line": "//",
+        "block": ["/*", "*/"]
+      },
+      "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
+      "icon": {
+        "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/sass/sass-original.svg"
+      },
+      "grammar": {
+        "url": "https://github.com/simeonoff/tree-sitter-scss",
+        "revision": "db0072fc9af1a2b488b646b4e6360e96541f495d"
+      },
+      "queries": {
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/scss/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/scss/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/scss/folds.scm"
+      },
+      "example": [
+        "// c",
+        "@use 'a';",
+        "$b: 1px;",
+        "@mixin d($e) { width: $e * 2; }",
+        "%f { color: #fff; }",
+        ".g { &:hover { @include d($b); @extend %f; } .h-#{$b} & { margin: 0 auto; } }",
+        "@each $i in (a, b) { .#{$i} { top: 0; } }"
+      ],
+      "servers": [
+        {
+          "name": "oxfmt",
+          "commands": [["oxfmt", "--lsp"]],
+          "install": {
+            "from": "npm:oxfmt",
+            "program": "bin/oxfmt"
+          },
+          "formats": true
+        },
+        {
+          "name": "css-language-server",
+          "commands": [["vscode-css-language-server", "--stdio"]],
+          "install": {
+            "from": "npm:vscode-langservers-extracted",
+            "program": "bin/vscode-css-language-server"
+          },
+          "settings": {
+            "css": {
+              "validate": true
+            },
+            "scss": {
+              "validate": true
+            }
+          }
+        }
+      ]
+    },
+    "sql": {
+      "name": "SQL",
+      "extensions": ["sql"],
+      "aliases": ["mysql", "mariadb", "postgres", "postgresql", "sqlite"],
+      "comment": {
+        "line": "--",
+        "block": ["/*", "*/"]
+      },
+      "pairs": ["()", "[]", "\"\"", "''", "``"],
+      "icon": {
+        "symbol": "cylinder.split.1x2"
+      },
+      "grammar": {
+        "url": "https://github.com/DerekStride/tree-sitter-sql",
+        "branch": "gh-pages",
+        "revision": "df94628d6880d4850573bd8e632959b118c457de"
+      },
+      "queries": {
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/sql/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/sql/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/sql/folds.scm"
+      },
+      "example": [
+        "-- c",
+        "create table if not exists a (b int not null auto_increment, c varchar(20), primary key (b), foreign key (c) references d (e));",
+        "alter table a add column f datetime;",
+        "insert into a (c) values ('g');",
+        "select a.b, count(*) as n from a left join d on a.c = d.e where a.b > 1 and a.c is not null group by a.b order by n desc limit 5;"
       ]
     },
     "swift": {
@@ -819,18 +819,10 @@
         "revision": "722a65a4e1d504534a7dde2053cf6d98e746d9b3"
       },
       "queries": {
-        "highlights": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/swift/highlights.scm"
-        ],
-        "injections": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/swift/injections.scm"
-        ],
-        "folds": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/swift/folds.scm"
-        ],
-        "locals": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/swift/locals.scm"
-        ]
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/swift/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/swift/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/swift/folds.scm",
+        "locals": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/swift/locals.scm"
       },
       "example": [
         "import Foundation",
@@ -845,7 +837,6 @@
       "servers": [
         {
           "name": "sourcekit-lsp",
-          "languageId": "swift",
           "commands": [["sourcekit-lsp"]],
           "needs": {
             "program": "sourcekit-lsp",
@@ -872,24 +863,15 @@
         "revision": "64b56832c2cffe41758f28e05c756a3a98d16f41"
       },
       "queries": {
-        "highlights": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/toml/highlights.scm"
-        ],
-        "injections": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/toml/injections.scm"
-        ],
-        "folds": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/toml/folds.scm"
-        ],
-        "locals": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/toml/locals.scm"
-        ]
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/toml/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/toml/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/toml/folds.scm",
+        "locals": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/toml/locals.scm"
       },
       "example": ["# c", "a = 1", "[b]", "c = \"d\"", "e = [1.5, true]", "[[f]]", "g.h = 2024-01-01"],
       "servers": [
         {
           "name": "oxfmt",
-          "languageId": "toml",
           "commands": [["oxfmt", "--lsp"]],
           "install": {
             "from": "npm:oxfmt",
@@ -899,7 +881,6 @@
         },
         {
           "name": "tombi",
-          "languageId": "toml",
           "commands": [["tombi", "lsp"]],
           "install": {
             "from": "github:tombi-toml/tombi/tombi-cli-*-aarch64-apple-darwin.tar.gz",
@@ -1082,7 +1063,6 @@
       "servers": [
         {
           "name": "typescript",
-          "languageId": "typescript",
           "commands": [["tsc", "--lsp", "--stdio"]],
           "minimumVersion": 7,
           "install": {
@@ -1138,7 +1118,6 @@
         },
         {
           "name": "oxlint",
-          "languageId": "typescript",
           "commands": [["oxlint", "--lsp"]],
           "install": {
             "from": "npm:oxlint",
@@ -1147,7 +1126,6 @@
         },
         {
           "name": "oxfmt",
-          "languageId": "typescript",
           "commands": [["oxfmt", "--lsp"]],
           "install": {
             "from": "npm:oxfmt",
@@ -1176,15 +1154,9 @@
         "revision": "46cf4ded12ee974a70bf8457263b67ad7ee0379d"
       },
       "queries": {
-        "highlights": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/typst/highlights.scm"
-        ],
-        "injections": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/typst/injections.scm"
-        ],
-        "folds": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/typst/folds.scm"
-        ]
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/typst/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/typst/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/typst/folds.scm"
       },
       "example": [
         "= A",
@@ -1200,7 +1172,6 @@
       "servers": [
         {
           "name": "tinymist",
-          "languageId": "typst",
           "commands": [["tinymist", "lsp"]],
           "install": {
             "from": "github:Myriad-Dreamin/tinymist/tinymist-aarch64-apple-darwin.tar.gz",
@@ -1231,24 +1202,15 @@
         "revision": "a1c4812a73ec5e089de8e441fdea3a921e8d5079"
       },
       "queries": {
-        "highlights": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/yaml/highlights.scm"
-        ],
-        "injections": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/yaml/injections.scm"
-        ],
-        "folds": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/yaml/folds.scm"
-        ],
-        "locals": [
-          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/yaml/locals.scm"
-        ]
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/yaml/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/yaml/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/yaml/folds.scm",
+        "locals": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/yaml/locals.scm"
       },
       "example": ["# c", "a: 1", "b:", "  - \"c\"", "  - d: true", "e: |", "  text", "f: &x {g: h}"],
       "servers": [
         {
           "name": "oxfmt",
-          "languageId": "yaml",
           "commands": [["oxfmt", "--lsp"]],
           "install": {
             "from": "npm:oxfmt",
@@ -1258,7 +1220,6 @@
         },
         {
           "name": "yaml-language-server",
-          "languageId": "yaml",
           "commands": [["yaml-language-server", "--stdio"]],
           "install": {
             "from": "npm:yaml-language-server",

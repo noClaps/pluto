@@ -537,7 +537,8 @@ final class CodeTextView: TextView {
     func word(at i: Int) -> String? { wordRange(at: i).map(ns.substring) }
     func wordStart(at i: Int) -> Int {
         var a = i
-        while a > 0, isWord(character(a - 1)) || (doc.language?.id == "css" && character(a - 1) == "-") { a -= 1 }
+        let dashes = ["css", "scss"].contains(doc.language?.id ?? "")
+        while a > 0, isWord(character(a - 1)) || (dashes && character(a - 1) == "-") { a -= 1 }
         return a
     }
     func wordRange(at i: Int) -> NSRange? {

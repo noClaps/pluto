@@ -30,6 +30,8 @@ public struct Language {
 public struct Part: Equatable {
     public let id: String
     public var url = "", revision = "", folder = "."
+    /// One of the system's own, instead of an address.
+    public var symbol: String?
     /// Addresses, and lines of queries that are written in the list itself.
     public var queries: [String: [String]] = [:]
     /// Text without mistakes, which a new grammar has to parse before it is used.
@@ -89,4 +91,6 @@ public struct FileLogo {
     }
     public let name: String
     public var url = "", light: Colour?, dark: Colour?, extensions: [String] = [], filenames: [String] = []
+    /// One of the system's own, instead of an address.
+    public var symbol: String?
 }

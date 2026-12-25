@@ -81,7 +81,7 @@ impl ast_grep_core::Language for Lang {
         match self.id.as_str() {
             "rust" | "go" | "swift" => 'µ',
             "c" => '𐀀',
-            "css" => '_',
+            "css" | "scss" | "sql" => '_',
             "html" => 'z',
             _ => '$',
         }
@@ -126,8 +126,9 @@ fn pattern(source: &str, lang: &Lang) -> Option<Pattern> {
     let around = match lang.id.as_str() {
         "go" => ("package p\nfunc _() { ", " }"),
         "c" => ("void _() { ", "; }"),
-        "css" => ("a { ", " }"),
+        "css" | "scss" => ("a { ", " }"),
         "rust" => ("fn _() { ", " }"),
+        "sql" => ("select ", ";"),
         _ => ("", ""),
     };
     let inside = || {

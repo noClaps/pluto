@@ -12,6 +12,36 @@ protocol DocumentObserver: AnyObject {
     /// Problems, hints or colours from a server changed, but the text did not.
     func documentMarksDidChange(_ d: Document)
 }
+/// A place in a word, which stays there while the document changes.
+final class Spot: DocumentObserver {
+    private(set) weak var document: Document?
+    /// Nil once the word is gone, or can no longer be told from others.
+    private(set) var offset: Int?
+    private let word: String, inside: Int
+    init(_ d: Document, _ o: Int, in w: NSRange) {
+        document = d
+        offset = o
+        word = d.text.substring(with: w)
+        inside = o - w.location
+        d.observe(self)
+    }
+    func document(_ d: Document, replaced r: NSRange, with s: NSString, from x: AnyObject?) {
+        guard let o = offset else { return }
+        let start = o - inside
+        let end = start + word.utf16.count
+        if r.upperBound <= start {
+            offset = o + s.length - r.length
+        } else if r.location < end {
+            // Its line was written anew, as formatting does.
+            let found = (s as String).ranges(of: word)
+            let isWhole = r.location <= start && r.upperBound >= end
+            offset = isWhole && found.count == 1 ? r.location + s.range(of: word).location + inside : nil
+        }
+    }
+    func documentDidFinishEdit(_ d: Document) {}
+    func documentStateDidChange(_ d: Document) {}
+    func documentMarksDidChange(_ d: Document) {}
+}
 
 /// One open file, or an untitled one. Every tab showing the same file shares its document.
 final class Document {

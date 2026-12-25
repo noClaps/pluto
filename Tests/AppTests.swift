@@ -553,6 +553,8 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(
             within("fn a(x: i32) -> u8 { 1 }", "rust", "fn $N($$$P) -> $R { $$$B }", "pattern").count, 1, "fn")
         XCTAssertEqual(within("a { color: red }", "css", "color: $A", "pattern").count, 1, "css")
+        XCTAssertEqual(within("a { b { color: $red } }", "scss", "color: $A", "pattern").count, 1, "scss")
+        XCTAssertEqual(within("select count(a) from b;", "sql", "count($A)", "pattern"), ["1:count(a)"])
         let l = Language.named("rust")!
         XCTAssertNotNil(Core.search(text: "", l, .init(query: "foo($A", mode: "pattern")).error)
     }
@@ -1118,6 +1120,7 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(try offer("<style>a { m10| }</style>", "d.html"), "margin: 10px;")
         XCTAssertEqual(try offer("a {\n  m10|\n}", "a.css"), "margin: 10px;")
         XCTAssertNil(try offer("a|", "b.css"))
+        XCTAssertEqual(try offer("$x: 1px;\n.a {\n  &:hover { m10| }\n}", "a.scss"), "margin: 10px;")
         XCTAssertEqual(try offer("const a = <div>p.x|</div>", "a.tsx"), "<p className=\"x\">${1}</p>")
         XCTAssertNil(try offer("const b = p.x|", "b.tsx"))
         XCTAssertNil(try offer("const a = <div>{p.x|}</div>", "c.tsx"))
@@ -1320,7 +1323,7 @@ final class AppTests: XCTestCase {
             spin(20) {
                 self.disk("src/util.rs").contains("fn twice(") && self.disk("src/main.rs").contains("use util::twice;")
             }, disk("src/util.rs") + w.activePane.tab!.name + "\(x.position) \(x.assist.window != nil)")
-        XCTAssertTrue(disk("src/main.rs").contains("twice(4);"))
+        XCTAssertTrue(disk("src/main.rs").contains("twice(4);"), disk("src/main.rs"))
         // Formatting on save, and not when asked not to.
         w.activePane.open(dir.appending(path: "src/main.rs"), keep: true)
         cursor(at("    let wrong"))
@@ -1520,6 +1523,12 @@ final class AppTests: XCTestCase {
             ["css-language-server", "oxfmt"], "a.css", "a { colr: red }\nb {  }\n",
             problems: [("css-language-server", "nknown property")], complete: ("backg", "background"), at: "b { ",
             formatted: ("a{color:red}", "a {\n  color: red;\n}\n"))
+    }
+    func testOwnSCSS() throws {
+        try own(
+            ["css-language-server", "oxfmt"], "a.scss", "$c: red;\n.a { &:hover { colr: $c; } }\n.b {  }\n",
+            problems: [("css-language-server", "nknown property")], complete: ("backg", "background"), at: ".b { ",
+            formatted: (".a{&:hover{color:$c}}", ".a {\n  &:hover {\n    color: $c;\n  }\n}\n"))
     }
     func testOwnJSON() throws {
         try own(

@@ -389,9 +389,9 @@ enum Emmet {
     /// The expansion of the abbreviation before the cursor, where one makes sense.
     static func suggest(_ d: Document, at: Int) -> Suggestion? {
         guard let l = d.tree?.language(at: at, d.text, d.lines) ?? d.language,
-            ["html", "css", "tsx", "javascript"].contains(l.id)
+            ["html", "css", "scss", "tsx", "javascript"].contains(l.id)
         else { return nil }
-        let css = l.id == "css"
+        let css = ["css", "scss"].contains(l.id)
         let a = d.lines.start(d.lines.line(at: at))
         let line = d.text.substring(with: .init(location: a, length: at - a))
         guard let last = line.last, !last.isWhitespace,
@@ -407,7 +407,7 @@ enum Emmet {
                     || ";{".contains(line.prefix(from).last { !$0.isWhitespace } ?? " "),
                 inside(
                     d, start,
-                    d.language?.id == "css" ? ["block", "declaration_list", "ERROR", "declaration"] : ["raw_text"]),
+                    l.id == d.language?.id ? ["block", "declaration_list", "ERROR", "declaration"] : ["raw_text"]),
                 abbr.count > 1 || abbr.contains(where: \.isNumber)
             else { return nil }
         } else {
@@ -429,7 +429,7 @@ enum Emmet {
         }
         guard
             let out = js?.objectForKeyedSubscript("emmetExpand").call(withArguments: [
-                abbr, css ? "stylesheet" : "markup", css ? "css" : l.id == "html" ? "html" : "jsx",
+                abbr, css ? "stylesheet" : "markup", css ? l.id : l.id == "html" ? "html" : "jsx",
             ]).toString(), out != "undefined", !out.isEmpty, out != abbr, !css || !out.hasPrefix(abbr + ":")
         else { return nil }
         return .init(

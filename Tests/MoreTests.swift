@@ -397,6 +397,69 @@ extension AppTests {
         try FileManager.default.setAttributes(
             [.posixPermissions: 0o755], ofItemAtPath: dir.appending(path: "bin/" + name).path)
     }
+    /// Stands in for rust-analyzer. It answers the first rename for text that changed meanwhile and gives up on the second.
+    static let slowRenamer = #"""
+        #!/usr/bin/python3
+        import sys, json
+        texts = {}; renames = 0; late = None
+        def send(m): b = json.dumps({"jsonrpc": "2.0", **m}).encode(); sys.stdout.buffer.write(b"Content-Length: %d\r\n\r\n" % len(b) + b); sys.stdout.buffer.flush()
+        def answer(i, u, name):
+            t = texts[u].split("\n"); e = [{"range": {"start": {"line": n, "character": l.index("double")}, "end": {"line": n, "character": l.index("double") + 6}}, "newText": name} for n, l in enumerate(t) if "double" in l]
+            return {"id": i, "result": {"changes": {u: e}}}
+        while True:
+            n = 0
+            while (l := sys.stdin.buffer.readline().strip()):
+                if l.lower().startswith(b"content-length"): n = int(l.split(b":")[1])
+            if not n: break
+            m = json.loads(sys.stdin.buffer.read(n)); k = m.get("method"); p = m.get("params", {})
+            if k == "initialize": send({"id": m["id"], "result": {"capabilities": {"textDocumentSync": 1, "renameProvider": True}}})
+            elif k == "textDocument/didOpen": texts[p["textDocument"]["uri"]] = p["textDocument"]["text"]
+            elif k == "textDocument/didChange":
+                texts[p["textDocument"]["uri"]] = p["contentChanges"][-1]["text"]
+                if late: send(late); late = None
+            elif k == "textDocument/rename":
+                renames += 1; u = p["textDocument"]["uri"]; at = p["position"]
+                if not texts[u].split("\n")[at["line"]][at["character"]:].startswith("ouble"): send({"id": m["id"], "result": None})
+                elif renames == 1: late = answer(m["id"], u, p["newName"])
+                elif renames == 2: send({"id": m["id"], "error": {"code": -32801, "message": "content modified"}})
+                else: send(answer(m["id"], u, p["newName"]))
+            elif "id" in m and k: send({"id": m["id"], "result": None})
+        """#
+    func testSpots() throws {
+        try write("a.txt", "one two(one)\n")
+        let d = open("a.txt").document
+        func after(_ r: NSRange, _ s: String) -> Int? {
+            d.apply([(.init(location: 0, length: d.text.length), "one two(one)\n")])
+            let x = Spot(d, 5, in: .init(location: 4, length: 3))
+            d.apply([(r, s)])
+            return x.offset
+        }
+        XCTAssertEqual(after(.init(location: 4, length: 0), "  "), 7, "right before it")
+        XCTAssertEqual(after(.init(location: 0, length: 4), ""), 1)
+        XCTAssertEqual(after(.init(location: 7, length: 1), " ("), 5, "right after it")
+        XCTAssertEqual(after(.init(location: 0, length: 12), " one  two( one )"), 7, "the whole line")
+        XCTAssertNil(after(.init(location: 0, length: 12), "two two"), "either could be it")
+        XCTAssertNil(after(.init(location: 5, length: 1), "x"), "it changed itself")
+    }
+    func testRenamingWhileTheTextChanges() throws {
+        try program("rust-analyzer", Self.slowRenamer)
+        try write("a.rs", "fn double() {}\nfn main() {\ndouble();\n}\n")
+        Toolbox.shared.usePath(dir.appending(path: "bin").path + ":/usr/bin:/bin")
+        let e = open("a.rs")
+        w.intelligence!.trust(true)
+        defer { State.shared.trust(dir, false) }
+        XCTAssertTrue(spin(10) { self.w.intelligence!.servers["rust-analyzer"]?.phase == .ready })
+        put(e, "double();", 1)
+        w.rename(nil)
+        XCTAssertTrue(spin(5) { e.textView.subviews.contains { $0 is NSTextField } })
+        // Formatting that arrives while the name is typed, and again while the server works.
+        e.document.apply([(e.document.text.range(of: "double();"), "  double();")])
+        e.assist.commitRename("twice")
+        e.document.apply([(e.document.text.range(of: "  double();"), "    double();")])
+        XCTAssertTrue(spin(10) { e.document.text.contains("twice") }, e.textView.string)
+        XCTAssertEqual(e.textView.string, "fn twice() {}\nfn main() {\n    twice();\n}\n")
+        XCTAssertEqual(disk("a.rs"), e.textView.string)
+    }
     func testTypstPreview() throws {
         try program("tinymist", Self.fakeTinymist)
         try write("paper.typ", "= Paper\n")

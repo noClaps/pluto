@@ -242,7 +242,8 @@ enum FileIcon {
     private static var cache: [String: NSImage] = [:]
     static func image(_ name: String, side: CGFloat = 16) -> NSImage {
         let ext = (name as NSString).pathExtension.lowercased()
-        if let logo = logo(name, ext) {
+        let logo = logo(name, ext)
+        if let logo, logo.symbol == nil {
             let key = "\(logo.name)\(side)"
             if let hit = cache[key] { return hit }
             if let svg = NSImage(contentsOf: Resources.icons.appending(path: "\(logo.name).svg")), svg.size.width > 0,
@@ -267,7 +268,7 @@ enum FileIcon {
                 return drawn
             }
         }
-        let i = PlutoApp.image(symbols[ext] ?? "doc").withSymbolConfiguration(
+        let i = PlutoApp.image(logo?.symbol ?? symbols[ext] ?? "doc").withSymbolConfiguration(
             .init(pointSize: side - 4, weight: .regular).applying(.init(paletteColors: [.secondaryLabelColor])))
         return i ?? NSImage()
     }

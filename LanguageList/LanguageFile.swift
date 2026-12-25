@@ -93,7 +93,7 @@ public struct LanguageFile {
             g.done()
         }
         for (i, s) in f.list("servers", optional: true).enumerated() {
-            l.servers.append(Self.server(Fields(s, f.path + ".servers[\(i)]", f.reader)))
+            l.servers.append(Self.server(Fields(s, f.path + ".servers[\(i)]", f.reader), id))
         }
         f.done()
         languages.append(l)
@@ -124,13 +124,17 @@ public struct LanguageFile {
             if !p.revision.isEmpty, p.revision.wholeMatch(of: #/[0-9a-f]{40}/#) == nil {
                 g.wrong("revision", "must be a whole commit, which has 40 characters")
             }
+            // Only for looking for newer commits.
+            if g.has("branch"), !isInside(g.string("branch")) {
+                g.wrong("branch", "must be a branch of the repository")
+            }
             p.folder = g.has("folder") ? g.string("folder") : "."
             if !isInside(p.folder) { g.wrong("folder", "must be a folder of the repository") }
             g.done()
         }
         if let q = f.fields("queries") {
             for k in queryKinds {
-                p.queries[k] = q.has(k) || k == "highlights" ? q.words(k) : nil
+                p.queries[k] = q.has(k) || k == "highlights" ? q.oneOrMore(k) : nil
                 for a in p.queries[k] ?? [] where a.contains("://") && !a.contains(" ") && !address(a, f.reader) {
                     q.wrong(k, "has an address that is not https: \(a)")
                 }
@@ -146,6 +150,10 @@ public struct LanguageFile {
     private static func logo(_ name: String, _ f: Fields) -> FileLogo {
         var l = FileLogo(name: name)
         if !isInside(name) || name.contains("/") { f.wrong("", "cannot be the name of a file") }
+        if f.has("symbol") {
+            l.symbol = f.string("symbol")
+            return l
+        }
         l.url = f.string("url")
         if !l.url.isEmpty, !address(l.url, f.reader) || !l.url.hasSuffix(".svg") {
             f.wrong("url", "must be the https address of an SVG")
@@ -178,12 +186,12 @@ public struct LanguageFile {
         }
         return nil
     }
-    private static func server(_ f: Fields) -> LanguageServer {
+    private static func server(_ f: Fields, _ id: String) -> LanguageServer {
         var s = LanguageServer(name: f.string("name"))
         if !s.name.isEmpty, !isInside(s.name) || s.name.contains("/") {
             f.wrong("name", "cannot be the name of a folder")
         }
-        s.languageId = f.string("languageId")
+        s.languageId = f.has("languageId") ? f.string("languageId") : id
         for c in f.list("commands") {
             if let c = c as? [String], c.first?.isEmpty == false {
                 s.commands.append(c)
@@ -308,6 +316,11 @@ final class Fields {
         return s
     }
     func words(_ k: String, optional: Bool = false) -> [String] { take(k, "a list of texts", optional: optional) ?? [] }
+    /// A text on its own, or a list of them.
+    func oneOrMore(_ k: String) -> [String] {
+        if all[k] is String { return [string(k)] }
+        return take(k, "a text or a list of texts", optional: false) ?? []
+    }
     func list(_ k: String, optional: Bool = false) -> [Any] { take(k, "a list", optional: optional) ?? [] }
     func object(_ k: String, optional: Bool = false) -> [String: Any] {
         take(k, "an object", optional: optional) ?? [:]

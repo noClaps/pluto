@@ -8,7 +8,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
     private(set) var sessions: [SnippetSession] = [], fixes: Set<Int> = [], uses: [NSRange]?
     private let hover = FloatPanel(), signature = FloatPanel(), hoverText = ProseView(), signatureText = ProseView()
     private var asking = 0, hoverAt: NSRange?, hoverTimer: DispatchWorkItem?, idle: DispatchWorkItem?,
-        field: NSTextField?, renaming: (Document, Int)?, justTyped = false
+        field: NSTextField?, renaming: Spot?, justTyped = false
     init(_ e: EditorView) {
         editor = e
         super.init()
@@ -202,13 +202,13 @@ final class Assist: NSObject, NSTextFieldDelegate {
                 askSignature()
             }
         }
-        let word = CodeTextView.isWord(s) || s == "-" && language == "css"
+        let word = CodeTextView.isWord(s) || s == "-" && ["css", "scss"].contains(language ?? "")
         if word, completion.isOpen, !completion.incomplete { return }
         if word, editor.document.tree?.isText(at: editor.cursor) ?? false, language != "json" {
             if !completion.isOpen { return }
         }
         if word || server?.capabilities.completionProvider.triggerCharacters.strings.contains(s) ?? false
-            || ["html", "css", "tsx", "javascript"].contains(language ?? "") && ".#>+*]})!".contains(s)
+            || ["html", "css", "scss", "tsx", "javascript"].contains(language ?? "") && ".#>+*]})!".contains(s)
         {
             complete(trigger: word ? nil : s)
         } else {
@@ -349,8 +349,11 @@ final class Assist: NSObject, NSTextFieldDelegate {
         }
         if s.isSnippet, s.text.contains("("), !sessions.isEmpty { askSignature() }
         if case .server(let server, let j) = s.origin, let d = intelligence?.place(editor)?.d {
-            /// Imports, which go above and so are still where the server meant.
+            /// Imports, which go above and so are still where the server meant, unless something else changed there.
+            func above() -> String { d.text.substring(to: d.lines.start(min(row, d.lines.line(at: d.text.length)))) }
+            let before = above()
             func rest(_ j: JSON) {
+                guard above() == before else { return }
                 let e = j.additionalTextEdits.list.filter { $0.range.end.place.line < row }.map {
                     (d.range($0.range), $0.newText.string ?? "")
                 }
@@ -742,6 +745,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
             NSSound.beep()
             return
         }
+        let spot = Spot(d, at, in: .init(location: at - (editor.cursor - w.location), length: w.length))
         func ask(_ r: NSRange, _ name: String) {
             guard let box = text.layoutManager.rectsFor(range: r).first else { return }
             let f = NSTextField(string: name)
@@ -759,16 +763,19 @@ final class Assist: NSObject, NSTextFieldDelegate {
             text.addSubview(f)
             field = f
             fitField()
-            renaming = (d, at)
+            renaming = spot
             window?.makeFirstResponder(f)
         }
         guard s.capabilities.renameProvider.prepareProvider.isOn else {
             ask(w, ns.substring(with: w))
             return
         }
-        let here = editor.cursor
-        s.ask("textDocument/prepareRename", s.about(d, at: at)) { [weak self] j in
-            guard let self, editor.cursor == here, field == nil else { return }
+        let here = Spot(editor.document, editor.cursor, in: w)
+        s.askSteadily("textDocument/prepareRename") {
+            spot.offset.map { s.about(d, at: $0) }
+        } then: { [weak self] j in
+            guard let self, editor.cursor == here.offset, field == nil, let w = text.wordRange(at: editor.cursor)
+            else { return }
             guard let j else {
                 NSSound.beep()
                 return
@@ -810,21 +817,25 @@ final class Assist: NSObject, NSTextFieldDelegate {
         if had { window?.makeFirstResponder(text) }
     }
     func commitRename(_ name: String) {
-        guard let (d, at) = renaming, let i = intelligence, let s = i.server(d, "renameProvider") else {
+        guard let spot = renaming, let d = spot.document, let i = intelligence, let s = i.server(d, "renameProvider")
+        else {
             endRename()
             return
         }
         endRename()
         renaming = nil
         guard !name.isEmpty else { return }
-        s.ask("textDocument/rename", s.about(d, at: at, ["newName": name])) { [weak i] j in
-            if let j, i?.apply(j, save: true) == true { return }
+        s.askSteadily("textDocument/rename") {
+            spot.offset.map { s.about(d, at: $0, ["newName": name]) }
+        } then: { [weak i] j in
+            if let j, s.fits(j), i?.apply(j, save: true) == true { return }
             NSSound.beep()
         }
     }
 
     // MARK: Fixes
-    private struct Action { let server: Server, item: JSON }
+    /// `seen` is the text it was made for.
+    private struct Action { let server: Server, item: JSON, seen: [ObjectIdentifier: Int] }
     private func actions(_ d: Document, _ r: NSRange, only: [String]? = nil, _ done: @escaping ([Action]) -> Void) {
         let all = intelligence?.all(d, "codeActionProvider") ?? []
         var left = all.count
@@ -843,10 +854,12 @@ final class Assist: NSObject, NSTextFieldDelegate {
             }
             var c: [String: Any] = ["diagnostics": mine, "triggerKind": only == nil ? 1 : 2]
             if let only { c["only"] = only }
-            s.ask("textDocument/codeAction", s.about(d, ["range": d.json(r), "context": c])) { j in
+            let p = s.about(d, ["range": d.json(r), "context": c])
+            let seen = s.versions
+            s.ask("textDocument/codeAction", p) { j in
                 out[k] = (j?.list ?? []).filter { a in
                     !a.disabled.exists && (only == nil || only!.contains { (a.kind.string ?? "").hasPrefix($0) })
-                }.map { .init(server: s, item: $0) }
+                }.map { .init(server: s, item: $0, seen: seen) }
                 left -= 1
                 if left == 0 { done(all.indices.flatMap { out[$0] ?? [] }) }
             }
@@ -893,7 +906,8 @@ final class Assist: NSObject, NSTextFieldDelegate {
     private func perform(_ a: Action) {
         let i = intelligence
         func run(_ j: JSON) {
-            if j.edit.exists { i?.apply(j.edit) }
+            guard a.server.isCurrent(a.seen) else { return NSSound.beep() }
+            if j.edit.exists, i?.apply(j.edit) != true { return NSSound.beep() }
             let c = j.command.string != nil ? j : j.command
             if let n = c.command.string {
                 a.server.ask("workspace/executeCommand", ["command": n, "arguments": c.arguments.raw ?? []]) { _ in }

@@ -49,9 +49,10 @@ case "icons":
     let folder = URL(filePath: a[3], directoryHint: .isDirectory)
     let record = folder.appending(path: "sources.json")
     let old = (try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: record))) ?? [:]
-    let new = Dictionary(uniqueKeysWithValues: list.logos.map { ($0.name, $0.url) })
+    let logos = list.logos.filter { $0.symbol == nil }
+    let new = Dictionary(uniqueKeysWithValues: logos.map { ($0.name, $0.url) })
     func file(_ n: String, _ end: String = "svg") -> URL { folder.appending(path: "\(n).\(end)") }
-    let wanted = list.logos.filter {
+    let wanted = logos.filter {
         old[$0.name] != $0.url || !FileManager.default.fileExists(atPath: file($0.name).path)
     }
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

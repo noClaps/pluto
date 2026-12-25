@@ -5,7 +5,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 ## Scope
 
 - The icon is [Pluto.icon](../Resources/Pluto.icon), in layers, navy in both light and dark.
-- A personal editor for one user. macOS 27 only, built from source, no installer or self-update, except for language servers and grammars. Public on GitHub without a licence, keeping the notices of components it uses.
+- A personal editor for one user. macOS 27 only, built from source and put in Applications by `scripts/install.sh`, no self-update, except for language servers and grammars. Public on GitHub without a licence, keeping the notices of components it uses.
 - Not included: AI, debugger, collaboration, plugins, command palette, minimap, git view, project-wide symbol search.
 - Finished when a full day of work on ncc, discuit or Pluto itself needs no other editor.
 - Fast enough when a window appears within half a second, a key takes under 16 ms and the first one after a pause under 33 ms, and a 10 MB file opens within 100 ms and stays smooth. So does a file that is one very long line, wrapped or not: only the part in view is laid out again and coloured. Slow parsing and colouring happen in the background, and the old colours stay until the new ones arrive.
@@ -75,7 +75,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 - Per project in `.pluto/snippets.json`: VS Code's format plus fields for automatic expansion, math only, and regex triggers. No code, no global snippets. `scripts/convert-latex-suite.ts` converts latex-suite snippets.
 - Extra fields: `auto` (expands without Tab), `math` (`true`, `false`, `"display"` or `"inline"`), `regex`, `word` (not in the middle of a word) and `priority`. A regex's groups are `$MATCH_1`, `$MATCH_2` and so on.
 - In math, snippets stay out of commands typed by hand, and in Markdown a letter typed after a finished command gets a space first (`\alpha` then `x`).
-- Built in: Emmet in HTML, CSS and TSX (never automatic); fractions, Tab out of brackets and matrix shortcuts in math; a rendered popup while typing math.
+- Built in: Emmet in HTML, CSS, SCSS and TSX (never automatic); fractions, Tab out of brackets and matrix shortcuts in math; a rendered popup while typing math.
 
 ## Markdown, LaTeX and Typst
 
@@ -116,7 +116,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 ## Languages
 
-Rust, Go, TypeScript, TSX, JavaScript, Python, C, HTML, CSS, Markdown, JSON, TOML, YAML, LaTeX, Typst, Swift, Bash.
+Rust, Go, TypeScript, TSX, JavaScript, Python, C, HTML, CSS, SCSS, SQL, Markdown, JSON, TOML, YAML, LaTeX, Typst, Swift, Bash.
 
 Servers, which may be several for one language:
 
@@ -129,13 +129,14 @@ Servers, which may be several for one language:
 | C | clangd | clangd | clangd |
 | Swift | sourcekit-lsp | | sourcekit-lsp |
 | HTML | superhtml | superhtml | superhtml |
-| CSS, JSON | VS Code's servers | | oxfmt |
+| CSS, SCSS, JSON | VS Code's servers | | oxfmt |
 | YAML | yaml-language-server | | oxfmt |
 | TOML | tombi | | oxfmt |
 | Markdown | marksman | | oxfmt |
 | LaTeX | texlab | | texlab |
 | Typst | tinymist | | tinymist |
 | Bash | bash-language-server | shellcheck | shfmt |
+| SQL | | | |
 
 superhtml always indents with tabs. texlab formats only when `latexindent` is installed. marksman resolves links between files only in a project that uses git or has a `.marksman.toml`. CSS and JSON come from the `vscode-langservers-extracted` package. bash-language-server runs shellcheck and shfmt itself, so Pluto offers those with it and starts it again once they are installed. Zsh files only have an icon.
 

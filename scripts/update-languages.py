@@ -28,8 +28,9 @@ RAW = re.compile(r"https://raw\.githubusercontent\.com/([^/]+/[^/]+)/([0-9a-f]{4
 
 
 @functools.cache
-def newest(url):
-    out = subprocess.run(["git", "ls-remote", url, "HEAD"], capture_output=True, text=True, check=True, timeout=60)
+def newest(url, branch=None):
+    ref = f"refs/heads/{branch}" if branch else "HEAD"
+    out = subprocess.run(["git", "ls-remote", url, ref], capture_output=True, text=True, check=True, timeout=60)
     return out.stdout.split()[0]
 
 
@@ -58,7 +59,7 @@ def newer(value):
     if isinstance(value, dict):
         value = {k: newer(v) for k, v in value.items()}
         if {"url", "revision"} <= value.keys():
-            now = newest(value["url"])
+            now = newest(value["url"], value.get("branch"))
             if now != value["revision"]:
                 if contents(value["url"], now) != contents(value["url"], value["revision"]):
                     value["revision"] = now

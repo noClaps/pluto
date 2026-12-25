@@ -48,6 +48,8 @@ final class Server {
     private var handle: OpaquePointer?, next = 0, follows: [ObjectIdentifier: Follower] = [:]
     private let lock = NSLock()
     private var waiting: [Int: (JSON?) -> Void] = [:]  // called on the reading thread
+    /// Questions it gave up because the text changed, while their answers are handled.
+    private var dropped: Set<Int> = []
 
     private final class Link {
         weak var server: Server?
@@ -174,6 +176,38 @@ final class Server {
     @discardableResult func ask(_ method: String, _ params: [String: Any], then: @escaping (JSON?) -> Void) -> Int {
         ask(method, params, read: { $0 }, then: then)
     }
+    /// For answers that only fit the text they were asked about. Asks again when the text changed meanwhile.
+    /// `params` is nil once there is nothing left to ask.
+    func askSteadily(
+        _ method: String, tries: Int = 8, _ params: @escaping () -> [String: Any]?, then: @escaping (JSON?) -> Void
+    ) {
+        guard let p = params() else { return then(nil) }
+        let before = versions
+        var id = 0
+        id = ask(method, p) { [weak self] j in
+            guard let self else { return then(nil) }
+            guard dropped.contains(id) || !isCurrent(before) else { return then(j) }
+            guard tries > 1 else { return then(nil) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                self.askSteadily(method, tries: tries - 1, params, then: then)
+            }
+        }
+    }
+    /// Which text the server has of each open document.
+    var versions: [ObjectIdentifier: Int] { follows.mapValues(\.version) }
+    /// Whether those documents are still the same. Closed ones are, because closing saves them.
+    func isCurrent(_ v: [ObjectIdentifier: Int]) -> Bool {
+        v.allSatisfy { id, n in follows[id].map { $0.version == n && $0.changes.isEmpty } ?? true }
+    }
+    /// Whether an edit was made for the text there is now, as far as it says.
+    func fits(_ edit: JSON) -> Bool {
+        (edit.documentChanges.array ?? []).allSatisfy { s in
+            guard let v = s.textDocument.version.int, let u = s.textDocument.uri.string.flatMap({ URL(uri: $0) }),
+                let f = follows.values.first(where: { $0.url == u })
+            else { return true }
+            return f.version == v && f.changes.isEmpty
+        }
+    }
     /// For when the answer is needed before anything else may happen, like closing a file.
     func wait(_ method: String, _ params: [String: Any], seconds: Double) -> JSON? {
         guard phase == .ready else { return nil }
@@ -203,7 +237,13 @@ final class Server {
     private func receive(_ m: JSON) {
         guard let method = m.method.string else {
             guard let id = m.id.int, let w = lock.withLock({ waiting.removeValue(forKey: id) }) else { return }
-            w(m.error.exists ? nil : m.result)
+            guard m.error.code.int == -32801 else {
+                w(m.error.exists ? nil : m.result)
+                return
+            }
+            DispatchQueue.main.async { [weak self] in self?.dropped.insert(id) }
+            w(nil)
+            DispatchQueue.main.async { [weak self] in self?.dropped.remove(id) }
             return
         }
         guard let id = m.id.raw else {
@@ -233,7 +273,8 @@ final class Server {
         case "workspace/applyEdit":
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                send(["id": id, "result": ["applied": owner?.apply(m.params.edit) ?? false]])
+                let done = fits(m.params.edit) && owner?.apply(m.params.edit) == true
+                send(["id": id, "result": ["applied": done]])
             }
         case "workspace/semanticTokens/refresh", "workspace/inlayHint/refresh", "workspace/diagnostic/refresh":
             answer(NSNull())

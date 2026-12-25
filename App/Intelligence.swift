@@ -427,6 +427,14 @@ final class Intelligence {
             steps = edit.changes.object.map { JSON(["textDocument": ["uri": $0.key], "edits": $0.value.raw ?? []]) }
         }
         guard !steps.isEmpty else { return false }
+        // A file that another program changed is read first. The edit was made for what was there before.
+        for s in steps {
+            guard let u = s.textDocument.uri.string.flatMap({ URL(uri: $0) }), let d = Document.loaded(u), !d.isDirty
+            else { continue }
+            let v = d.version
+            d.checkDisk()
+            if d.version != v { return false }
+        }
         var touched: [Document] = []
         let fm = FileManager.default
         do {
@@ -450,7 +458,6 @@ final class Intelligence {
                 default:
                     guard let u = s.textDocument.uri.string.flatMap({ URL(uri: $0) }) else { continue }
                     let d = try Document.at(u)
-                    if !d.isDirty { d.checkDisk() }
                     d.apply(s.edits.list.map { (d.range($0.range), $0.newText.string ?? "") })
                     if !touched.contains(where: { $0 === d }) { touched.append(d) }
                 }
