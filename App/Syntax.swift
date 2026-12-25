@@ -104,27 +104,12 @@ final class Query {
     static let directives: Set<String> = ["set!", "offset!", "gsub!", "trim!"]
     private(set) var unknown: Set<String> = []
 
-    private static func source(_ lang: String, _ kind: String) -> String {
-        // A newer grammar comes with the queries written for it.
-        read(Grammars.queries(lang, kind) ?? Resources.root.appending(path: "queries"), lang, kind)
-    }
-    /// A query with the ones it builds on in front of it.
-    static func read(_ root: URL, _ lang: String, _ kind: String) -> String {
-        guard let s = try? String(contentsOf: root.appending(path: "\(lang)/\(kind).scm"), encoding: .utf8) else {
-            return ""
-        }
-        return parents(root, lang, kind).map { read(root, $0, kind) + "\n" }.joined() + s
-    }
-    static func parents(_ root: URL, _ lang: String, _ kind: String) -> [String] {
-        guard let s = try? String(contentsOf: root.appending(path: "\(lang)/\(kind).scm"), encoding: .utf8) else {
-            return []
-        }
-        return s.split(separator: "\n").prefix(5).filter { $0.hasPrefix("; inherits:") }.flatMap {
-            $0.dropFirst(11).split(separator: ",").map { $0.trimmingCharacters(in: .init(charactersIn: " ()")) }
-        }.filter { $0 != lang }
+    static func read(_ folder: URL, _ kind: String) -> String {
+        (try? String(contentsOf: folder.appending(path: "\(kind).scm"), encoding: .utf8)) ?? ""
     }
     convenience init?(_ language: Language, _ kind: String) {
-        self.init(language.id, kind, Self.source(language.id, kind), language.grammar)
+        guard let g = language.grammar, let f = Grammars.folder(language.id) else { return nil }
+        self.init(language.id, kind, Self.read(f, kind), g)
     }
     init?(_ id: String, _ kind: String, _ text: String, _ grammar: OpaquePointer) {
         guard !text.isEmpty else { return nil }
@@ -297,7 +282,7 @@ final class Query {
 /// A file's syntax tree and what is derived from it.
 final class Syntax {
     let language: Language
-    private let parser: OpaquePointer
+    private let grammar: OpaquePointer, parser: OpaquePointer
     private(set) var tree: OpaquePointer?
     private static var queries: [String: Query?] = [:]
     private static let lock = NSLock()
@@ -310,10 +295,19 @@ final class Syntax {
         queries[key] = .some(q)
         return q
     }
-    init(_ l: Language) {
+    /// When a language arrives, what was looked up without it is out of date.
+    static func forgetQueries(all: Bool = false) {
+        lock.lock()
+        queries = all ? [:] : queries.filter { $0.value != nil }
+        lock.unlock()
+    }
+    /// Nil when the language's grammar was not downloaded.
+    init?(_ l: Language) {
+        guard let g = l.grammar else { return nil }
         language = l
+        grammar = g
         parser = ts_parser_new()
-        ts_parser_set_language(parser, l.grammar)
+        ts_parser_set_language(parser, g)
     }
     deinit {
         (old + inners.map(\.tree)).forEach { ts_tree_delete($0) }
@@ -369,6 +363,17 @@ final class Syntax {
         noted = (edits, t.length, new)
         return new
     }
+
+    /// Languages of embedded code that were not downloaded. Copies made for the background share it.
+    final class Missing {
+        private let lock = NSLock()
+        private var ids: Set<String> = []
+        var all: [String] { lock.withLock { ids.sorted() } }
+        func add(_ id: String) {
+            if lock.withLock({ ids.insert(id).inserted }) { DispatchQueue.main.async { Toolbox.shared.announce() } }
+        }
+    }
+    private(set) var missing = Missing()
 
     // MARK: Embedded code
     /// Trees of embedded code, such as the inline text of each Markdown paragraph. An edit only parses what it touched.
@@ -448,7 +453,7 @@ final class Syntax {
     /// Parses a copy of the text on any thread, starting from this tree. Hand the result to `install`.
     func parsing(_ copy: NSString) -> () -> OpaquePointer? {
         let old = tree.flatMap { ts_tree_copy($0) }
-        let grammar = language.grammar
+        let grammar = grammar
         return {
             guard let p = ts_parser_new() else { return nil }
             defer {
@@ -466,8 +471,9 @@ final class Syntax {
 
     /// Finds the colours for some ranges on any thread, from copies of the tree and the text.
     func colouring(_ ranges: [NSRange], of copy: NSString, lines: LineIndex) -> () -> [[(NSRange, NSColor)]] {
-        let twin = Syntax(language)
+        let twin = Syntax(language)!
         twin.tree = tree.flatMap { ts_tree_copy($0) }
+        twin.missing = missing
         twin.inners = inners.map {
             var i = $0
             i.tree = ts_tree_copy($0.tree)
@@ -569,6 +575,10 @@ final class Syntax {
             }
             if m.meta["injection.self"] != nil { name = language.id }
             guard let name, let inner = Language.named(name.trimmingCharacters(in: .whitespaces)) else { continue }
+            guard inner.grammar != nil else {
+                missing.add(inner.id)
+                continue
+            }
             var ranges: [NSRange] = []
             for c in m.captures where q.names[c.name] == "injection.content" {
                 var r = c.node.range
@@ -621,7 +631,7 @@ final class Syntax {
             }
         }
         let missed = language.id == "markdown_inline" ? missedTags(root, in: range, text) : []
-        if !missed.isEmpty, let html = Language.named("html") {
+        if !missed.isEmpty, let html = Language.named("html"), html.grammar != nil {
             if let k = out.firstIndex(where: { $0.language.id == "html" }) {
                 out[k].ranges = (out[k].ranges + missed).sorted { $0.location < $1.location }
             } else {
@@ -652,9 +662,9 @@ final class Syntax {
     static func parse(
         _ ranges: [NSRange], _ l: Language, _ text: NSString, _ lines: LineIndex, old: OpaquePointer? = nil
     ) -> OpaquePointer? {
-        guard let p = ts_parser_new() else { return nil }
+        guard let g = l.grammar, let p = ts_parser_new() else { return nil }
         defer { ts_parser_delete(p) }
-        ts_parser_set_language(p, l.grammar)
+        ts_parser_set_language(p, g)
         let r = ranges.sorted { $0.location < $1.location }.map {
             TSRange(
                 start_point: point($0.location, lines), end_point: point($0.upperBound, lines),
@@ -748,7 +758,7 @@ final class Syntax {
     /// Named declarations, outermost first.
     /// Lists the symbols on any thread, from copies of the tree and the text.
     func listing(of copy: NSString) -> () -> [Symbol] {
-        let twin = Syntax(language)
+        let twin = Syntax(language)!
         twin.tree = tree.flatMap { ts_tree_copy($0) }
         return { twin.symbols(in: copy) }
     }

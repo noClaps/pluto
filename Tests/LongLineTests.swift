@@ -278,7 +278,7 @@ extension AppTests {
                 for: .init(location: random(n), length: [0, 0, 1, 12][random(4)]))
             if step % 7 == 6 { v._undoManager?.undo() } else { v.apply([(r, bits[random(bits.count)])]) }
             let all = NSRange(location: 0, length: d.storage.length)
-            let fresh = Syntax(d.language!)
+            let fresh = Syntax(d.language!)!
             fresh.parse(d.text)
             let ours = try XCTUnwrap(d.tree)
             let a = ours.colours(in: all, of: d.text, lines: d.lines)

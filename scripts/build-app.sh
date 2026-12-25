@@ -2,17 +2,17 @@
 # Builds build/Pluto.app.
 set -eu
 cd "$(dirname "$0")/.."
-[ -d Grammars/repos ] || scripts/fetch-grammars.sh
 cargo build --release --manifest-path core/Cargo.toml
 swift build -c release --product Pluto
+swift build -c release --product LanguageTool
+"$(swift build -c release --show-bin-path)/LanguageTool" icons languages.json build/icons
 app=build/Pluto.app
 # Nothing that an earlier version brought along may stay.
 /bin/rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp .build/release/Pluto "$app/Contents/MacOS/Pluto"
-rsync -a --delete Resources/queries Resources/icons Resources/math Resources/terminal Resources/pluto Resources/emmet.js Resources/emmet-LICENSE "$app/Contents/Resources/"
+rsync -a --delete --exclude sources.json build/icons Resources/math Resources/terminal Resources/pluto Resources/emmet.js Resources/emmet-LICENSE "$app/Contents/Resources/"
 cp -R .build/release/SwaTex_SwaTexRender.bundle "$app/Contents/Resources/"
-cp Grammars/pins.txt "$app/Contents/Resources/grammar-pins.txt"
 xcrun actool Resources/Pluto.icon --compile "$app/Contents/Resources" --platform macosx --minimum-deployment-target 27.0 --app-icon Pluto --output-partial-info-plist build/icon.plist >/dev/null
 cat > "$app/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>

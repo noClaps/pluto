@@ -48,9 +48,10 @@ enum Core {
         for l in Language.all.sorted(by: {
             Settings.language($0.id).extensions != nil && Settings.language($1.id).extensions == nil
         }) where !l.prose && !l.name.isEmpty {
+            guard let grammar = l.grammar else { continue }
             pluto_add_language(
                 l.id, ((Settings.language(l.id).extensions ?? l.extensions) + l.filenames).joined(separator: ","),
-                UnsafeRawPointer(l.grammar))
+                UnsafeRawPointer(grammar))
         }
     }
     /// Symbol and Pattern matches in one text.

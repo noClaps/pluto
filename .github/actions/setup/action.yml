@@ -1,5 +1,5 @@
 name: Set up Pluto
-description: Xcode, rust-analyzer, the Rust cache and the grammars.
+description: Xcode, rust-analyzer, the Rust cache and the downloaded languages.
 
 runs:
   using: composite
@@ -20,17 +20,17 @@ runs:
       with:
         workspaces: core
 
-    - name: Restore grammars
-      id: grammars
+    # Only a starting point: what changed in languages.json since is downloaded again.
+    - name: Restore grammars and icons
       uses: actions/cache@v6
       with:
-        path: Grammars/repos
-        key: grammars-${{ hashFiles('Grammars/pins.txt', 'scripts/fetch-grammars.sh') }}
+        path: |
+          build/grammars
+          build/icons
+        key: languages-${{ hashFiles('languages.json', 'core/src/grammars.rs') }}
+        restore-keys: languages-
 
     # Two grammars come without their generated parser.
-    - name: Fetch grammars
-      if: steps.grammars.outputs.cache-hit != 'true'
+    - name: Add tree-sitter
       shell: bash
-      run: |
-        npm install --global tree-sitter-cli@0.27.3
-        scripts/fetch-grammars.sh
+      run: npm install --global tree-sitter-cli@0.27.3

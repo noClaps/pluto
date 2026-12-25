@@ -357,7 +357,7 @@ final class PaneView: NSView {
     private var offerBar: NSView?, offered: Intelligence.Offer?
     /// Asks once per server before installing anything.
     func refreshOffer() {
-        let o = window_.intelligence?.offer(tab?.document) ?? Grammars.offer(tab?.document)
+        let o = Grammars.offer(tab?.document) ?? window_.intelligence?.offer(tab?.document)
         guard o != offered else { return }
         offered = o
         if let b = offerBar {
@@ -372,8 +372,11 @@ final class PaneView: NSView {
         func button(_ t: String, _ a: Selector) -> NSButton { flatButton(t, nil, target: self, action: a) }
         switch o {
         case .install(let ids) where ids[0].hasPrefix(Grammars.prefix):
-            text = Grammars.question(ids[0])
-            buttons = [button("Update", #selector(installOffer)), button("Not Now", #selector(declineOffer))]
+            text = Grammars.question(ids)
+            buttons = [
+                button(Grammars.isUpdate(ids[0]) ? "Update" : "Download", #selector(installOffer)),
+                button("Not Now", #selector(declineOffer)),
+            ]
         case .install(let ids):
             let names = ids.count == 1 ? ids[0] : ids.dropLast().joined(separator: ", ") + " and " + ids.last!
             text = "Install \(names) for \(tab?.document?.language?.name ?? "this file")?"
@@ -382,16 +385,21 @@ final class PaneView: NSView {
             text = s
             buttons = [button("Hide", #selector(declineOffer))]
         case .failed(let ids, let s):
-            text = (ids[0].hasPrefix(Grammars.prefix) ? "Updating failed: " : "Installing failed: ") + s
+            text =
+                (!ids[0].hasPrefix(Grammars.prefix)
+                    ? "Installing failed: " : Grammars.isUpdate(ids[0]) ? "Updating failed: " : "Downloading failed: ")
+                + s
             buttons = [button("Try Again", #selector(installOffer)), button("Not Now", #selector(declineOffer))]
         }
-        let s = hstack(
-            [symbol("shippingbox", size: 12), label(text, size: 12, color: .labelColor)] + buttons, spacing: 8)
+        // In a narrow pane the text is cut off and not the buttons.
+        let words = label(text, size: 12, color: .labelColor)
+        words.lineBreakMode = .byTruncatingTail
+        words.toolTip = text
+        words.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        let s = hstack([symbol("shippingbox", size: 12), words] + buttons, spacing: 8)
         b.addSubview(s)
         b.clipsToBounds = true
         let end = s.trailingAnchor.constraint(lessThanOrEqualTo: b.trailingAnchor, constant: -8)
-        end.priority = .init(700)
-        s.setClippingResistancePriority(.defaultLow, for: .horizontal)
         NSLayoutConstraint.activate([
             b.heightAnchor.constraint(equalToConstant: 30),
             s.leadingAnchor.constraint(equalTo: b.leadingAnchor, constant: 14),
@@ -400,17 +408,17 @@ final class PaneView: NSView {
         offerBar = b
         show(bar: b)
     }
-    /// The language whose highlighting the bar is about.
-    private var offeredGrammar: String? {
+    /// The languages whose highlighting the bar is about.
+    private var offeredGrammars: [String] {
         switch offered {
         case .install(let ids)?, .failed(let ids, _)?:
-            ids.first.flatMap { $0.hasPrefix(Grammars.prefix) ? String($0.dropFirst(Grammars.prefix.count)) : nil }
-        default: nil
+            ids.filter { $0.hasPrefix(Grammars.prefix) }.map { String($0.dropFirst(Grammars.prefix.count)) }
+        default: []
         }
     }
     @objc private func installOffer() {
-        if let id = offeredGrammar {
-            Grammars.update(id)
+        if !offeredGrammars.isEmpty {
+            Grammars.install(offeredGrammars)
             return
         }
         switch offered {
@@ -428,8 +436,8 @@ final class PaneView: NSView {
         }
     }
     @objc private func declineOffer() {
-        if let id = offeredGrammar {
-            Grammars.decline(id)
+        if !offeredGrammars.isEmpty {
+            Grammars.decline(offeredGrammars)
             window_.allPanes.forEach { $0.refreshOffer() }
             return
         }

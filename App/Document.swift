@@ -22,6 +22,8 @@ final class Document {
     private static var open: [URL: Weak] = [:]
     private struct Weak { weak var document: Document? }
     private static var untitled = 0
+    /// Untitled ones too.
+    private static let everyone = NSHashTable<Document>.weakObjects()
 
     private(set) var url: URL?
     let storage: NSTextStorage, id: UUID
@@ -92,10 +94,11 @@ final class Document {
         lines = LineIndex(text as NSString)
         language = saved.length > Self.plainTextLimit ? nil : Language.of(url)
         // Parsed on another core while the text is laid out here.
-        if let language, saved.length > 2000, saved.length < Self.atOnce {
-            ahead = Ahead(Syntax(language).parsing(saved.copy() as! NSString), language.id)
+        if let language, saved.length > 2000, saved.length < Self.atOnce, let s = Syntax(language) {
+            ahead = Ahead(s.parsing(saved.copy() as! NSString), language.id)
         }
         (indentation, config) = Indentation.detect(saved, url: url, language: language)
+        Self.everyone.add(self)
     }
     init(untitled text: String = "", name: String? = nil, id: UUID = UUID()) {
         self.id = id
@@ -109,6 +112,7 @@ final class Document {
         storage = NSTextStorage(string: text)
         lines = LineIndex(text as NSString)
         isDirty = !text.isEmpty
+        Self.everyone.add(self)
     }
     static func read(_ url: URL) throws -> (String, String.Encoding) {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
@@ -227,7 +231,7 @@ final class Document {
         if parsed { return syntax }
         guard let language, storage.length <= Self.plainTextLimit else { return nil }
         if syntax == nil {
-            let s = Syntax(language)
+            guard let s = Syntax(language), let new = Syntax(language) else { return nil }
             syntax = s
             // The first keystroke expects to take as long, and rather comes without new colours than late.
             func done(_ time: Double) -> Syntax {
@@ -248,7 +252,6 @@ final class Document {
             }
             let copy = text.copy() as! NSString
             let start = version
-            let new = Syntax(language)
             DispatchQueue.global(qos: .userInitiated).async {
                 new.parse(copy)
                 DispatchQueue.main.async { [weak self] in
@@ -347,6 +350,20 @@ final class Document {
         changed()
     }
 
+    /// Languages of code embedded in this one that Pluto has not downloaded.
+    var missingLanguages: [String] { syntax?.missing.all ?? [] }
+    /// A language was downloaded, so this may have colours now, or code in it may.
+    static func grammarsChanged() {
+        LiveMarkdown.forgetSources()
+        for d in everyone.allObjects where d.language != nil {
+            d.ahead = nil
+            d.syntax = nil
+            d.parsed = false
+            d.marksChanged(colours: true)
+            d.all.forEach { $0.documentDidFinishEdit(d) }
+            d.editors.forEach { $0.liveChanged() }
+        }
+    }
     func extensionsChanged() {
         if let url, storage.length <= Self.plainTextLimit {
             let l = Language.of(url)

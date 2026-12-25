@@ -6,6 +6,11 @@ out=$(mktemp -d); trap 'rm -r "$out"' EXIT
 cargo build --release --quiet --manifest-path core/Cargo.toml || exit 1
 # Without this stop, the tests would run on whatever was built last.
 swift build --build-tests > "$out/build" 2>&1 || { grep -E 'error:' "$out/build" | sort -u || tail -40 "$out/build"; echo "app: did not build"; exit 1; }
+# The languages and icons that the tests use. Only what changed in languages.json is downloaded again.
+bin=$(swift build --show-bin-path)
+"$bin/LanguageTool" icons languages.json build/icons & icons=$!
+"$bin/Pluto" --install-grammars languages.json build/grammars || { echo "grammars: could not be installed"; exit 1; }
+wait $icons || exit 1
 cargo test --quiet --manifest-path core/Cargo.toml > "$out/core" 2>&1 & core=$!
 (cd Packages/CodeEditTextView && swift test) > "$out/text" 2>&1 & text=$!
 swift test --skip-build --parallel --num-workers "${PLUTO_WORKERS:-4}" --xunit-output "$out/app.xml" > "$out/app" 2>&1 & app=$!

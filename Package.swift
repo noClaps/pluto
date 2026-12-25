@@ -1,19 +1,6 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// Each grammar is its own target, because they all bring a slightly different `tree_sitter/parser.h`.
-let grammars: [(name: String, path: String, scanner: Bool)] = [
-    ("rust", "tree-sitter-rust", true), ("go", "tree-sitter-go", false),
-    ("typescript", "tree-sitter-typescript/typescript", true),
-    ("tsx", "tree-sitter-typescript/tsx", true), ("javascript", "tree-sitter-javascript", true),
-    ("c", "tree-sitter-c", false),
-    ("html", "tree-sitter-html", true), ("css", "tree-sitter-css", true),
-    ("markdown", "tree-sitter-markdown/tree-sitter-markdown", true),
-    ("markdown_inline", "tree-sitter-markdown/tree-sitter-markdown-inline", true), ("json", "tree-sitter-json", false),
-    ("toml", "tree-sitter-toml", true), ("yaml", "tree-sitter-yaml", true), ("latex", "tree-sitter-latex", true),
-    ("typst", "tree-sitter-typst", true), ("swift", "tree-sitter-swift", true), ("python", "tree-sitter-python", true),
-]
-
 let package = Package(
     name: "Pluto",
     platforms: [.macOS("27.0")],
@@ -24,9 +11,12 @@ let package = Package(
     targets: [
         // Only the header: the code comes with the Rust core, so there is one copy of the parser.
         .systemLibrary(name: "TreeSitter", path: "Packages/TreeSitter/include"),
-        .target(
-            name: "Grammars", dependencies: grammars.map { .init(stringLiteral: "Grammar_" + $0.name) },
-            path: "Grammars", exclude: ["repos", "pins.txt"], sources: ["grammars.c"], publicHeadersPath: "include"),
+        // Reads languages.json, for the build and for the app.
+        .target(name: "LanguageList", path: "LanguageList", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .executableTarget(
+            name: "LanguageTool", dependencies: ["LanguageList"], path: "LanguageTool",
+            swiftSettings: [.swiftLanguageMode(.v5)]),
+        .plugin(name: "EmbedLanguages", capability: .buildTool(), dependencies: ["LanguageTool"]),
         .systemLibrary(name: "PlutoCore", path: "core/include"),
         // Ghostty as built by libghostty-spm 2.2.2026121401. The checksum pins it.
         .binaryTarget(
@@ -37,7 +27,7 @@ let package = Package(
         .target(
             name: "PlutoApp",
             dependencies: [
-                "TreeSitter", "Grammars", "PlutoCore", "CodeEditTextView", "libghostty",
+                "TreeSitter", "LanguageList", "PlutoCore", "CodeEditTextView", "libghostty",
                 .product(name: "SwaTexRender", package: "SwaTex"),
             ],
             path: "App",
@@ -45,7 +35,8 @@ let package = Package(
             linkerSettings: [
                 .unsafeFlags(["-L\(Context.packageDirectory)/core/target/release"]), .linkedLibrary("pluto_core"),
                 .linkedLibrary("iconv"), .linkedLibrary("c++"), .linkedFramework("Carbon"),
-            ]
+            ],
+            plugins: ["EmbedLanguages"]
         ),
         .executableTarget(
             name: "Pluto", dependencies: ["PlutoApp"], path: "Main", swiftSettings: [.swiftLanguageMode(.v5)]),
@@ -54,10 +45,4 @@ let package = Package(
             path: "Tests",
             swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
-        + grammars.map { g in
-            .target(
-                name: "Grammar_" + g.name, path: "Grammars/repos/" + g.path,
-                sources: ["src/parser.c"] + (g.scanner ? ["src/scanner.c"] : []), publicHeadersPath: "src/tree_sitter",
-                cSettings: [.headerSearchPath("src"), .unsafeFlags(["-w"])])
-        }
 )

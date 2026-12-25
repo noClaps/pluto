@@ -41,7 +41,7 @@ _Avoid_: Footer
 ### Content
 
 **Language**:
-Everything Pluto knows about one kind of file: its extensions, grammar, queries and language server. Supporting a new kind of file means adding a language.
+Everything Pluto knows about one kind of file: its extensions, grammar, queries, icon and language servers. Supporting a new kind of file means adding a language.
 _Avoid_: Language extension, language plugin, file type
 
 **Preview**:

@@ -581,7 +581,7 @@ extension AppTests {
     /// Brackets find each other at once, also around a hundred thousand items.
     func testBracketsAroundManyItems() throws {
         let many = "[" + (0..<100_000).map(String.init).joined(separator: ",") + "]"
-        let s = Syntax(Language.named("json")!)
+        let s = Syntax(Language.named("json")!)!
         s.parse(many as NSString)
         let end = many.utf16.count - 1
         let t = CACurrentMediaTime()
@@ -590,7 +590,7 @@ extension AppTests {
         XCTAssertNil(s.partner(of: 1))
         XCTAssertLessThan(CACurrentMediaTime() - t, 0.1)
         print("DBG brackets", (CACurrentMediaTime() - t) * 1000)
-        let r = Syntax(Language.named("rust")!)
+        let r = Syntax(Language.named("rust")!)!
         let code = "fn a(b: [u8; 3]) { (1, (2), [3]); }" as NSString
         r.parse(code)
         for (a, b) in [("(b", ") {"), ("[u8", "])"), ("{", "}"), ("(1", ");"), ("(2", "), [")] {

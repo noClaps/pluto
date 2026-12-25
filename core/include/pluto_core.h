@@ -33,6 +33,4 @@ void pluto_server_send(const PlutoServer *server, const char *message);
 void pluto_server_free(PlutoServer *server);
 /// Installs or updates a language server in `folder`, leaving "installed.json" there: {"version", "folder"}. Blocks. NULL or an error message.
 char *pluto_install(const char *source, const char *folder, const char *path, void (*progress)(void *, double), void *context);
-/// What Neovim's list of grammars has now, with * for its version in `list` and `tree`: {"version", "pins": {language: {"source", "generate"}}, "files": {path: hash}} or {"error"}. Blocks.
-char *pluto_grammar_versions(const char *latest, const char *list, const char *tree, const char *languages);
 /// GitHub's Markdown: {"html", "code": [{"language", "text"}], "captions": [{"position", "html"}]}

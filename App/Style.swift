@@ -222,46 +222,43 @@ extension NSView {
 
 /// Official logos where there is one, SF Symbols otherwise.
 enum FileIcon {
-    private static let logos: [String: String] = [
-        "rs": "rust", "go": "go", "mod": "go", "ts": "typescript", "mts": "typescript", "cts": "typescript",
-        "tsx": "react", "jsx": "react", "js": "javascript", "mjs": "javascript", "cjs": "javascript",
-        "c": "c", "h": "c", "html": "html5", "htm": "html5", "css": "css", "md": "markdown", "markdown": "markdown",
-        "json": "json", "jsonc": "json", "toml": "toml", "yaml": "yaml", "yml": "yaml",
-        "tex": "latex", "sty": "latex", "cls": "latex", "typ": "typst", "swift": "swift", "sh": "bash", "zsh": "bash",
-        "bash": "bash", "py": "python", "pyi": "python", "xml": "xml", "plist": "xml",
-    ]
-    private static let names: [String: String] = [
-        ".gitignore": "git", ".gitattributes": "git", ".gitmodules": "git", "Dockerfile": "docker",
-        "Cargo.lock": "rust", "Cargo.toml": "rust", "package.json": "npm", "vite.config.ts": "vite",
-        "vite.config.js": "vite",
-    ]
+    /// The logos in `languages.json`. The first that names a file or its extension counts.
+    private static func logo(_ name: String, _ ext: String) -> FileLogo? {
+        let all = Language.list.logos
+        return all.first { $0.filenames.contains(name) }
+            ?? (ext.isEmpty ? nil : all.first { $0.extensions.contains(ext) })
+    }
+    private static func colour(_ c: FileLogo.Colour) -> NSColor {
+        switch c {
+        case .text: .labelColor
+        case .rgb(let n): dyn(n, n)
+        }
+    }
     private static let symbols: [String: String] = [
         "png": "photo", "jpg": "photo", "jpeg": "photo", "gif": "photo", "svg": "photo", "icns": "photo",
         "webp": "photo", "heic": "photo", "pdf": "doc.richtext", "zip": "doc.zipper", "gz": "doc.zipper",
         "lock": "lock", "txt": "doc.text",
     ]
-    /// Single-colour marks, drawn in their official colour or in the text colour.
-    private static let tints: [String: NSColor] = [
-        "toml": dyn(0x9C4221, 0xD08B6E), "typst": dyn(0x239DAD, 0x239DAD), "markdown": .labelColor, "rust": .labelColor,
-        "latex": .labelColor,
-    ]
-    /// Black lettering that would vanish on a dark background.
-    private static let darkTints: [String: NSColor] = ["yaml": dyn(0xCB171E, 0xF0565C)]
     private static var cache: [String: NSImage] = [:]
     static func image(_ name: String, side: CGFloat = 16) -> NSImage {
         let ext = (name as NSString).pathExtension.lowercased()
-        if let logo = names[name] ?? logos[ext] {
-            let key = "\(logo)\(side)"
+        if let logo = logo(name, ext) {
+            let key = "\(logo.name)\(side)"
             if let hit = cache[key] { return hit }
-            if let url = Resources.url("icons/\(logo).svg"), let svg = NSImage(contentsOf: url) {
-                let tint = tints[logo]
-                let dark = darkTints[logo]
+            if let svg = NSImage(contentsOf: Resources.icons.appending(path: "\(logo.name).svg")), svg.size.width > 0,
+                svg.size.height > 0
+            {
                 let drawn = NSImage(size: .init(width: side, height: side), flipped: false) { r in
-                    svg.draw(in: r.insetBy(dx: 0.5, dy: 0.5))
-                    if let tint = tint
-                        ?? (NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : nil)
-                    {
-                        tint.set()
+                    let room = r.insetBy(dx: 0.5, dy: 0.5)
+                    let scale = min(room.width / svg.size.width, room.height / svg.size.height)
+                    let size = NSSize(width: svg.size.width * scale, height: svg.size.height * scale)
+                    svg.draw(
+                        in: .init(
+                            x: room.midX - size.width / 2, y: room.midY - size.height / 2, width: size.width,
+                            height: size.height))
+                    let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                    if let c = isDark ? logo.dark : logo.light {
+                        colour(c).set()
                         r.fill(using: .sourceAtop)
                     }
                     return true
@@ -278,12 +275,17 @@ enum FileIcon {
 
 enum Resources {
     static let root: URL = {
-        if let r = Bundle.main.resourceURL, FileManager.default.fileExists(atPath: r.appending(path: "queries").path) {
+        if let r = Bundle.main.resourceURL, FileManager.default.fileExists(atPath: r.appending(path: "terminal").path) {
             return r
         }
         return URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(
             path: "Resources")  // running from source
     }()
+    /// Downloaded while building.
+    static let icons: URL =
+        root == Bundle.main.resourceURL
+        ? root.appending(path: "icons")
+        : root.deletingLastPathComponent().appending(path: "build/icons")
     static func url(_ path: String) -> URL? {
         let u = root.appending(path: path)
         return FileManager.default.fileExists(atPath: u.path) ? u : nil

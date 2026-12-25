@@ -25,11 +25,13 @@ pub enum Source {
         package: String,
         program: String,
     },
-    /// Grammars compiled on this Mac. `archive` has `*` for the version, and `languages` have commas between them.
+    /// A language's grammars, compiled on this Mac.
     Grammars {
         version: String,
-        archive: String,
-        languages: String,
+        parts: Vec<crate::grammars::Part>,
+        /// Whether they have to know the same names as the ones in use.
+        #[serde(default)]
+        compare: bool,
         #[serde(default)]
         generator: String,
         #[serde(default)]
@@ -272,8 +274,8 @@ pub fn run(source: &Source, folder: &Path, path: &str, progress: &mut dyn FnMut(
             }
             Source::Grammars {
                 version: wanted,
-                archive,
-                languages,
+                parts,
+                compare,
                 generator,
                 checker,
             } => {
@@ -282,19 +284,18 @@ pub fn run(source: &Source, folder: &Path, path: &str, progress: &mut dyn FnMut(
                     return Ok(None);
                 }
                 if !crate::grammars::is_version(&version) {
-                    return Err("Neovim’s list gave an unexpected version.".into());
+                    return Err("The list of languages gave an unexpected version.".into());
                 }
                 fs::create_dir_all(&new).map_err(io)?;
                 let old = old.as_ref().map(|o| folder.join(&o.folder));
-                let languages: Vec<&str> = languages.split(',').collect();
                 crate::grammars::build(
-                    &archive.replace('*', &version),
-                    &languages,
+                    parts,
                     old.as_deref(),
                     &new,
                     &crate::grammars::Tools {
                         generator,
                         checker,
+                        compare: *compare,
                         path,
                     },
                     progress,

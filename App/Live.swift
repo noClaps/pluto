@@ -1600,18 +1600,18 @@ final class LiveMarkdown {
         return s
     }
     private static var sources: [String: NSAttributedString] = [:]
+    static func forgetSources() { sources = [:] }
     /// HTML that isn't drawn, in the colours it has in the editor.
     private static func source(_ s: String, _ size: CGFloat, _ language: String = "html") -> NSAttributedString {
         let key = "\(size) \(language) \(s)"
         if let a = sources[key] { return a }
         let out = NSMutableAttributedString(
             string: s, attributes: [.font: font(size, mono: true), .foregroundColor: Theme.plain])
-        if let l = Language.named(language), s.utf16.count < 100_000 {
+        if let x = Language.named(language).flatMap(Syntax.init), s.utf16.count < 100_000 {
             // A closing tag only has colours after the one it closes.
             let start = s.firstMatch(of: #/^\s*<\/([\w:-]+)/#).map { "<\($0.1)>" } ?? ""
             let t = (start + s) as NSString
             let own = NSRange(location: start.utf16.count, length: s.utf16.count)
-            let x = Syntax(l)
             x.parse(t)
             for (r, c) in x.colours(in: .init(location: 0, length: t.length), of: t, lines: LineIndex(t)) {
                 let r = NSIntersectionRange(r, own)

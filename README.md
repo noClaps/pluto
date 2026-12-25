@@ -12,25 +12,19 @@ A small, opinionated code editor for macOS, built for one person's daily use. Th
 
 ## Building
 
-You need an Apple silicon Mac with macOS 27, Xcode 27, and Rust. Two of the grammars, LaTeX and Swift, also need the `tree-sitter` program:
+You need an Apple silicon Mac with macOS 27, Xcode 27, and Rust. Then:
 
 ```sh
-npm install --global tree-sitter-cli@0.27.3
+scripts/build-app.sh   # makes build/Pluto.app
 ```
 
-Then:
-
-```sh
-scripts/fetch-grammars.sh   # downloads the grammars; only needed again when Grammars/pins.txt changes
-scripts/build-app.sh        # makes build/Pluto.app
-```
-
-The first build also downloads Ghostty's terminal library and the Rust packages. Move `build/Pluto.app` to Applications if you like. There is no installer, and Pluto does not update itself.
+The first build also downloads Ghostty's terminal library, the Rust packages and the file icons. Move `build/Pluto.app` to Applications if you like. There is no installer, and Pluto does not update itself.
 
 For a `pluto` command in the terminal, choose Pluto > Install “pluto” Command. It opens folders and files: `pluto .`, `pluto src/main.rs:22`.
 
 ## Using it
 
+- Pluto comes without grammars. The first time you open a file of some language, it asks to download and compile its highlighting.
 - Open a folder to work on a project. Pluto asks whether to trust it before it runs language servers there.
 - Files save by themselves when you leave them, and are formatted on the way. ⌥⌘S saves without formatting, and ⇧⌘I formats without saving.
 - ⌘P finds files and ⇧⌘F searches the project. The Help menu searches every command.
@@ -45,17 +39,18 @@ For a `pluto` command in the terminal, choose Pluto > Install “pluto” Comman
 | `Main` | The program that starts it |
 | `core` | The Rust core: search, Git, installing servers, compiling grammars |
 | `Packages/CodeEditTextView` | The text view, changed from the original for long lines and speed |
-| `Resources` | The app icon, file icons, and the names of math commands |
-| `Grammars`, `Resources/queries` | Tree-sitter grammars and the queries that colour them |
+| `languages.json` | Every language: its files, grammar, queries, icon and servers |
+| `LanguageList`, `LanguageTool`, `Plugins` | What reads that file, for the app and while building |
+| `Resources` | The app icon, the terminal's files, and the names of math commands |
 | `Tests` | The app's tests, which run without showing windows |
 
-`scripts/test.sh` runs every test, and `scripts/format.sh` formats the code. On GitHub:
+`scripts/test.sh` runs every test, and `scripts/format.sh` formats the code. The tests download every language once, and LaTeX and Swift need the `tree-sitter` program for that: `npm install --global tree-sitter-cli@0.27.3`. On GitHub:
 
 - Every push and pull request is tested.
 - Every push is formatted. If that changes anything, GitHub commits it, so pull before you go on.
-- Every Monday `scripts/update-grammars.py` updates the grammars and their queries. The update is only committed when all tests pass.
+- Every Monday `scripts/update-languages.py` looks for newer commits of what `languages.json` names. Only what passes the tests is committed.
 
-`scripts/add-language.py zig` adds a language. [docs/adding-a-language.md](docs/adding-a-language.md) explains what it does and what to check afterwards.
+To add a language, add an entry to `languages.json`. [docs/adding-a-language.md](docs/adding-a-language.md) explains the fields.
 
 ## Licences
 

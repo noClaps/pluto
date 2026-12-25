@@ -1,70 +1,64 @@
-//! Builds newer grammars on this Mac, from the versions and queries Neovim's tree-sitter plugin pins together.
-use crate::install::{curl, fetch, io, run_tool};
+//! Compiles grammars on this Mac, from the sources and queries that Pluto's list of languages names.
+use crate::install::{curl, io, run_tool};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-/// Where one grammar comes from.
-#[derive(Clone, Debug, PartialEq)]
-struct Pin {
+/// One grammar, as its entry in the list describes it.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct Part {
+    id: String,
     url: String,
     revision: String,
-    location: String,
+    folder: String,
+    files: Vec<String>,
+    function: String,
     generate: bool,
+    /// For each kind, addresses and lines of queries in the order they belong.
+    queries: BTreeMap<String, Vec<String>>,
+    example: String,
 }
-impl Pin {
-    fn source(&self) -> String {
+impl Part {
+    fn repository(&self) -> String {
         format!("{} {}", self.url, self.revision)
     }
-    fn line(&self) -> String {
-        format!("{} {}", self.source(), self.location)
+    /// Everything that decides what is compiled.
+    fn source(&self) -> String {
+        format!(
+            "{} {} {} {}",
+            self.repository(),
+            self.folder,
+            self.files.join(","),
+            self.function
+        )
+    }
+    /// The list was checked when it was read. This holds even if that ever misses something.
+    fn is_safe(&self) -> bool {
+        let inside = |s: &str| {
+            !s.is_empty()
+                && !s.starts_with(['-', '/'])
+                && !s.split('/').any(|p| p == "..")
+                && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-/".contains(c))
+        };
+        let address = self
+            .url
+            .strip_prefix("https://")
+            .or_else(|| self.url.strip_prefix("file:///"));
+        address.is_some_and(inside)
+            && [&self.id, &self.revision, &self.folder].into_iter().all(|s| inside(s))
+            && self.files.iter().chain(self.queries.keys()).all(|s| inside(s))
+            && !self.files.is_empty()
     }
 }
 /// What Pluto's own part of the work needs.
 pub struct Tools<'a> {
     pub generator: &'a str,
     pub checker: &'a str,
+    pub compare: bool,
     pub path: &'a str,
-}
-
-const KINDS: [&str; 4] = ["highlights", "injections", "folds", "locals"];
-
-/// Reads one language from Neovim's list, which is a Lua table laid out by a formatter.
-/// Only a list that is itself on this Mac may name sources that are.
-fn pin(list: &str, language: &str, local: bool) -> Result<Pin, String> {
-    let missing = || format!("Neovim’s list has no usable entry for {language}.");
-    let start = list.find(&format!("\n  {language} = {{\n")).ok_or_else(missing)? + 1;
-    let block = &list[start..start + list[start..].find("\n  },").ok_or_else(missing)?];
-    let value = |key: &str| {
-        block
-            .lines()
-            .find_map(|l| l.trim().strip_prefix(key)?.strip_prefix(" = "))
-            .map(|v| v.trim_end_matches(',').trim_matches(['\'', '"']).to_string())
-    };
-    let p = Pin {
-        url: value("url").ok_or_else(missing)?,
-        revision: value("revision").ok_or_else(missing)?,
-        location: value("location").unwrap_or(".".into()),
-        generate: value("generate").as_deref() == Some("true"),
-    };
-    let plain = |s: &str| {
-        !s.starts_with(['-', '/'])
-            && !s.split('/').any(|p| p == "..")
-            && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-/".contains(c))
-    };
-    let known = p
-        .url
-        .strip_prefix("https://github.com/")
-        .or_else(|| p.url.strip_prefix("https://gitlab.com/"))
-        .or_else(|| p.url.strip_prefix("https://codeberg.org/"));
-    let known = known.or_else(|| p.url.strip_prefix("file:///").filter(|_| local));
-    if known.is_some_and(plain) && plain(&p.revision) && plain(&p.location) {
-        Ok(p)
-    } else {
-        Err(missing())
-    }
 }
 
 /// Like `run_tool`, but stops what takes too long.
@@ -129,122 +123,79 @@ fn unpack(url: &str, to: &Path) -> Result<(), String> {
     )?;
     fs::remove_file(file).map_err(io)
 }
-/// A language's queries and the ones they build on, which are in other folders.
-fn folders(queries: &Path, language: &str, found: &mut Vec<String>) {
-    if found.iter().any(|f| f == language) || !queries.join(language).is_dir() {
-        return;
-    }
-    found.push(language.into());
-    for k in KINDS {
-        let own = fs::read_to_string(queries.join(language).join(format!("{k}.scm"))).unwrap_or_default();
-        for l in own.lines().take(5) {
-            if let Some(names) = l.strip_prefix("; inherits:") {
-                for n in names.split(',') {
-                    let n = n.trim().trim_matches(['(', ')']);
-                    if !n.contains(['/', '.']) {
-                        folders(queries, n, found)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// What Neovim's list has now: {"version", "pins": {language: {"source", "generate"}}, "files": {query file: Git's name for its contents}}.
-/// Only reads the list, so that the user can be asked before anything is downloaded.
-pub fn versions(latest: &str, list: &str, tree: &str, languages: &[&str]) -> Result<serde_json::Value, String> {
-    #[derive(serde::Deserialize)]
-    struct Latest {
-        sha: String,
-    }
-    #[derive(serde::Deserialize)]
-    struct Tree {
-        tree: Vec<Entry>,
-        #[serde(default)]
-        truncated: bool,
-    }
-    #[derive(serde::Deserialize)]
-    struct Entry {
-        path: String,
-        sha: String,
-    }
-    let version = fetch::<Latest>(latest)?.sha;
-    if !is_version(&version) {
-        return Err("Neovim’s list gave an unexpected version.".into());
-    }
-    let text = String::from_utf8(run_tool(curl().arg(list.replace('*', &version)))?).map_err(|e| e.to_string())?;
-    let files: Tree = fetch(&tree.replace('*', &version))?;
-    if files.truncated {
-        return Err("Neovim’s list of queries is too long.".into());
-    }
-    let pins: serde_json::Map<_, _> = languages
-        .iter()
-        .filter_map(|l| {
-            pin(&text, l, list.starts_with("file:")).ok().map(|p| {
-                (
-                    l.to_string(),
-                    serde_json::json!({ "source": p.line(), "generate": p.generate }),
-                )
-            })
-        })
-        .collect();
-    let files: serde_json::Map<_, _> = files
-        .tree
-        .into_iter()
-        .filter(|f| KINDS.iter().any(|k| f.path.ends_with(&format!("/{k}.scm"))))
-        .map(|f| (f.path, f.sha.into()))
-        .collect();
-    Ok(serde_json::json!({ "version": version, "pins": pins, "files": files }))
-}
 pub fn is_version(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric())
 }
+fn is_address(s: &str) -> bool {
+    (s.starts_with("https://") || s.starts_with("file:///")) && !s.contains(char::is_whitespace)
+}
+/// Downloads the queries of all parts at once, and writes one file for each kind.
+fn queries(parts: &[Part], new: &Path, work: &Path) -> Result<(), String> {
+    let mut all: Vec<&String> = parts
+        .iter()
+        .flat_map(|p| p.queries.values().flatten())
+        .filter(|s| is_address(s))
+        .collect();
+    all.sort();
+    all.dedup();
+    let file = |a: &String| all.binary_search(&a).ok().map(|i| work.join(format!("{i}.scm")));
+    if !all.is_empty() {
+        // Not with curl's own retries: together with these it can report success for a download that failed.
+        let mut c = curl();
+        c.args(["--parallel", "--fail-early"]);
+        for a in &all {
+            c.arg("-o").arg(file(a).unwrap()).arg(a);
+        }
+        run_tool(&mut c).or_else(|_| run_tool(&mut c))?;
+    }
+    for p in parts {
+        let to = new.join(&p.id);
+        fs::create_dir_all(&to).map_err(io)?;
+        for (kind, lines) in &p.queries {
+            let mut text = String::new();
+            for l in lines {
+                match file(l) {
+                    Some(f) => text += &fs::read_to_string(f).map_err(io)?,
+                    None => text += l,
+                }
+                text.push('\n');
+            }
+            fs::write(to.join(format!("{kind}.scm")), text).map_err(io)?;
+        }
+    }
+    Ok(())
+}
 
-/// Fills `new` with a folder for each language and one for their queries. If one can't be built or fails its check, none is used,
-/// since they belong together. The archive holds both the list of versions and the queries written for them.
+/// Fills `new` with a folder for each part of a language. If one can't be built or fails its check, none is used, since they belong
+/// together.
 pub fn build(
-    archive: &str,
-    languages: &[&str],
+    parts: &[Part],
     old: Option<&Path>,
     new: &Path,
     tools: &Tools,
     progress: &mut dyn FnMut(f64),
 ) -> Result<(), String> {
+    if parts.is_empty() || !parts.iter().all(Part::is_safe) {
+        return Err("The list of languages has an unexpected entry.".into());
+    }
     run_tool(Command::new("/usr/bin/xcode-select").arg("-p"))
         .map_err(|_| "Compiling needs Apple’s command line tools. Install them with “xcode-select --install”.")?;
     let work = new.join("work");
-    unpack(archive, &work.join("neovim"))?;
-    progress(0.2);
-    let list = fs::read_to_string(work.join("neovim/lua/nvim-treesitter/parsers.lua"))
-        .map_err(|_| "Neovim’s list of grammars has moved.")?;
-    let queries = work.join("neovim/runtime/queries");
-    let mut used = vec![];
-    for l in languages {
-        folders(&queries, l, &mut used)
-    }
-    for f in used {
-        fs::create_dir_all(new.join("queries").join(&f)).map_err(io)?;
-        for k in KINDS {
-            let q = Path::new(&f).join(format!("{k}.scm"));
-            if queries.join(&q).is_file() {
-                fs::copy(queries.join(&q), new.join("queries").join(&q)).map_err(io)?;
-            }
-        }
-    }
-    for (i, l) in languages.iter().enumerate() {
-        let p = pin(&list, l, archive.starts_with("file:"))?;
-        let to = new.join(l);
+    fs::create_dir_all(&work).map_err(io)?;
+    queries(parts, new, &work)?;
+    progress(0.1);
+    for (i, p) in parts.iter().enumerate() {
+        let to = new.join(&p.id);
         let library = to.join("parser.dylib");
-        fs::create_dir_all(&to).map_err(io)?;
         // When only its queries changed, it is not compiled again.
-        let same = old.map(|o| o.join(l)).filter(|f| {
-            fs::read_to_string(f.join("source")).is_ok_and(|s| s == p.line()) && f.join("parser.dylib").is_file()
+        let same = old.map(|o| o.join(&p.id)).filter(|f| {
+            fs::read_to_string(f.join("source")).is_ok_and(|s| s == p.source()) && f.join("parser.dylib").is_file()
         });
         if let Some(f) = same {
             fs::copy(f.join("parser.dylib"), &library).map_err(io)?;
         } else {
             let place = work.join(
-                p.source()
+                p.repository()
                     .chars()
                     .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
                     .collect::<String>(),
@@ -252,10 +203,9 @@ pub fn build(
             if !place.is_dir() {
                 unpack(&format!("{}/archive/{}.tar.gz", p.url, p.revision), &place)?;
             }
-            progress(0.2 + 0.8 * (i as f64 + 0.4) / languages.len() as f64);
-            let from = place.join(&p.location);
-            let src = from.join("src");
-            if !src.join("parser.c").is_file() {
+            progress(0.1 + 0.9 * (i as f64 + 0.4) / parts.len() as f64);
+            let from = place.join(&p.folder);
+            if p.generate {
                 if tools.generator.is_empty() {
                     return Err("The tree-sitter program is missing.".into());
                 }
@@ -267,21 +217,30 @@ pub fn build(
                     600,
                 )?;
             }
+            if let Some(f) = p.files.iter().find(|f| !from.join(f).is_file()) {
+                return Err(format!("Its source has no {f}."));
+            }
             let mut c = Command::new("/usr/bin/xcrun");
             c.args(["clang", "-O2", "-w", "-std=gnu11", "-dynamiclib", "-I"])
-                .arg(&src)
+                .arg(from.join(&p.files[0]).parent().unwrap())
                 .arg("-o")
                 .arg(&library)
-                .arg(src.join("parser.c"))
+                .args(p.files.iter().map(|f| from.join(f)))
                 .env("PATH", tools.path);
-            if src.join("scanner.c").is_file() {
-                c.arg(src.join("scanner.c"));
-            }
             limited(&mut c, 600)?;
         }
-        fs::write(to.join("source"), p.line()).map_err(io)?;
-        limited(Command::new(tools.checker).arg("--check-grammar").arg(new).arg(l), 60)?;
-        progress(0.2 + 0.8 * (i as f64 + 1.0) / languages.len() as f64);
+        fs::write(to.join("source"), p.source()).map_err(io)?;
+        let about = serde_json::json!({ "function": p.function, "example": p.example });
+        fs::write(to.join("part.json"), about.to_string()).map_err(io)?;
+        let mut c = Command::new(tools.checker);
+        c.arg("--check-grammar").arg(new).arg(&p.id);
+        if tools.compare
+            && let Some(o) = old
+        {
+            c.arg(o);
+        }
+        limited(&mut c, 60)?;
+        progress(0.1 + 0.9 * (i as f64 + 1.0) / parts.len() as f64);
     }
     fs::remove_dir_all(work).map_err(io)
 }
@@ -291,7 +250,20 @@ mod tests {
     use super::*;
     use crate::install::{Source, run};
     const PARSER: &str = "int tree_sitter_a(void) { return VALUE; }\n";
-    /// Neovim's list and two grammars that belong together, served from disk.
+    fn part(id: &str, url: &str, revision: &str) -> Part {
+        Part {
+            id: id.into(),
+            url: url.into(),
+            revision: revision.into(),
+            folder: ".".into(),
+            files: vec!["src/parser.c".into()],
+            function: "tree_sitter_a".into(),
+            generate: false,
+            queries: BTreeMap::new(),
+            example: "x".into(),
+        }
+    }
+    /// Two grammars that belong together, served from disk.
     #[test]
     fn grammars() {
         let dir = std::env::temp_dir().join(format!("pluto-grammars-{}", std::process::id()));
@@ -315,26 +287,8 @@ mod tests {
             .unwrap();
         };
         let base = format!("file://{}", dir.display());
-        let publish = |sha: &str, a: &str, b: &str| {
-            let list = format!(
-                "return {{\n  a = {{\n    install_info = {{\n      revision = '{a}',\n      url = '{base}/ga',\n    }},\n    tier = 1,\n  }},\n  b = {{\n    install_info = {{\n      generate = true,\n      location = 'in/b',\n      revision = '{b}',\n      url = '{base}/gb',\n    }},\n  }},\n}}\n"
-            );
-            write("latest", &format!("{{\"sha\": \"{sha}\"}}"));
-            write(&format!("{sha}.lua"), &list);
-            write(
-                &format!("{sha}.json"),
-                "{\"tree\": [{\"path\": \"a\", \"sha\": \"0\"}, {\"path\": \"a/highlights.scm\", \"sha\": \"1\"}, {\"path\": \"a/indents.scm\", \"sha\": \"2\"}]}",
-            );
-            write("nvim/lua/nvim-treesitter/parsers.lua", &list);
-            pack("nvim", &format!("{sha}.tar.gz"));
-        };
-        write(
-            "nvim/runtime/queries/a/highlights.scm",
-            "; inherits: base,(more)\n(x) @a\n",
-        );
-        write("nvim/runtime/queries/base/highlights.scm", "(y) @b\n");
-        write("nvim/runtime/queries/more/folds.scm", "(y) @b\n");
-        write("nvim/runtime/queries/other/folds.scm", "");
+        write("q/base.scm", "(y) @b\n");
+        write("q/a.scm", "(x) @a");
         write("ga/src/parser.c", &PARSER.replace("VALUE", "1"));
         pack("ga", "ga/archive/r1.tar.gz");
         write("ga/src/parser.c", "nonsense");
@@ -356,89 +310,83 @@ mod tests {
             fs::set_permissions(dir.join("tool"), fs::Permissions::from_mode(0o755)).unwrap();
         }
         let tool = dir.join("tool").display().to_string();
-        let source = |v: &str| Source::Grammars {
-            version: v.into(),
-            archive: format!("{base}/*.tar.gz"),
-            languages: "a,b".into(),
-            generator: tool.clone(),
-            checker: tool.clone(),
+        let source = |version: &str, revision: &str, query: &str| {
+            let mut a = part("a", &format!("{base}/ga"), revision);
+            a.queries.insert(
+                "highlights".into(),
+                vec![format!("{base}/q/base.scm"), format!("{base}/q/{query}.scm")],
+            );
+            a.queries.insert(
+                "symbols".into(),
+                vec!["; https://a.b in a line".into(), "(z) @c".into()],
+            );
+            let mut b = part("b", &format!("{base}/gb"), "r1");
+            b.folder = "in/b".into();
+            b.generate = true;
+            Source::Grammars {
+                version: version.into(),
+                parts: vec![a, b],
+                compare: true,
+                generator: tool.clone(),
+                checker: tool.clone(),
+            }
         };
         let out = dir.join("out");
         let path = "/usr/bin:/bin";
         let read = |p: &str| fs::read_to_string(out.join(p)).unwrap_or_default();
-        publish("s1", "r1", "r1");
-        let v = versions(
-            &format!("{base}/latest"),
-            &format!("{base}/*.lua"),
-            &format!("{base}/*.json"),
-            &["a", "b", "c"],
-        )
-        .unwrap();
-        assert_eq!(
-            v,
-            serde_json::json!({ "version": "s1", "pins": { "a": { "source": format!("{base}/ga r1 ."), "generate": false }, "b": { "source": format!("{base}/gb r1 in/b"), "generate": true } }, "files": { "a/highlights.scm": "1" } })
-        );
         let mut most = 0.0f64;
-        run(&source("s1"), &out, path, &mut |p| {
+        run(&source("s1", "r1", "a"), &out, path, &mut |p| {
             assert!(p >= most);
             most = p
         })
         .unwrap();
         assert!(most > 0.99);
-        assert!(read("v-s1/queries/a/highlights.scm").contains("(x) @a"));
-        assert_eq!(read("v-s1/queries/base/highlights.scm"), "(y) @b\n");
-        assert!(out.join("v-s1/queries/more/folds.scm").is_file());
-        assert!(!out.join("v-s1/queries/other").exists());
+        assert_eq!(read("v-s1/a/highlights.scm"), "(y) @b\n\n(x) @a\n");
+        assert_eq!(read("v-s1/a/symbols.scm"), "; https://a.b in a line\n(z) @c\n");
         assert!(out.join("v-s1/b/parser.dylib").is_file());
-        assert_eq!(read("v-s1/a/source"), format!("{base}/ga r1 ."));
+        assert!(read("v-s1/a/source").starts_with(&format!("{base}/ga r1 . src/parser.c")));
+        assert!(read("v-s1/a/part.json").contains("tree_sitter_a"));
         assert!(!out.join("v-s1/work").exists());
-        // What does not compile, fails its check or has no safe version changes nothing.
-        publish("s2", "r2", "r1");
-        assert!(run(&source("s2"), &out, path, &mut |_| {}).is_err());
+        // What does not compile, fails its check, is not there or has no safe version changes nothing.
+        assert!(run(&source("s2", "r2", "a"), &out, path, &mut |_| {}).is_err());
+        let gone = run(&source("s2", "r1", "gone"), &out, path, &mut |_| {}).unwrap_err();
+        assert!(gone.contains("gone.scm"), "{gone}");
         write("bad", "b\n");
-        publish("s3", "r1", "r1");
-        assert_eq!(run(&source("s3"), &out, path, &mut |_| {}).unwrap_err(), "refused");
-        assert!(run(&source("../s1"), &out, path, &mut |_| {}).is_err());
+        assert_eq!(
+            run(&source("s3", "r1", "a"), &out, path, &mut |_| {}).unwrap_err(),
+            "refused"
+        );
+        assert!(run(&source("../s1", "r1", "a"), &out, path, &mut |_| {}).is_err());
         assert!(read("installed.json").contains("v-s1"));
         assert_eq!(fs::read_dir(&out).unwrap().count(), 2);
-        // Only the queries changed, so nothing is downloaded or compiled for them.
+        // Only the queries changed, so nothing is compiled for them.
         write("bad", "");
         fs::remove_dir_all(dir.join("gb")).unwrap();
         fs::remove_dir_all(dir.join("ga")).unwrap();
-        write("nvim/runtime/queries/a/highlights.scm", "(z) @a\n");
-        publish("s4", "r1", "r1");
-        run(&source("s4"), &out, path, &mut |_| {}).unwrap();
-        assert_eq!(read("v-s4/queries/a/highlights.scm"), "(z) @a\n");
+        write("q/new.scm", "(z) @a\n");
+        run(&source("s4", "r1", "new"), &out, path, &mut |_| {}).unwrap();
+        assert!(read("v-s4/a/highlights.scm").contains("(z) @a"));
         assert!(out.join("v-s4/b/parser.dylib").is_file());
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
-    fn pins() {
-        let entry = |url: &str, rev: &str, loc: &str| {
-            format!(
-                "return {{\n  c3 = {{\n    url = 'https://github.com/x/c3',\n  }},\n  c = {{\n    install_info = {{\n      location = '{loc}',\n      revision = '{rev}',\n      url = '{url}',\n    }},\n    tier = 2,\n  }},\n}}\n"
-            )
-        };
-        assert_eq!(
-            pin(&entry("https://github.com/x/c", "v1.0", "in"), "c", false).unwrap(),
-            Pin {
-                url: "https://github.com/x/c".into(),
-                revision: "v1.0".into(),
-                location: "in".into(),
-                generate: false
-            }
-        );
-        for (u, r, l) in [
-            ("http://github.com/x/c", "v1", "."),
-            ("file:///x/c", "v1", "."),
-            ("https://evil.example/x/c", "v1", "."),
-            ("https://github.com/x/c", "../v1", "."),
-            ("https://github.com/x/c", "v1", "/etc"),
-            ("https://github.com/x/c", "-o", "."),
-            ("https://github.com/x/../c", "v1", "."),
+    fn unsafe_parts() {
+        let good = part("c", "https://github.com/x/c", "v1");
+        assert!(good.is_safe());
+        for change in [
+            |p: &mut Part| p.url = "http://github.com/x/c".into(),
+            |p: &mut Part| p.url = "https://github.com/x/../c".into(),
+            |p: &mut Part| p.revision = "../v1".into(),
+            |p: &mut Part| p.revision = "-o".into(),
+            |p: &mut Part| p.folder = "/etc".into(),
+            |p: &mut Part| p.id = "../c".into(),
+            |p: &mut Part| p.files = vec!["../../a.c".into()],
+            |p: &mut Part| p.files = vec![],
+            |p: &mut Part| drop(p.queries.insert("../x".into(), vec![])),
         ] {
-            assert!(pin(&entry(u, r, l), "c", false).is_err(), "{u} {r} {l}")
+            let mut p = good.clone();
+            change(&mut p);
+            assert!(!p.is_safe(), "{}", p.source())
         }
-        assert!(pin(&entry("https://github.com/x/c", "v1", "."), "d", false).is_err());
     }
 }

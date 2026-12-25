@@ -8,4 +8,4 @@ We considered using each language's first-party parser, as Xcode does for Swift.
 
 Neovim's queries use rules other tools lack, such as `#lua-match?`, so Pluto needs a small adapter.
 
-Pinning them together also makes it possible to update both without a rebuild: see [0004](0004-compile-newer-grammars-on-the-mac.md).
+Both are downloaded together and updated without a rebuild: see [0004](0004-compile-grammars-on-the-mac.md).

@@ -5,73 +5,123 @@ import XCTest
 @testable import PlutoApp
 
 extension AppTests {
-    /// Neovim's list and the sources it names, made from what Pluto was built with and served from disk. `pin` can change a line of the list.
-    private func neovim(
-        _ ids: [String], _ sha: String, pin: ([String]) -> [String] = { $0 }, change: (URL) throws -> Void = { _ in }
-    ) throws {
-        let fm = FileManager.default
-        let repo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let base = dir.appending(path: "github")
-        let nvim = base.appending(path: "nvim")
-        try fm.createDirectory(at: nvim.appending(path: "lua/nvim-treesitter"), withIntermediateDirectories: true)
-        try fm.createDirectory(at: nvim.appending(path: "runtime"), withIntermediateDirectories: true)
-        if !fm.fileExists(atPath: nvim.appending(path: "runtime/queries").path) {
-            try fm.copyItem(at: repo.appending(path: "Resources/queries"), to: nvim.appending(path: "runtime/queries"))
-        }
-        var lua = "return {\n"
-        func tar(_ a: [String]) throws {
-            let p = try Process.run(URL(filePath: "/usr/bin/tar"), arguments: a)
-            p.waitUntilExit()
-            XCTAssertEqual(p.terminationStatus, 0)
-        }
-        for l in try String(contentsOf: repo.appending(path: "Grammars/pins.txt"), encoding: .utf8).split(
-            separator: "\n"
-        ).map({ $0.split(separator: " ").map(String.init) }) where ids.contains(l[0]) {
-            let l = pin(l)
-            let name = l[1].components(separatedBy: "/").last!
-            let to = base.appending(path: "\(name)/archive/\(l[2]).tar.gz")
-            lua +=
-                "  \(l[0]) = {\n    install_info = {\n      \(l[4] == "generate" ? "generate = true,\n      " : "")location = '\(l[3])',\n      revision = '\(l[2])',\n      url = '\(l[1])',\n    },\n  },\n"
-            if l[1].hasPrefix("file:"), !fm.fileExists(atPath: to.path) {
-                try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try tar(
-                    ["-czf", to.path, "--exclude", ".git"]
-                        + (l[4] == "generate"
-                            ? [
-                                "--exclude", "\(name)/src/parser.c", "--exclude", "\(name)/src/grammar.json",
-                                "--exclude", "\(name)/src/node-types.json", "--exclude", "\(name)/src/tree_sitter",
-                            ] : []) + ["-C", repo.appending(path: "Grammars/repos").path, name])
+    private static let list = repo.appending(path: "languages.json")
+    /// The list with something changed, read the way the build reads it.
+    private func mistakes(_ change: (inout [String: Any]) -> Void) throws -> [String] {
+        var j = try JSONSerialization.jsonObject(with: Data(contentsOf: Self.list)) as! [String: Any]
+        change(&j)
+        do {
+            _ = try LanguageFile(JSONSerialization.data(withJSONObject: j))
+            return []
+        } catch let m as LanguageFile.Mistakes { return m.all }
+    }
+    func testMistakesInLanguages() throws {
+        func toml(_ change: @escaping (inout [String: Any]) -> Void) throws -> [String] {
+            try mistakes { j in
+                var all = j["languages"] as! [String: Any]
+                var l = all["toml"] as! [String: Any]
+                change(&l)
+                all["toml"] = l
+                j["languages"] = all
             }
         }
-        lua += "}\n"
-        try lua.write(to: nvim.appending(path: "lua/nvim-treesitter/parsers.lua"), atomically: true, encoding: .utf8)
-        try lua.write(to: base.appending(path: "\(sha).lua"), atomically: true, encoding: .utf8)
-        try change(nvim)
-        // Git's own names for the files, to check Pluto's against.
-        let g = Process()
-        let o = Pipe()
-        let q = nvim.appending(path: "runtime/queries")
-        let files = try fm.subpathsOfDirectory(atPath: q.path).filter { $0.hasSuffix(".scm") }
-        g.executableURL = URL(filePath: "/usr/bin/git")
-        g.currentDirectoryURL = q
-        g.arguments = ["hash-object", "--no-filters"] + files
-        g.standardOutput = o
-        try g.run()
-        let names = String(decoding: o.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n")
-            .map(String.init)
-        XCTAssertEqual(names.count, files.count)
-        try JSONSerialization.data(withJSONObject: ["tree": zip(files, names).map { ["path": $0, "sha": $1] }]).write(
-            to: base.appending(path: "\(sha).json"))
-        try "{\"sha\": \"\(sha)\"}".write(to: base.appending(path: "latest"), atomically: true, encoding: .utf8)
-        try tar(["-czf", base.appending(path: "\(sha).tar.gz").path, "-C", base.path, "nvim"])
-        Grammars.source = .init(
-            latest: "file://\(base.path)/latest", list: "file://\(base.path)/*.lua", tree: "file://\(base.path)/*.json",
-            archive: "file://\(base.path)/*.tar.gz")
+        func inside(_ l: inout [String: Any], _ k: String, _ f: (inout [String: Any]) -> Void) {
+            var o = l[k] as! [String: Any]
+            f(&o)
+            l[k] = o
+        }
+        XCTAssertEqual(try toml { _ in }, [])
+        for k in ["name", "extensions", "indent", "pairs", "icon", "grammar", "queries", "example"] {
+            XCTAssertEqual(try toml { $0[k] = nil }, ["languages.toml.\(k) is missing"])
+        }
+        for k in ["url", "revision", "files", "function"] {
+            XCTAssertEqual(
+                try toml { inside(&$0, "grammar") { $0[k] = nil } }.first, "languages.toml.grammar.\(k) is missing")
+        }
+        XCTAssertEqual(try toml { $0["extention"] = 1 }, ["languages.toml.extention is not a field Pluto knows"])
+        XCTAssertEqual(try toml { $0["prose"] = 1 }, ["languages.toml.prose must be true or false"])
+        XCTAssertEqual(
+            try toml { $0["extensions"] = ["toml", "rs"] },
+            ["languages.toml: the extension “rs” is already used by languages.rust"])
+        for (k, bad) in [
+            ("url", "https://example.com/a/b"), ("revision", "main"), ("folder", "../a"), ("function", "a()"),
+        ] {
+            let m = try toml { inside(&$0, "grammar") { $0[k] = bad } }
+            XCTAssertEqual(m.count, 1)
+            XCTAssertTrue(m[0].hasPrefix("languages.toml.grammar.\(k) must be"), m[0])
+        }
+        XCTAssertEqual(
+            try toml { inside(&$0, "queries") { $0["folds"] = ["http://a.b/c.scm"] } },
+            ["languages.toml.queries.folds has an address that is not https: http://a.b/c.scm"])
+        XCTAssertEqual(
+            try toml { l in
+                var s = l["servers"] as! [[String: Any]]
+                s[0]["commands"] = [["other"]]
+                l["servers"] = s
+            },
+            ["languages.toml.servers: oxfmt is described differently in languages.css, but one copy of it serves both"])
+        XCTAssertThrowsError(try LanguageFile(Data("{".utf8)))
+        // A list for a newer Pluto can have more in it.
+        let more = Data(#"{"languages": {}, "new": 1}"#.utf8)
+        XCTAssertThrowsError(try LanguageFile(more))
+        XCTAssertNoThrow(try LanguageFile(more, lenient: true))
     }
-    private func local(_ l: [String]) -> [String] {
-        var l = l
-        l[1] = "file://\(dir.path)/github/\(l[1].components(separatedBy: "/").last!)"
-        return l
+
+    /// Stands in for GitHub: grammars made from the ones that were downloaded for the tests, served from disk.
+    private func publish(_ ids: [String], query: String = "", breaks: Bool = false) throws {
+        let fm = FileManager.default
+        let base = dir.appending(path: "github")
+        try fm.createDirectory(at: base, withIntermediateDirectories: true)
+        var j = try JSONSerialization.jsonObject(with: Data(contentsOf: Self.list)) as! [String: Any]
+        var all = j["languages"] as! [String: Any]
+        for id in ids {
+            var l = all[id] as! [String: Any]
+            func local(_ p: String, _ part: inout [String: Any]) throws {
+                let real = try XCTUnwrap(Grammars.folder(p)).resolvingSymlinksInPath()
+                let repo = base.appending(path: "g-\(p)")
+                var g = part["grammar"] as! [String: Any]
+                let name = g["function"] as! String
+                try fm.createDirectory(at: repo.appending(path: "src"), withIntermediateDirectories: true)
+                try """
+                #include <dlfcn.h>
+                void *\(name)(void) {
+                  void *h = dlopen("\(real.path)/parser.dylib", RTLD_NOW);
+                  return ((void *(*)(void))dlsym(h, "\(name)"))();
+                }
+                """.write(to: repo.appending(path: "src/parser.c"), atomically: true, encoding: .utf8)
+                let archive = base.appending(path: "g-\(p)/archive/\(g["revision"]!).tar.gz")
+                try fm.createDirectory(at: archive.deletingLastPathComponent(), withIntermediateDirectories: true)
+                let t = try Process.run(
+                    URL(filePath: "/usr/bin/tar"),
+                    arguments: ["-czf", archive.path, "-C", base.path, "g-\(p)/src"])
+                t.waitUntilExit()
+                g["url"] = "file://\(repo.path)"
+                g["folder"] = nil
+                g["generate"] = nil
+                g["files"] = ["src/parser.c"]
+                part["grammar"] = g
+                var q: [String: [String]] = [:]
+                for k in LanguageFile.queryKinds {
+                    let f = real.appending(path: "\(k).scm")
+                    if fm.fileExists(atPath: f.path) { q[k] = ["file://\(f.path)"] }
+                }
+                q["highlights"]!.append(breaks ? "((string) @string (#new-rule? @string))" : "; \(query)")
+                part["queries"] = q
+            }
+            try local(id, &l)
+            if var parts = l["parts"] as? [String: Any] {
+                for p in parts.keys {
+                    var x = parts[p] as! [String: Any]
+                    try local(p, &x)
+                    parts[p] = x
+                }
+                l["parts"] = parts
+            }
+            all[id] = l
+        }
+        j["languages"] = all
+        try JSONSerialization.data(withJSONObject: j).write(to: base.appending(path: "languages.json"))
+        Grammars.address = base.appending(path: "languages.json")
     }
     private func check() -> String? {
         var done = false
@@ -80,177 +130,173 @@ extension AppTests {
             error = $0
             done = true
         }
-        XCTAssertTrue(spin(60) { done })
+        XCTAssertTrue(spin(20) { done })
         return error
     }
-    private func finishInstalling() { XCTAssertTrue(spin(280) { Toolbox.shared.installing.isEmpty }) }
+    private func finishInstalling() { XCTAssertTrue(spin(60) { Toolbox.shared.installing.isEmpty }) }
+    /// Takes languages away until the test is over, as if they had never been downloaded.
+    private func without(_ ids: [String], _ body: () throws -> Void) throws {
+        let fm = FileManager.default
+        func at(_ id: String) -> URL { Toolbox.folder.appending(path: Grammars.prefix + id) }
+        let links = try ids.map { ($0, try fm.destinationOfSymbolicLink(atPath: at($0).path)) }
+        for id in ids {
+            try fm.removeItem(at: at(id))
+            Grammars.forget(id)
+        }
+        defer {
+            for (id, to) in links {
+                State.shared.accept(Grammars.prefix + id)
+                Toolbox.shared.forget(failure: [Grammars.prefix + id])
+                try? fm.removeItem(at: at(id))
+                Grammars.forget(id)
+                try? fm.createSymbolicLink(atPath: at(id).path, withDestinationPath: to)
+                Grammars.updated(Grammars.prefix + id)
+            }
+            Grammars.address = Grammars.ownAddress
+            Grammars.forgetNewest()
+        }
+        try body()
+    }
+
+    func testFirstDownload() throws {
+        Toolbox.shared.usePath(Self.shellPath)
+        try publish(["json", "markdown", "css"])
+        try without(["json", "markdown", "css"]) {
+            XCTAssertNil(check())
+            try write("a.json", "{ \"a\": [true] }\n")
+            let e = open("a.json")
+            func colour() -> NSColor? {
+                e.colour()
+                return e.document.storage.attribute(.foregroundColor, at: 9, effectiveRange: nil) as? NSColor
+            }
+            // Plain text until then, and one question, about this language only.
+            XCTAssertNil(e.document.tree)
+            XCTAssertNotEqual(colour(), Theme.keyword)
+            XCTAssertEqual(Grammars.offer(e.document), .install(["grammar-json"]))
+            XCTAssertEqual(
+                Grammars.question(["grammar-json"]),
+                "Download highlighting for JSON? Pluto gets the source from GitHub and compiles it on this Mac.")
+            XCTAssertEqual(Grammars.state("json").text, "Not downloaded")
+            XCTAssertEqual(Grammars.state("json").button, "Download")
+            let notes = open("notes.md")
+            XCTAssertFalse(notes.live.isOn)
+            Grammars.decline(["json"])
+            XCTAssertNil(Grammars.offer(e.document))
+            // No longer declined once the settings are used. It works at once in what is open.
+            Grammars.state("json").action()
+            XCTAssertNil(Grammars.offer(e.document))
+            finishInstalling()
+            XCTAssertEqual(Toolbox.shared.failures, [:])
+            XCTAssertNotNil(e.document.tree)
+            open("a.json")
+            XCTAssertTrue(spin { colour() !== Theme.plain }, "\(String(describing: colour()))")
+            XCTAssertEqual(Grammars.state("json").text, "Downloaded")
+            XCTAssertNil(Grammars.offer(e.document))
+            // Both of Markdown's come together, and live Markdown starts by itself.
+            Grammars.install(["markdown"])
+            finishInstalling()
+            XCTAssertNotNil(Grammars.grammar("markdown_inline"))
+            XCTAssertTrue(spin { notes.live.isOn })
+            // Code in another language is asked about in the file that has it.
+            try write("c.md", "# A\n\n```css\na { b: c }\n```\n\n```json\n{}\n```\n")
+            let c = open("c.md")
+            XCTAssertTrue(
+                spin {
+                    c.colour()
+                    return Grammars.offer(c.document) == .install(["grammar-css"])
+                }, "\(String(describing: Grammars.offer(c.document)))")
+            Grammars.decline(["css"])
+            XCTAssertNil(Grammars.offer(c.document))
+        }
+        XCTAssertNotNil(Language.named("css")!.grammar)
+    }
 
     func testGrammarUpdates() throws {
-        guard downloads == nil else { throw XCTSkip("it would delete the grammars in the folder") }
         let box = Toolbox.shared
-        let fm = FileManager.default
-        let old = Grammars.source
         box.usePath(Self.shellPath)
         XCTAssertNotNil(Grammars.checker)
-        defer {
-            Grammars.source = old
-            Grammars.updates = [:]
-            for id in Grammars.languages {
-                try? fm.removeItem(at: Toolbox.folder.appending(path: Grammars.prefix + id))
-            }
-        }
-        let all = Language.all.map(\.id)
-        let rust = open("src/main.rs").document
-        let notes = open("notes.md").document
         try write("a.json", "{}\n")
         let json = open("a.json").document
-        // Nothing is newer than what Pluto came with, so it asks nothing.
-        try neovim(all, "a1")
-        XCTAssertNil(check())
-        XCTAssertEqual(Grammars.updates, [:])
-        XCTAssertNil(Grammars.offer(rust))
-        XCTAssertEqual(Grammars.state("rust").text, "Came with Pluto")
-        // Two languages changed. Each is asked about where one of its files is open.
-        let changed = ["json", "markdown", "markdown_inline"]
-        try neovim(all, "b2", pin: { changed.contains($0[0]) ? self.local($0) : $0 })
-        XCTAssertNil(check())
-        XCTAssertEqual(Set(Grammars.updates.keys), ["json", "markdown"])
-        XCTAssertNil(Grammars.offer(rust))
-        XCTAssertNil(Grammars.offer(nil))
-        XCTAssertEqual(Grammars.offer(json), .install(["grammar-json"]))
-        XCTAssertEqual(Grammars.offer(notes), .install(["grammar-markdown"]))
-        XCTAssertTrue(Grammars.question("grammar-json").hasPrefix("Update highlighting for JSON?"))
-        if Self.shots != nil {
-            open("notes.md")
-            both("g-offer")
-            Grammars.updates["latex"] = .init(id: "x", version: "x", generate: true)
-            try write("a.tex", "\\section{A}\n")
-            open("a.tex")
-            both("g-offer-latex")
-            let s = SettingsWindow.shared
-            s.show()
-            both("g-general", s)
-            s.tabs.selectedTabViewItemIndex = 1
-            both("g-languages", s)
-            s.close()
-            Grammars.updates["latex"] = nil
-        }
-        Settings.updateGrammars = false
-        XCTAssertNil(Grammars.offer(json))
-        XCTAssertFalse(try Settings.read(Settings.write(Settings.values)).updateGrammars)
-        Settings.updateGrammars = true
-        // Saying no is about this version of this language.
-        Grammars.decline("json")
-        XCTAssertNil(Grammars.offer(json))
-        XCTAssertNotNil(Grammars.offer(notes))
-        XCTAssertNil(check())
-        XCTAssertNil(Grammars.offer(json))
-        Grammars.update("markdown")
-        XCTAssertNil(Grammars.offer(notes))
-        XCTAssertEqual(Grammars.name("grammar-markdown"), "the Markdown grammar")
-        finishInstalling()
-        XCTAssertEqual(box.failures, [:])
-        XCTAssertNil(Grammars.offer(notes))
-        XCTAssertTrue(Grammars.state("markdown").text.hasPrefix("Updated."))
-        let one = try XCTUnwrap(Grammars.installed("markdown"))
-        for p in Grammars.parts("markdown") {
-            XCTAssertNotNil(Grammars.load(one, p))
-            XCTAssertNil(Grammars.problem(one, p))
-        }
-        XCTAssertNil(Grammars.installed("json"))
-        XCTAssertNil(check())
-        XCTAssertEqual(Set(Grammars.updates.keys), ["json"], "Markdown is current now")
-        // The next version of a declined language is asked about again. This one can't be used, so nothing changes.
-        try neovim(all, "c3", pin: { changed.contains($0[0]) ? self.local($0) : $0 }) { n in
-            for (l, s) in [("json", "((string) @string (#new-rule? @string))\n"), ("ecma", "\n; changed\n")] {
-                let u = n.appending(path: "runtime/queries/\(l)/highlights.scm")
-                try (String(contentsOf: u, encoding: .utf8) + s).write(to: u, atomically: true, encoding: .utf8)
+        let rust = open("src/main.rs").document
+        try publish(["json"], query: "one")
+        try without(["json"]) {
+            XCTAssertNil(check())
+            Grammars.install(["json"])
+            finishInstalling()
+            XCTAssertEqual(box.failures, [:])
+            let first = try XCTUnwrap(Grammars.installed("json"))
+            let used = Grammars.grammar("json")
+            XCTAssertNil(check())
+            XCTAssertNil(Grammars.offer(json), "nothing is newer")
+            // Only the language that changed is asked about.
+            try publish(["json"], query: "two")
+            XCTAssertNil(check())
+            XCTAssertTrue(Grammars.hasUpdate("json"))
+            XCTAssertNil(Grammars.offer(rust))
+            XCTAssertNil(Grammars.offer(nil))
+            XCTAssertEqual(Grammars.offer(json), .install(["grammar-json"]))
+            XCTAssertTrue(Grammars.question(["grammar-json"]).hasPrefix("Update highlighting for JSON?"))
+            Settings.updateGrammars = false
+            XCTAssertNil(Grammars.offer(json))
+            XCTAssertFalse(try Settings.read(Settings.write(Settings.values)).updateGrammars)
+            Settings.updateGrammars = true
+            // Saying no is about this version.
+            Grammars.decline(["json"])
+            XCTAssertNil(Grammars.offer(json))
+            XCTAssertNil(check())
+            XCTAssertNil(Grammars.offer(json))
+            XCTAssertEqual(Grammars.state("json").text, "Update available")
+            // The next one can't be used, so nothing changes.
+            try publish(["json"], breaks: true)
+            XCTAssertNil(check())
+            XCTAssertNotNil(Grammars.offer(json))
+            Grammars.install(["json"])
+            finishInstalling()
+            guard case .failed(["grammar-json"], let why)? = Grammars.offer(json) else {
+                return XCTFail("\(String(describing: Grammars.offer(json)))")
             }
+            XCTAssertTrue(why.contains("#new-rule?"), why)
+            XCTAssertTrue(Grammars.state("json").text.hasPrefix("Updating failed: "), Grammars.state("json").text)
+            XCTAssertEqual(Grammars.installed("json"), first)
+            // A good one is used from the next start, since open files hold on to the old one.
+            try publish(["json"], query: "three")
+            XCTAssertNil(check())
+            Grammars.install(["json"])
+            finishInstalling()
+            XCTAssertNotEqual(Grammars.installed("json"), first)
+            XCTAssertEqual(Grammars.grammar("json"), used)
+            XCTAssertEqual(Grammars.state("json").text, "Updated. Used from Pluto’s next start.")
+            XCTAssertNil(Grammars.offer(json))
+            // No connection, or something else than a list: what was known stays.
+            Grammars.address = URL(filePath: "/nowhere")
+            XCTAssertNotNil(check())
+            try "<html>".write(to: dir.appending(path: "x"), atomically: true, encoding: .utf8)
+            Grammars.address = dir.appending(path: "x")
+            XCTAssertNotNil(check())
+            XCTAssertFalse(Grammars.hasUpdate("json"))
         }
-        XCTAssertNil(check())
-        XCTAssertEqual(
-            Set(Grammars.updates.keys), ["json", "javascript", "typescript", "tsx"],
-            "a change in shared queries reaches all that use them")
-        XCTAssertNotNil(Grammars.offer(json))
-        Grammars.update("json")
-        finishInstalling()
-        guard case .failed(["grammar-json"], let why)? = Grammars.offer(json) else {
-            return XCTFail("\(String(describing: Grammars.offer(json)))")
-        }
-        XCTAssertTrue(why.contains("#new-rule?"), why)
-        XCTAssertNil(Grammars.installed("json"))
-        Grammars.decline("json")
-        XCTAssertNil(Grammars.offer(json))
-        XCTAssertTrue(Grammars.state("json").update)
-        // No connection.
-        Grammars.source.latest = "file:///nowhere"
-        XCTAssertNotNil(check())
-        XCTAssertNotNil(Grammars.updates["json"], "what was known stays")
         // Versions that Pluto twice did not survive are set aside, until one of them changes.
         XCTAssertTrue(Grammars.mayUse("x 1"))
         XCTAssertTrue(Grammars.mayUse("x 1"))
         XCTAssertFalse(Grammars.mayUse("x 1"))
         XCTAssertTrue(Grammars.mayUse("x 2"))
-    }
-    /// Every language, from GitHub or with PLUTO_GRAMMARS=local from the copies Pluto was built with. PLUTO_DOWNLOADS names an empty folder,
-    /// which keeps them. All other tests can then run on them with the same folder, and the next test checks that they do.
-    func testDownloadingGrammars() throws {
-        guard downloads != nil, let from = ProcessInfo.processInfo.environment["PLUTO_GRAMMARS"] else {
-            throw XCTSkip("no folder given")
-        }
-        Toolbox.shared.usePath(Self.shellPath)
-        if from == "local" { try neovim(Language.all.map(\.id), "a1", pin: local) }
-        XCTAssertNil(check())
-        print("DBG newer than Pluto’s:", Grammars.updates.keys.sorted())
-        let j = JSON(
-            data: Data(
-                (Core.take(
-                    pluto_grammar_versions(Grammars.source.latest, Grammars.source.list, Grammars.source.tree, "rust"))
-                    ?? "").utf8))
-        let version = try XCTUnwrap(j.version.string)
-        let one = ProcessInfo.processInfo.environment["PLUTO_GRAMMAR"]
-        let generated = try String(
-            contentsOf: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../Grammars/pins.txt"),
-            encoding: .utf8
-        ).split(separator: "\n").filter { $0.hasSuffix(" generate") }.map { String($0.prefix { $0 != " " }) }
-        for id in Grammars.languages where one == nil || one == id {
-            let t = Date()
-            Grammars.updates[id] = .init(id: "x", version: version, generate: generated.contains(id))
-            Grammars.update(id)
-            finishInstalling()
-            print(
-                "DBG", id, Toolbox.shared.failures[Grammars.prefix + id] ?? "fine",
-                String(format: "%.1f s", Date().timeIntervalSince(t)))
-            XCTAssertNotNil(Grammars.installed(id))
-        }
-        XCTAssertEqual(Toolbox.shared.failures, [:])
-        if from != "local" {
-            XCTAssertNil(check())
-            XCTAssertEqual(Grammars.updates, [:], "all are current now")
-        }
-    }
-    func testNewerGrammarsAreUsed() throws {
-        guard let downloads, FileManager.default.fileExists(atPath: downloads + "/servers/grammar-rust/installed.json")
-        else { throw XCTSkip("no grammars given") }
-        XCTAssertEqual(Set(Grammars.loaded.keys), Set(Language.all.map(\.id)))
-        XCTAssertEqual(Grammars.state("rust").text, "Updated")
-        for l in Language.all {
-            XCTAssertNotEqual(l.grammar, l.builtIn)
-            XCTAssertNotNil(Grammars.queries(l.id, "highlights"))
-            XCTAssertNil(Grammars.queries(l.id, "symbols"))
-            XCTAssertNotNil(Syntax.query(l, "highlights"))
-        }
+        Grammars.settled()
+        XCTAssertTrue(Grammars.mayUse("x 1"))
+        Grammars.settled()
     }
     /// A grammar that crashes or hangs does so in the program that tries it out.
     func testBadGrammars() throws {
         func make(_ body: String) throws -> (Int32, String) {
             let f = dir.appending(path: "bad-\(UUID().uuidString)")
-            try FileManager.default.createDirectory(at: f, withIntermediateDirectories: true)
+            let to = f.appending(path: "json")
+            try FileManager.default.createDirectory(at: to, withIntermediateDirectories: true)
             try body.write(to: f.appending(path: "p.c"), atomically: true, encoding: .utf8)
+            try #"{"function": "tree_sitter_json", "example": "{}"}"#.write(
+                to: to.appending(path: "part.json"), atomically: true, encoding: .utf8)
             let c = try Process.run(
                 URL(filePath: "/usr/bin/xcrun"),
                 arguments: [
-                    "clang", "-w", "-dynamiclib", "-o", f.appending(path: "parser.dylib").path,
+                    "clang", "-w", "-dynamiclib", "-o", to.appending(path: "parser.dylib").path,
                     f.appending(path: "p.c").path,
                 ])
             c.waitUntilExit()
@@ -268,5 +314,20 @@ extension AppTests {
         XCTAssertEqual(old.0, 1)
         XCTAssertTrue(old.1.contains("could not be loaded"), old.1)
         XCTAssertEqual(try make("int other;").0, 1)
+    }
+    /// A newer grammar that calls something by another name is refused, since Pluto looks for it.
+    func testRenamedParts() throws {
+        let css = try XCTUnwrap(Grammars.installed("css"))
+        let json = try XCTUnwrap(Grammars.installed("json"))
+        XCTAssertNil(Grammars.problem(json, "json", inUse: json))
+        let f = dir.appending(path: "old")
+        try FileManager.default.createDirectory(at: f, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: css.appending(path: "css"), to: f.appending(path: "json"))
+        XCTAssertTrue(Grammars.problem(json, "json", inUse: f)?.hasPrefix("It no longer has ") ?? false)
+    }
+    func testIconsComeFromTheList() throws {
+        for l in Language.list.logos {
+            XCTAssertNotNil(NSImage(contentsOf: Resources.icons.appending(path: "\(l.name).svg")), l.name)
+        }
     }
 }

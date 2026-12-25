@@ -64,7 +64,10 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 - ⌘-click or F12 for definitions, ⌃− and ⌃⇧− for history. Several definitions, references and the problems list open as editable excerpts. F2 rename, F8 next problem, ⇧⌘M problems, ⌘. actions. A lightbulb takes the place of the current line's number when it has a fix.
 - In the problems list, messages are in the grey line above each excerpt. The same mistake reported by two tools shows once.
 - Servers on PATH are used silently. Otherwise Pluto asks once in a bar above the code, then keeps its copy updated. If a toolchain is missing it says so and installs nothing. Pluto manages its own JavaScript runtime.
-- Grammars come with Pluto, so highlighting works offline. Once a day Pluto reads the list of versions and queries Neovim pins together, without downloading any of them. When a language has something newer, Pluto asks about that language, in the same bar, when one of its files is open. If the user agrees, it downloads the source from GitHub, compiles it here with Apple's compiler, and tries it in a separate process. Not Now applies to that version only, so the next one is asked about again. An update that fails changes nothing, and the bar says why. New grammars are used from Pluto's next start. If Pluto quits unexpectedly twice in a row, it uses its own grammars until one of the updated ones changes. Markdown's two grammars are updated together. LaTeX and Swift also need the `tree-sitter` program, which Pluto installs with the update if it is not on PATH, and the bar says so. New languages need a rebuild.
+- Everything about a language is in [languages.json](../languages.json): [adding a language](adding-a-language.md) explains it. The build stops at a mistake in it, and downloads the icons it names.
+- Grammars and their queries are downloaded, none comes with Pluto. When a file's language is missing, Pluto asks about it in the same bar, before it asks about servers. Until then the file is plain text. If the user agrees, Pluto downloads the source from GitHub, compiles it here with Apple's compiler, tries it in a separate process, and uses it at once in every open file. Not Now holds until the user downloads it in the settings. LaTeX and Swift also need the `tree-sitter` program, which Pluto installs with them if it is not on PATH, and the bar says so.
+- Code in another language, such as a block in Markdown or a script in HTML, is asked about when it is on screen, in one question that names every missing language.
+- Once a day Pluto reads the newest `languages.json` from its repository, without downloading anything it names. When a language changed there, Pluto asks about it when one of its files is open. Not Now applies to that version only. An update that fails changes nothing, and the bar says why. Updates are used from Pluto's next start. If Pluto quits unexpectedly twice in a row, it turns downloaded highlighting off until one of the grammars changes or the user turns it on in the settings. Markdown's two grammars always change together. New languages, servers and icons need a rebuild.
 - Each project folder must be trusted, exactly that folder, before servers run or remote images load.
 
 ## Snippets
@@ -107,7 +110,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 ## Settings and command line
 
-- A settings window. General: theme, font size, inlay hints, and whether Pluto looks for highlighting updates. Languages: extensions, server path, options and on/off, format on save, and the state of its highlighting with a button to update it.
+- A settings window. General: theme, font size, inlay hints, and whether Pluto looks for highlighting updates. Languages: extensions, server path, options and on/off, format on save, and the state of its highlighting with a button to download or update it.
 - Stored in `~/.config/pluto/settings.json`, applied immediately when edited by hand; mistakes keep the last working settings. Everything else is set in the source.
 - `pluto <folder>`, `pluto <file>:22`, `--wait`. Installed to `~/.local/bin/pluto`, offering to open the shell's rc file if that is not on PATH.
 
@@ -135,8 +138,6 @@ Servers, which may be several for one language:
 
 superhtml always indents with tabs. texlab formats only when `latexindent` is installed. marksman resolves links between files only in a project that uses git or has a `.marksman.toml`. CSS and JSON come from the `vscode-langservers-extracted` package.
 
-To run the tests on freshly compiled grammars: run `testDownloadingGrammars` with `PLUTO_DOWNLOADS` set to an empty folder and `PLUTO_GRAMMARS=github`, or `PLUTO_GRAMMARS=local` to use the sources in `Grammars/repos`. Then run the others with the same `PLUTO_DOWNLOADS`.
-
 To try the servers Pluto downloads: run `testDownloading`, then the `testOwn…` tests, with `PLUTO_DOWNLOADS` set to an empty folder and `PLUTO_KINDS` naming the servers.
 
 ## Build order
@@ -148,7 +149,7 @@ To try the servers Pluto downloads: run `testDownloading`, then the `testOwn…`
 
 ## Tests
 
-`scripts/test.sh` runs everything. GitHub runs it on the `xcode-27` runner for every push and pull request (`.github/workflows/tests.yml`), with the newest Xcode 27 there, `rust-analyzer` from rustup, and the grammars and Rust packages cached.
+`scripts/test.sh` runs everything. GitHub runs it on the `xcode-27` runner for every push and pull request (`.github/workflows/tests.yml`), with the newest Xcode 27 there, `rust-analyzer` from rustup, and the grammars, icons and Rust packages cached. It first downloads the languages and icons in `languages.json` to `build`, and later only what changed there.
 
 ## Bundled components
 

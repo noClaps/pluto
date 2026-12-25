@@ -202,22 +202,3 @@ unsafe extern "C" fn pluto_install(
         });
     result.err().map_or(std::ptr::null_mut(), give)
 }
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn pluto_grammar_versions(
-    latest: *const c_char,
-    list: *const c_char,
-    tree: *const c_char,
-    languages: *const c_char,
-) -> *mut c_char {
-    let languages: Vec<&str> = unsafe { text(languages) }.split(',').collect();
-    json(
-        &crate::grammars::versions(
-            unsafe { text(latest) },
-            unsafe { text(list) },
-            unsafe { text(tree) },
-            &languages,
-        )
-        .unwrap_or_else(|e| serde_json::json!({ "error": e })),
-    )
-}

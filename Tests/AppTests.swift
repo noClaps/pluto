@@ -16,11 +16,25 @@ final class AppTests: XCTestCase {
         Unseen.start()
         LiveMarkdown.isDragging = { false }
     }
-    override func setUpWithError() throws {
-        if let downloads, FileManager.default.fileExists(atPath: downloads + "/servers/grammar-rust/installed.json") {
-            Grammars.countsStarts = false
-            XCTAssertEqual(Grammars.loaded.count, Language.all.count, "the grammars in the folder are used")
+    static let repo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    /// The ones scripts/test.sh downloaded.
+    private static func useGrammars() throws {
+        guard Grammars.countsStarts else { return }
+        Grammars.countsStarts = false
+        let fm = FileManager.default
+        let from = repo.appending(path: "build/grammars")
+        try fm.createDirectory(at: Toolbox.folder, withIntermediateDirectories: true)
+        for n in try fm.contentsOfDirectory(atPath: from.path) where n.hasPrefix(Grammars.prefix) {
+            let to = Toolbox.folder.appending(path: n)
+            if !fm.fileExists(atPath: to.path) {
+                try fm.createSymbolicLink(at: to, withDestinationURL: from.appending(path: n))
+            }
         }
+        Grammars.load()
+        for l in Language.all { XCTAssertNotNil(l.grammar, "\(l.id) is missing. scripts/test.sh downloads it.") }
+    }
+    override func setUpWithError() throws {
+        try Self.useGrammars()
         if ProcessInfo.processInfo.environment["PLUTO_SPEED"] == nil { Document.patience = 2 }  // so that colours are there right after an edit
         dir = URL(filePath: NSTemporaryDirectory()).appending(path: "pluto-test-\(UUID().uuidString)")
             .resolvingSymlinksInPath()
@@ -559,7 +573,7 @@ final class AppTests: XCTestCase {
         type(v, "/* x */ struct A; ")
         XCTAssertTrue(
             spin(3) {
-                let s = Syntax(d.language!)
+                let s = Syntax(d.language!)!
                 s.parse(d.text)
                 let r = NSRange(location: 0, length: 4000)
                 return d.tree!.colours(in: r, of: d.text, lines: d.lines).map(\.0)
@@ -1637,7 +1651,7 @@ final class AppTests: XCTestCase {
     }
     func testEveryLanguageColours() throws {
         for l in Language.all {
-            let s = Syntax(l)
+            let s = Syntax(l)!
             let t = "a = \"b\" # // <p>1</p>\n" as NSString
             s.parse(t)
             _ = s.colours(in: .init(location: 0, length: t.length), of: t, lines: LineIndex(t))

@@ -181,11 +181,11 @@ private struct Languages: View {
                         let g = Grammars.state(l.id)
                         HStack(spacing: 8) {
                             Text(g.text).textSelection(.enabled)
-                            if g.update { Button("Update") { Grammars.update(l.id) }.controlSize(.small) }
+                            if let b = g.button { Button(b, action: g.action).controlSize(.small) }
                         }
                     }
                 }
-                ForEach(ServerKind.all.filter { $0.languages[l.id] != nil }, id: \.id) {
+                ForEach(l.servers.compactMap { ServerKind.named($0.name) }, id: \.id) {
                     ServerSection(model: model, kind: $0)
                 }
             }.disabled(model.mistake != nil)

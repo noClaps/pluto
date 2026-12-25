@@ -1,0 +1,73 @@
+name: Update languages
+
+on:
+  schedule:
+    - cron: "17 4 * * 1" # Mondays
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-languages
+
+jobs:
+  # Runs the new grammars' code, so it cannot write to the repository.
+  update:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    outputs:
+      changed: ${{ steps.changes.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Build
+        run: |
+          cargo build --release --quiet --manifest-path core/Cargo.toml
+          swift build --build-tests
+
+      - name: Update languages.json
+        run: scripts/update-languages.py
+        env:
+          PLUTO_WORKERS: 2
+
+      - name: See what changed
+        id: changes
+        run: |
+          bunx oxfmt@0.84.0 languages.json
+          git diff -- languages.json > update.patch
+          if [ -s update.patch ]; then echo changed=true >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/upload-artifact@v7
+        if: steps.changes.outputs.changed
+        with:
+          name: update
+          path: update.patch
+
+  commit:
+    needs: update
+    if: needs.update.outputs.changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: update
+          path: ${{ runner.temp }}
+
+      - name: Commit
+        run: |
+          git apply --index --include=languages.json "$RUNNER_TEMP/update.patch"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update languages'
+          git push

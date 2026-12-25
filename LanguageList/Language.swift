@@ -1,0 +1,89 @@
+import CryptoKit
+import Foundation
+
+/// Everything Pluto knows about one kind of file, from its entry in `languages.json`.
+public struct Language {
+    public let id: String
+    public var name = "", extensions: [String] = [], filenames: [String] = [], aliases: [String] = []
+    public var lineComment: String?, blockComment: (String, String)?
+    /// Prose wraps, keeps trailing spaces where they mean something, and does not pair apostrophes.
+    public var prose = false
+    public var tabs = false, indent = 4
+    /// Characters that close themselves when typed.
+    public var pairs = ""
+    public var closesTags = false
+    /// Its own grammar, then others that only work together with it. Those are languages without a name.
+    public var parts: [Part] = []
+    public var servers: [LanguageServer] = []
+
+    /// Stands for what is downloaded for it, so that two lists can be compared.
+    public var version: String {
+        let s = parts.map(\.source)
+        let d =
+            (try? JSONSerialization.data(withJSONObject: s, options: [.sortedKeys, .withoutEscapingSlashes])) ?? .init()
+        return SHA256.hash(data: d).prefix(6).map { String(format: "%02x", $0) }.joined()
+    }
+    /// Whether the grammar comes without its parser, which the tree-sitter program then makes.
+    public var generates: Bool { parts.contains(where: \.generate) }
+}
+
+/// One grammar with the queries written for it.
+public struct Part {
+    public let id: String
+    public var url = "", revision = "", folder = ".", files: [String] = [], function = "", generate = false
+    /// Addresses, and lines of queries that are written in the list itself.
+    public var queries: [String: [String]] = [:]
+    /// Text without mistakes, which a new grammar has to parse before it is used.
+    public var example = ""
+    public var source: [String: Any] {
+        [
+            "id": id, "url": url, "revision": revision, "folder": folder, "files": files, "function": function,
+            "generate": generate, "queries": queries,
+        ]
+    }
+}
+
+/// How one language uses a server.
+public struct LanguageServer {
+    public enum Install: Equatable {
+        case github(repository: String, file: String, program: String)
+        case npm(package: String, program: String)
+        case go(package: String, program: String)
+    }
+    public let name: String
+    /// The protocol's name for the language.
+    public var languageId = ""
+    /// Ways to start it when it is on PATH.
+    public var commands: [[String]] = []
+    /// Nil when it comes with a toolchain that Pluto does not install.
+    public var install: Install?, arguments: [String] = []
+    /// A program this needs, and what to tell the user when it is missing.
+    public var needs: (program: String, advice: String)?
+    /// Whether it formats this language, even where another server could.
+    public var formats = false
+    public var settings: [String: Any] = [:], options: [String: Any] = [:]
+    /// Where in its settings the user's options go. Without one they go at the top.
+    public var section: String?
+
+    /// What has to be the same wherever this server is listed, since one process serves all its languages.
+    var shared: String {
+        let a: [Any] = [
+            commands, String(describing: install), arguments, needs.map { [$0.program, $0.advice] } ?? [], settings,
+            options,
+            section ?? "",
+        ]
+        return (try? JSONSerialization.data(withJSONObject: a, options: .sortedKeys)).map {
+            String(decoding: $0, as: UTF8.self)
+        } ?? ""
+    }
+}
+
+/// A logo, drawn in its own colours unless there is one for that appearance.
+public struct FileLogo {
+    public enum Colour: Equatable {
+        case text
+        case rgb(Int)
+    }
+    public let name: String
+    public var url = "", light: Colour?, dark: Colour?, extensions: [String] = [], filenames: [String] = []
+}

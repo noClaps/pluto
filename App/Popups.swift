@@ -111,8 +111,7 @@ enum Markup {
                 .font: NSFont.monospacedSystemFont(ofSize: Settings.fontSize - 1, weight: .regular),
                 .foregroundColor: Theme.plain,
             ])
-        if let l, s.utf16.count < 20_000 {
-            let x = Syntax(l)
+        if let x = l.flatMap(Syntax.init), s.utf16.count < 20_000 {
             let t = s as NSString
             x.parse(t)
             for (r, c) in x.colours(in: .init(location: 0, length: t.length), of: t, lines: LineIndex(t)) {

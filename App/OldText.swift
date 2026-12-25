@@ -38,8 +38,7 @@ enum OldText {
             }
             let font = NSFont.monospacedSystemFont(ofSize: Settings.fontSize - 1, weight: .regular)
             let text = NSMutableAttributedString(string: old, attributes: [.font: font, .foregroundColor: Theme.plain])
-            if let l = editor?.document.language, old.utf16.count < 50_000 {
-                let s = Syntax(l)
+            if let s = editor?.document.language.flatMap(Syntax.init), old.utf16.count < 50_000 {
                 let t = old as NSString
                 s.parse(t)
                 for (r, c) in s.colours(in: .init(location: 0, length: t.length), of: t, lines: LineIndex(t)) {
