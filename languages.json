@@ -10,7 +10,8 @@
       },
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
       "icon": {
-        "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/bash/bash-original.svg"
+        "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/bash/bash-original.svg",
+        "dark": "text"
       },
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-bash",
@@ -1280,6 +1281,7 @@
   "icons": {
     "zsh": {
       "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/bash/bash-original.svg",
+      "dark": "text",
       "extensions": ["zsh"]
     },
     "docker": {
