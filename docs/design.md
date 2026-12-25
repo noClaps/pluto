@@ -139,6 +139,8 @@ Servers, which may be several for one language:
 
 superhtml always indents with tabs. texlab formats only when `latexindent` is installed. marksman resolves links between files only in a project that uses git or has a `.marksman.toml`. CSS and JSON come from the `vscode-langservers-extracted` package. bash-language-server runs shellcheck and shfmt itself, so Pluto offers those with it and starts it again once they are installed. Zsh files only have an icon.
 
+A file whose name does not say its language gets it from the program after `#!` on its first line: when it opens, when Return ends that line, and when it is saved. A language picked in the status bar stays.
+
 To try the servers Pluto downloads: run `testDownloading`, then the `testOwn…` tests, with `PLUTO_DOWNLOADS` set to an empty folder and `PLUTO_KINDS` naming the servers.
 
 ## Build order

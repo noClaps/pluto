@@ -22,7 +22,7 @@ pub struct Lang {
 
 static LANGUAGES: RwLock<Vec<Lang>> = RwLock::new(Vec::new());
 
-/// `names` are file extensions and whole file names, separated by commas.
+/// `names` are file extensions, whole file names, and interpreters after `#!`, separated by commas.
 ///
 /// # Safety
 /// `grammar` must be a `TSLanguage` that is never freed.
@@ -49,6 +49,30 @@ pub fn of(path: &Path) -> Option<Lang> {
         .find(|l| l.names.iter().any(|n| n == name))
         .or_else(|| all.iter().find(|l| !ext.is_empty() && l.names.contains(&ext)))
         .cloned()
+}
+/// The program that a first line like `#!/usr/bin/env python3` names, without its folder and version.
+pub fn interpreter(text: &str) -> Option<&str> {
+    let line = text.strip_prefix("#!")?.lines().next()?;
+    let mut words = line.split_whitespace();
+    let mut program = words.next()?.rsplit('/').next()?;
+    if program == "env" {
+        // Its options, and variables it sets, come first.
+        program = words
+            .find(|w| !w.starts_with('-') && !w.contains('='))?
+            .rsplit('/')
+            .next()?;
+    }
+    let program = program.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    (!program.is_empty()).then_some(program)
+}
+/// The language of a file whose name does not say it.
+pub fn by_interpreter(path: &Path) -> Option<Lang> {
+    use std::io::Read;
+    let mut start = Vec::new();
+    std::fs::File::open(path).ok()?.take(256).read_to_end(&mut start).ok()?;
+    let name = format!("#!{}", interpreter(&String::from_utf8_lossy(&start))?);
+    let all = LANGUAGES.read().unwrap();
+    all.iter().find(|l| l.names.contains(&name)).cloned()
 }
 
 impl ast_grep_core::Language for Lang {
@@ -425,5 +449,26 @@ impl Places<'_> {
             self.start += i + 1
         }
         (self.line, self.text[self.start..offset].encode_utf16().count())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::interpreter;
+    #[test]
+    fn interpreters() {
+        for (line, name) in [
+            ("#!/bin/bash\necho", Some("bash")),
+            ("#! /bin/sh -e\r\n", Some("sh")),
+            ("#!/usr/bin/env python3.12", Some("python")),
+            ("#!/usr/bin/env -S -i A=b uv run --script\n", Some("uv")),
+            ("#!/usr/bin/env\nbash", None),
+            ("#!\n/bin/bash", None),
+            ("\n#!/bin/bash", None),
+            ("#!/opt/7", None),
+            ("# a", None),
+        ] {
+            assert_eq!(interpreter(line), name, "{line}");
+        }
     }
 }

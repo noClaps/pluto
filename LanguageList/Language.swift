@@ -5,6 +5,8 @@ import Foundation
 public struct Language {
     public let id: String
     public var name = "", extensions: [String] = [], filenames: [String] = [], aliases: [String] = []
+    /// Programs whose name after `#!` says that a file is in this language.
+    public var interpreters: [String] = []
     public var lineComment: String?, blockComment: (String, String)?
     /// Prose wraps, keeps trailing spaces where they mean something, and does not pair apostrophes.
     public var prose = false

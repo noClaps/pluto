@@ -94,6 +94,11 @@ unsafe extern "C" fn pluto_add_language(id: *const c_char, names: *const c_char,
     unsafe { code::add(text(id), text(names), grammar) }
 }
 
+#[unsafe(no_mangle)]
+unsafe extern "C" fn pluto_interpreter(line: *const c_char) -> *mut c_char {
+    code::interpreter(unsafe { text(line) }).map_or(std::ptr::null_mut(), |s| give(s.into()))
+}
+
 #[derive(serde::Serialize)]
 struct Within {
     matches: Vec<search::Match>,

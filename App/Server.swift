@@ -406,8 +406,12 @@ final class Server {
         func documentMarksDidChange(_ d: Document) {}
     }
     func follow(_ d: Document) {
-        guard phase == .ready, let u = d.url, let l = kind.languages[d.language?.id ?? ""] else { return }
         let id = ObjectIdentifier(d)
+        guard phase == .ready, let u = d.url, let l = kind.languages[d.language?.id ?? ""] else {
+            // It was in a language of this server before.
+            if isFollowing(d) { close(id) }
+            return
+        }
         if let f = follows[id] {
             if f.document === d, f.url == u, f.language == l { return }
             close(id)

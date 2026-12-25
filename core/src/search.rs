@@ -150,7 +150,7 @@ pub fn run(root: &Path, request: &Request, found: &(dyn Fn(FileMatches) -> bool 
             let unsaved = request.unsaved.get(path);
             let matches = match code {
                 Some(finder) => (|| {
-                    let lang = code::of(entry.path())?;
+                    let lang = code::of(entry.path()).or_else(|| code::by_interpreter(entry.path()))?;
                     // Above 10 MB files are plain text only.
                     let text = match unsaved {
                         Some(t) => t.clone(),

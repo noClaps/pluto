@@ -5,6 +5,7 @@
       "extensions": ["sh", "bash"],
       "filenames": [".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".bash_aliases", ".profile"],
       "aliases": ["sh", "shell", "zsh"],
+      "interpreters": ["bash", "sh", "dash", "ksh"],
       "comment": {
         "line": "#"
       },
@@ -301,6 +302,7 @@
     "javascript": {
       "name": "JavaScript",
       "extensions": ["js", "mjs", "cjs", "jsx"],
+      "interpreters": ["node", "bun", "deno"],
       "comment": {
         "line": "//",
         "block": ["/*", "*/"]
@@ -679,6 +681,7 @@
       "name": "Python",
       "extensions": ["py", "pyi"],
       "aliases": ["py"],
+      "interpreters": ["python", "uv"],
       "comment": {
         "line": "#"
       },
@@ -743,6 +746,7 @@
     "rust": {
       "name": "Rust",
       "extensions": ["rs"],
+      "interpreters": ["rust-script", "cargo"],
       "comment": {
         "line": "//",
         "block": ["/*", "*/"]
@@ -801,6 +805,7 @@
     "swift": {
       "name": "Swift",
       "extensions": ["swift"],
+      "interpreters": ["swift"],
       "comment": {
         "line": "//",
         "block": ["/*", "*/"]
@@ -1033,6 +1038,7 @@
     "typescript": {
       "name": "TypeScript",
       "extensions": ["ts", "mts", "cts"],
+      "interpreters": ["ts-node", "tsx"],
       "comment": {
         "line": "//",
         "block": ["/*", "*/"]

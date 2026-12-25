@@ -38,6 +38,21 @@ final class Document {
             if (oldValue?.id == "markdown") != (language?.id == "markdown") { editors.forEach { $0.liveChanged() } }
         }
     }
+    /// The user picked it in the status bar, so the text no longer decides.
+    var languageChosen = false
+    private var firstLineChanged = false
+    /// Follows the file's name, or else its first line.
+    private func detectLanguage() {
+        firstLineChanged = false
+        guard !languageChosen, storage.length <= Self.plainTextLimit else { return }
+        let l = Language.of(url, text)
+        guard l?.id != language?.id else { return }
+        language = l
+        marksChanged(colours: true)
+        changed()
+        NotificationCenter.default.post(name: Self.languageChanged, object: self)
+    }
+    static let languageChanged = Notification.Name("PlutoLanguageChanged")
     private(set) var lines: LineIndex
     private(set) var isDirty = false
     var conflict = Conflict.none { didSet { if conflict != oldValue { changed() } } }
@@ -92,7 +107,7 @@ final class Document {
             ?? text.contains("\r\n")
         storage = NSTextStorage(string: text)
         lines = LineIndex(text as NSString)
-        language = saved.length > Self.plainTextLimit ? nil : Language.of(url)
+        language = saved.length > Self.plainTextLimit ? nil : Language.of(url, saved)
         // Parsed on another core while the text is laid out here.
         if let language, saved.length > 2000, saved.length < Self.atOnce, let s = Syntax(language) {
             ahead = Ahead(s.parsing(saved.copy() as! NSString), language.id)
@@ -112,6 +127,7 @@ final class Document {
         storage = NSTextStorage(string: text)
         lines = LineIndex(text as NSString)
         isDirty = !text.isEmpty
+        language = Language.of(nil, storage.string as NSString)
         Self.everyone.add(self)
     }
     static func read(_ url: URL) throws -> (String, String.Encoding) {
@@ -164,6 +180,10 @@ final class Document {
         }
         edited = (at(range.location), at(range.upperBound))
         version += 1
+        // Not while the line is still being typed, when `sh` may become anything.
+        if edited.start.line == 0, new.rangeOfCharacter(from: .newlines).location != NSNotFound {
+            firstLineChanged = true
+        }
         lines.edit(range, new)
         problems.edit(range, new)
         tokens.edit(range, new)
@@ -188,6 +208,7 @@ final class Document {
         replaced(range, with: string, from: source)
     }
     func finish() {
+        if firstLineChanged { detectLanguage() }
         if parsed { reparse() }
         let dirty =
             url == nil ? storage.length > 0 : !(storage.length == saved.length && text.isEqual(to: saved as String))
@@ -318,6 +339,7 @@ final class Document {
         saved = snapshot
         written = data
         isDirty = false
+        detectLanguage()
         conflict = .none
         changed()
     }
@@ -341,7 +363,8 @@ final class Document {
         url = new
         name = new.lastPathComponent
         Self.open[new] = Weak(document: self)
-        language = Language.of(new)
+        languageChosen = false
+        language = Language.of(new, text)
         (indentation, config) = Indentation.detect(text, url: new)
         try save()
         changed()
@@ -353,8 +376,8 @@ final class Document {
         url = new
         name = new.lastPathComponent
         Self.open[new] = Weak(document: self)
-        let l = Language.of(new)
-        if l?.id != language?.id { language = l }
+        languageChosen = false
+        detectLanguage()
         conflict = .none
         changed()
     }
@@ -374,13 +397,8 @@ final class Document {
         }
     }
     func extensionsChanged() {
-        if let url, storage.length <= Self.plainTextLimit {
-            let l = Language.of(url)
-            if l?.id != language?.id {
-                language = l
-                marksChanged(colours: true)
-            }
-        }
+        languageChosen = false
+        detectLanguage()
     }
     /// Saves without being asked, so never over a file that changed or disappeared meanwhile.
     func autosave() throws {

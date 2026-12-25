@@ -50,7 +50,7 @@ enum Core {
         }) where !l.prose && !l.name.isEmpty {
             guard let grammar = l.grammar else { continue }
             pluto_add_language(
-                l.id, ((Settings.language(l.id).extensions ?? l.extensions) + l.filenames).joined(separator: ","),
+                l.id, ((Settings.language(l.id).extensions ?? l.extensions) + l.filenames + l.interpreters.map { "#!" + $0 }).joined(separator: ","),
                 UnsafeRawPointer(grammar))
         }
     }

@@ -211,7 +211,7 @@ final class CodeTextView: TextView {
                     if let n = Int(mark.prefix { $0.isNumber }) { next = "\(n + 1)" + mark.drop { $0.isNumber } }
                     return .init(range: r, string: newline + lead + next)
                 }
-                if let mark = doc.language?.lineComment, trimmed.hasPrefix(mark),
+                if let mark = doc.language?.lineComment, trimmed.hasPrefix(mark), l > 0 || !before.hasPrefix("#!"),
                     let m = body.range(
                         of: "^" + NSRegularExpression.escapedPattern(for: mark) + "[/!]? ?", options: .regularExpression
                     )
@@ -233,7 +233,9 @@ final class CodeTextView: TextView {
                 let opens =
                     !text
                     && ("{[(".contains(last) && !last.isEmpty
-                        || (last == ":" && ["yaml", "python"].contains(doc.language?.id ?? "")))
+                        || (last == ":" && ["yaml", "python"].contains(doc.language?.id ?? ""))
+                        || (doc.language?.id == "bash"
+                            && trimmed.range(of: #"(^|;)\s*(then|do|else)$"#, options: .regularExpression) != nil))
                 let closes = ["{": "}", "[": "]", "(": ")"][last] == next && !next.isEmpty
                 let tag =
                     doc.language?.closesTags ?? false && last == ">" && next == "<"

@@ -632,6 +632,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         pop(m)
     }
     @objc private func setLanguage(_ i: NSMenuItem) {
+        activePane.tab?.document?.languageChosen = true
         activePane.tab?.document?.language = (i.representedObject as? String).flatMap { Language.named($0) }
         refreshStatus()
     }

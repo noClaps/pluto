@@ -9,6 +9,7 @@ The key, such as `toml`, is the language's id: a-z, 0-9 and `_`. Code blocks in 
 | `name` | What the menus call it |
 | `extensions` | In lowercase, without the dot |
 | `filenames` | Optional. Whole file names, such as `Cargo.lock` |
+| `interpreters` | Optional. Programs whose name after `#!` on the first line says that a file is in this language, without a version. Only counts where the file's name says nothing. |
 | `aliases` | Optional. Other names for it in Markdown's code blocks |
 | `comment` | Optional. `line`, such as `"#"`, and `block`, such as `["/*", "*/"]`, or one of them |
 | `pairs` | What closes itself when typed, such as `"()"` |
@@ -83,4 +84,4 @@ Behaviour that is new to Pluto. Today that is:
 - **Symbols and breadcrumbs:** `kinds` and `symbols(in:)` in `App/Syntax.swift` recognise declarations by the names the grammar gives them. Common names already work.
 - **Symbol search:** `defines` in `core/src/code.rs` does the same for project search.
 - **Pattern search:** `expando_char` in `core/src/code.rs` needs a letter for languages where `$` cannot be part of a name. `pattern` can wrap a pattern in a function if the language does not allow statements at the top of a file.
-- **Indentation:** a file keeps what it has, then follows its `.editorconfig`, then uses 4 spaces until a formatter writes something else. Return after a bracket indents. A language that starts blocks another way, like Python's colon, needs adding to the check in `App/CodeTextView.swift`.
+- **Indentation:** a file keeps what it has, then follows its `.editorconfig`, then uses 4 spaces until a formatter writes something else. Return after a bracket indents. A language that starts blocks another way, like Python's colon, or Bash's `then`, needs adding to the check in `App/CodeTextView.swift`.

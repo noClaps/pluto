@@ -97,6 +97,91 @@ final class AppTests: XCTestCase {
         }
     }
 
+    func testBashBlocks() throws {
+        for (before, after) in [
+            ("if true; then|", "if true; then\n    |"), ("  then|", "  then\n    |"), ("else|", "else\n    |"),
+            ("for i in 1 2; do |", "for i in 1 2; do \n    |"), ("while a\ndo|", "while a\ndo\n    |"),
+            ("a() {|", "a() {\n    |"), ("echo do|", "echo do\n|"), ("undo|", "undo\n|"), ("# then|", "# then\n# |"),
+            ("fi|", "fi\n|"), ("#!/bin/bash|", "#!/bin/bash\n|"), ("x\n#!a|", "x\n#!a\n#!|"),
+        ] {
+            let v = try rust(before, "\(UUID().uuidString).sh")
+            type(v, "\n")
+            XCTAssertEqual(shown(v), after)
+        }
+        let v = try rust("let then|", "then.rs")
+        type(v, "\n")
+        XCTAssertEqual(shown(v), "let then\n|", "only in Bash")
+    }
+    func testHashbang() throws {
+        func language(_ name: String, _ text: String) throws -> String? {
+            try write(name, text)
+            return open(name).document.language?.id
+        }
+        XCTAssertEqual(try language("one", "#!/bin/bash\necho a\n"), "bash")
+        XCTAssertEqual(try language("two", "#!/usr/bin/env python3\nprint(1)\n"), "python")
+        XCTAssertEqual(try language("three", "#!/usr/bin/env -S node --test\n"), "javascript")
+        XCTAssertEqual(try language("four.txt", "#!/bin/sh"), "bash")
+        XCTAssertEqual(try language("five.py", "#!/bin/bash\n"), "python", "the name comes first")
+        XCTAssertNil(try language("six", "#!/usr/bin/perl\n"))
+        XCTAssertNil(try language("seven", "echo\n#!/bin/bash\n"))
+        // While typing, once the line is finished.
+        try write("eight", "")
+        let e = open("eight")
+        type(e.textView, "#!/bin/bash")
+        XCTAssertNil(e.document.language)
+        type(e.textView, "\n")
+        XCTAssertEqual(e.document.language?.id, "bash")
+        XCTAssertEqual(e.textView.string, "#!/bin/bash\n")
+        type(e.textView, "if a; then\n")
+        XCTAssertEqual(e.textView.string, "#!/bin/bash\nif a; then\n    ")
+        // On saving, when no line was finished.
+        try write("nine", "")
+        let n = open("nine")
+        type(n.textView, "#!/usr/bin/env python3")
+        w.save(nil)
+        XCTAssertEqual(n.document.language?.id, "python")
+        // What the user picked stays.
+        n.document.languageChosen = true
+        n.document.language = nil
+        type(n.textView, "\n")
+        w.save(nil)
+        XCTAssertNil(n.document.language)
+        // Renaming to a name that says it.
+        try write("ten", "#!/bin/bash\n")
+        let t = open("ten").document
+        t.moved(to: dir.appending(path: "ten.py"))
+        XCTAssertEqual(t.language?.id, "python")
+        XCTAssertEqual(Document(untitled: "#!/bin/sh\n").language?.id, "bash")
+    }
+    /// A script without an extension takes part in everything its language has.
+    func testHashbangServersAndSearch() throws {
+        let i = w.intelligence!
+        Toolbox.shared.usePath("/nowhere")
+        defer {
+            State.shared.trust(dir, false)
+            Toolbox.shared.usePath(Self.shellPath)
+        }
+        i.trust(true)
+        try write("run", "")
+        let e = open("run")
+        XCTAssertNil(i.offer(e.document))
+        type(e.textView, "#!/usr/bin/env python3\n")
+        XCTAssertEqual(i.offer(e.document), .install(["ty", "ruff"]))
+        type(e.textView, "def greet():\npass\n")
+        w.save(nil)
+        var r = Core.Request()
+        r.query = "greet"
+        r.mode = "symbol"
+        r.scope = "definitions"
+        var found: [String] = []
+        XCTAssertNil(
+            Core.search(root: dir, r) { m in
+                found.append(m.path)
+                return true
+            })
+        XCTAssertEqual(found, ["run"])
+    }
+
     func testTyping() throws {
         var v = try rust("fn a() |")
         type(v, "{\nlet x = f(1")
@@ -1479,7 +1564,9 @@ final class AppTests: XCTestCase {
         try "#!/bin/sh\necho \"$PATH\" >> '\(seen)'\nexec /bin/cat > /dev/null\n".write(
             toFile: server, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: server)
-        func starts() -> [String] { disk("seen").split(separator: "\n").map(String.init) }
+        func starts() -> [String] {
+            ((try? String(contentsOfFile: seen, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        }
         box.usePath(bin.path + ":/usr/bin:/bin")
         XCTAssertTrue(spin(10) { starts().count == 1 })
         XCTAssertEqual(i.offer(d), .install(["shellcheck", "shfmt"]))

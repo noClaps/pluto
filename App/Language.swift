@@ -1,4 +1,5 @@
 import AppKit
+import PlutoCore
 @_exported import LanguageList
 
 extension Language {
@@ -20,5 +21,13 @@ extension Language {
                 ? nil
                 : all.first { Settings.language($0.id).extensions?.contains(e) ?? false }
                     ?? all.first { Settings.language($0.id).extensions == nil && $0.extensions.contains(e) })
+    }
+    /// By its name, or else by the program that its first line says to run it with.
+    static func of(_ url: URL?, _ text: NSString) -> Language? {
+        if let l = url.flatMap({ of($0) }) { return l }
+        guard text.length > 2, text.character(at: 0) == 35, text.character(at: 1) == 33 else { return nil }
+        let start = text.substring(to: min(text.length, 256))
+        guard let program = Core.take(pluto_interpreter(start)) else { return nil }
+        return all.first { $0.interpreters.contains(program) }
     }
 }

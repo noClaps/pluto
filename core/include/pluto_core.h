@@ -15,6 +15,7 @@ char *pluto_files_find(const PlutoFiles *files, const char *query, const char *r
 /// Lines count from 0 and columns are UTF-16. Return false to stop. The result is NULL or an error message.
 char *pluto_search(const char *root, const char *request, bool (*found)(void *, const char *), void *context);
 /// Tells the core about a language, so files with these extensions or names (comma-separated) can be searched by meaning.
+char *pluto_interpreter(const char *line);
 void pluto_add_language(const char *id, const char *names, const void *grammar);
 /// Symbol and Pattern matches in one text: {"matches": [...], "error": string | null}
 char *pluto_search_text(const char *text, const char *language, const char *request);

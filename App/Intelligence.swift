@@ -51,6 +51,12 @@ final class Intelligence {
                 self?.update()
                 self?.window.serversChanged()
             })
+        observers.append(
+            NotificationCenter.default.addObserver(forName: Document.languageChanged, object: nil, queue: nil) {
+                [weak self] _ in
+                self?.update()
+                self?.window.serversChanged()
+            })
         if trusted == true { Toolbox.shared.prepare() }
     }
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }

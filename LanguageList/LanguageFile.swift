@@ -52,6 +52,10 @@ public struct LanguageFile {
         l.extensions = f.words("extensions")
         l.filenames = f.words("filenames", optional: true)
         l.aliases = f.words("aliases", optional: true)
+        l.interpreters = f.words("interpreters", optional: true)
+        if l.interpreters.contains(where: { $0.contains("/") || ($0.last?.isNumber ?? true) }) {
+            f.wrong("interpreters", "must be names without a folder or a version")
+        }
         if l.extensions.contains(where: { $0.hasPrefix(".") || $0 != $0.lowercased() }) {
             f.wrong("extensions", "must be lowercase and without the dot")
         }
@@ -241,6 +245,7 @@ public struct LanguageFile {
         once("the id", languages.map { ($0.id, "languages.\($0.id)") } + others.map { ($0.name, "icons.\($0.name)") })
         once("the extension", named.flatMap { l in l.extensions.map { ($0, "languages.\(l.id)") } })
         once("the file name", named.flatMap { l in l.filenames.map { ($0, "languages.\(l.id)") } })
+        once("the interpreter", named.flatMap { l in l.interpreters.map { ($0, "languages.\(l.id)") } })
         once("the extension", others.flatMap { l in l.extensions.map { ($0, "icons.\(l.name)") } })
         once("the file name", others.flatMap { l in l.filenames.map { ($0, "icons.\(l.name)") } })
         var servers: [String: (String, String)] = [:]
