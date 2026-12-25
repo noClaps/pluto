@@ -5,7 +5,7 @@
 //  Created by Khan Winter on 4/24/25.
 //
 
-import Foundation
+import AppKit
 
 /// Represents partial parsing state for typesetting a line. Used once during typesetting and then discarded.
 /// Contains a few methods for appending data or popping the current line data.
@@ -26,13 +26,29 @@ struct TypesetContext {
     /// Tracks the current position when laying out runs
     var currentPosition: Int = 0
 
+    /// Where the current fragment starts, and how wide it may be.
+    var indent: CGFloat { (lines.isEmpty ? displayData.indent?.first : displayData.indent?.rest) ?? 0 }
+    var maxWidth: CGFloat {
+        guard let starts = displayData.indent else { return displayData.maxWidth }
+        let room = indent + starts.trailing > 0
+            ? max(40, displayData.maxWidth - indent - starts.trailing) : displayData.maxWidth
+        return starts.leading > 0 ? min(room, starts.column) : room
+    }
+    /// How far the text of the current fragment is moved, when it doesn't start at the left.
+    private var shift: CGFloat {
+        guard let leading = displayData.indent?.leading, leading > 0, maxWidth.isFinite else { return 0 }
+        var width = fragmentContext.width
+        if case .text(let line) = fragmentContext.contents.last?.data { width -= CTLineGetTrailingWhitespaceWidth(line) }
+        return max(0, (maxWidth - width) * leading * 2).rounded() / 2
+    }
+
     // MARK: - Fragment Context Modification
 
     /// Appends an attachment to the current ``fragmentContext``
     /// - Parameter attachment: The type-erased attachment to append.
     mutating func appendAttachment(_ attachment: AnyTextAttachment) {
         // Check if we can append this attachment to the current line
-        if fragmentContext.width + attachment.width > displayData.maxWidth {
+        if !fragmentContext.contents.isEmpty, fragmentContext.width + attachment.width > maxWidth {
             popCurrentData()
         }
         if let height = attachment.attachment.height {
@@ -49,6 +65,7 @@ struct TypesetContext {
         )
         fragmentContext.width += attachment.width
         currentPosition += attachment.range.length
+        if attachment.attachment.endsLine { popCurrentData() }
     }
 
     /// Appends a text range to the current ``fragmentContext``
@@ -78,13 +95,15 @@ struct TypesetContext {
         let blank = textHeight * (multiplier - 1) / 2
         let above = max(0, attachmentReach.above - (textHeight - fragmentContext.descent) - blank)
         let below = max(0, attachmentReach.below - fragmentContext.descent - blank)
+        let start = indent + shift
         let fragment = LineFragment(
             contents: fragmentContext.contents,
-            width: fragmentContext.width,
+            width: start + fragmentContext.width,
             height: max(textHeight + above + below, attachmentHeight / multiplier),
             descent: fragmentContext.descent + below,
             lineHeightMultiplier: multiplier
         )
+        fragment.indent = start
         if above + below > 0 && attachmentHeight <= fragment.height + 2 * blank {
             fragment.scaledHeight = fragment.height + 2 * blank
         }

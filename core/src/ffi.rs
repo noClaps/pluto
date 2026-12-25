@@ -1,7 +1,7 @@
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::Path;
 
-use crate::{code, files::Files, git, install, markdown, search, server::Server};
+use crate::{code, files::Files, git, install, search, server::Server};
 
 /// # Safety
 /// `text` must be null or a valid C string that outlives the call.
@@ -220,9 +220,4 @@ unsafe extern "C" fn pluto_grammar_versions(
         )
         .unwrap_or_else(|e| serde_json::json!({ "error": e })),
     )
-}
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn pluto_markdown(source: *const c_char) -> *mut c_char {
-    json(&markdown::render(unsafe { text(source) }))
 }

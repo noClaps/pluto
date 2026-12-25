@@ -292,7 +292,16 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         // Only touch what differs, because every change lays its line out again. Everything is read before anything is
         // written, because AppKit checks all attributes again on every read that follows a write.
         var changes: [(NSRange, NSColor)] = []
+        let hasTones = live.isOn
         func set(_ r: NSRange, _ c: NSColor) {
+            guard hasTones else { return put(r, c) }
+            // Quotes and what is dimmed have colours of their own.
+            storage.enumerateAttribute(.liveTone, in: r) { t, r, _ in
+                guard let t = t as? LiveTone, t.isForAll || c === Theme.plain else { return put(r, c) }
+                put(r, t.colour)
+            }
+        }
+        func put(_ r: NSRange, _ c: NSColor) {
             var at = r.location
             while at < r.upperBound {
                 var run = NSRange()
@@ -328,39 +337,13 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         applyFont()
         if !live.isWanted {
             live.refresh()
-            document.storage.removeAttribute(
-                .underlineStyle, range: .init(location: 0, length: document.storage.length))
-            document.storage.removeAttribute(
-                .strikethroughStyle, range: .init(location: 0, length: document.storage.length))
+            live.clear()
         }
         recolour()
     }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         if window != nil, live.isOn { live.refresh() }
-    }
-
-    // MARK: Scrolling with a preview
-    /// The line at the top, with how far it has gone by as a fraction.
-    var topLine: Double {
-        get {
-            let y = scroll.contentView.bounds.minY + Metrics.textTop
-            guard y > 0, let l = textView.layoutManager.textLineForPosition(y) else {
-                return y <= 0 ? 0 : Double(document.lines.count)
-            }
-            return Double(l.index) + Double(max(0, min(1, (y - l.yPos) / max(1, l.height))))
-        }
-        set {
-            guard let l = textView.layoutManager.textLineForIndex(min(document.lines.count - 1, max(0, Int(newValue))))
-            else { return }
-            let y = newValue <= 0 ? 0 : l.yPos + l.height * CGFloat(newValue - floor(newValue))
-            let clip = scroll.contentView
-            clip.scroll(
-                to: .init(
-                    x: clip.bounds.minX, y: min(y, max(0, textView.frame.height - clip.bounds.height)) - Metrics.textTop
-                ))
-            scroll.reflectScrolledClipView(clip)
-        }
     }
 
     // MARK: Cursor

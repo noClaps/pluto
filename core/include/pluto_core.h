@@ -36,4 +36,3 @@ char *pluto_install(const char *source, const char *folder, const char *path, vo
 /// What Neovim's list of grammars has now, with * for its version in `list` and `tree`: {"version", "pins": {language: {"source", "generate"}}, "files": {path: hash}} or {"error"}. Blocks.
 char *pluto_grammar_versions(const char *latest, const char *list, const char *tree, const char *languages);
 /// GitHub's Markdown: {"html", "code": [{"language", "text"}], "captions": [{"position", "html"}]}
-char *pluto_markdown(const char *text);

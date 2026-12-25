@@ -283,8 +283,8 @@ extension AppTests {
             let ours = try XCTUnwrap(d.tree)
             let a = ours.colours(in: all, of: d.text, lines: d.lines)
             let b = fresh.colours(in: all, of: d.text, lines: d.lines)
-            let x = ours.live(in: all, d.text, d.lines)
-            let y = fresh.live(in: all, d.text, d.lines)
+            let x = ours.live(in: all, d.text, d.lines).items
+            let y = fresh.live(in: all, d.text, d.lines).items
             XCTAssertEqual(a.map(\.0), b.map(\.0), "step \(step)")
             XCTAssertTrue(a.map(\.1) == b.map(\.1), "step \(step)")
             XCTAssertEqual(x.map(\.range), y.map(\.range), "step \(step)")

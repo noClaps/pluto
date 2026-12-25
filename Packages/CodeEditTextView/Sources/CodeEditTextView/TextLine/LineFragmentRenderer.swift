@@ -68,7 +68,7 @@ public final class LineFragmentRenderer {
 
         context.textMatrix = .init(scaleX: 1, y: -1)
 
-        var currentPosition: CGFloat = 0.0
+        var currentPosition = lineFragment.indent
         var currentLocation = 0
         // Glyphs can reach a little out of their piece.
         let seen = context.boundingBoxOfClipPath.insetBy(dx: -100, dy: 0)

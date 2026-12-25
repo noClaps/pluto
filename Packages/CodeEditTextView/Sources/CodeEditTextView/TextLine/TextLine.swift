@@ -110,6 +110,11 @@ public final class TextLine: Identifiable, Equatable {
         markedRanges: MarkedRanges?,
         attachments: [AnyTextAttachment]
     ) {
+        var displayData = displayData
+        if range.length > 0 {
+            let indent = stringRef.attribute(.lineIndent, at: range.location, effectiveRange: nil) as? LineIndent
+            displayData.indent = indent?.starts(in: range, of: stringRef, attachments: attachments)
+        }
         // Nothing changed in a very long line, so its layout is as good as new.
         if !needsLayout, markedRanges == nil, let long = typesetter.long, long.length == range.length,
            long.fits(displayData) { return }
@@ -146,6 +151,8 @@ public final class TextLine: Identifiable, Equatable {
         public let lineHeightMultiplier: CGFloat
         public let estimatedLineHeight: CGFloat
         public let breakStrategy: LineBreakStrategy
+        /// Where the line's fragments start, if not at the edge.
+        var indent: LineIndent.Starts?
 
         public init(
             maxWidth: CGFloat,

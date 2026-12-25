@@ -26,6 +26,8 @@ public protocol TextAttachment: AnyObject {
     var isSelected: Bool { get set }
     /// Whether the cursor steps over the attachment as one thing, instead of through the text beneath it.
     var isAtomic: Bool { get }
+    /// Whether what follows starts on a new fragment.
+    var endsLine: Bool { get }
 
     func draw(in context: CGContext, rect: NSRect)
 
@@ -38,6 +40,7 @@ public extension TextAttachment {
     var height: CGFloat? { nil }
     var descent: CGFloat? { nil }
     var isAtomic: Bool { true }
+    var endsLine: Bool { false }
     func attachmentAction() -> TextAttachmentAction { .discard }
 }
 

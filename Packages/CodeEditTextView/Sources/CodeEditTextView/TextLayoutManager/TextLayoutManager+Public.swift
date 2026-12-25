@@ -145,6 +145,7 @@ extension TextLayoutManager {
     ) -> Int? {
         let fragment = fragmentPosition.data
         let start = linePosition.range.location + fragmentPosition.range.location
+        if xPos - edgeInsets.left < fragment.indent { return start }
         guard let (content, contentPosition) = fragment.findContent(atX: xPos - edgeInsets.left) else {
             return nil
         }

@@ -2,7 +2,7 @@ import AppKit
 import SwaTex
 import SwaTexRender
 
-/// Formulas as SwaTex draws them: pictures for the editor and SVG for the preview.
+/// Formulas as SwaTex draws them: pictures for the editor.
 final class MathPictures {
     struct Key: Hashable { var tex: String, display: Bool, size: CGFloat, dark: Bool }
     struct Picture { var image: NSImage, size: NSSize, baseline: CGFloat }
@@ -57,22 +57,5 @@ final class MathPictures {
             return true
         }
         return Picture(image: image, size: size, baseline: m.baseline)
-    }
-
-    /// A formula as SVG, sized in the page's own units, or what is wrong with it.
-    static func svg(_ tex: String, display: Bool) -> Result<String, ParseError> {
-        // Stands for the colour of the text, which only the page knows.
-        let text = Color(r: 1 / 255, g: 2 / 255, b: 3 / 255)
-        let list: DisplayList
-        do { list = try Self.list(tex, display: display, color: text) } catch {
-            return .failure(error)
-        }
-        let em = 40.0
-        let all = SVGRenderer(options: .init(fontSize: em, padding: 0, strokeWidth: 0.046 * em)).render(list)
-        let inside = all[(all.firstIndex(of: ">").map(all.index(after:)) ?? all.startIndex)...]
-        return .success(
-            "<svg viewBox=\"0 0 \(list.width * em) \(list.totalHeight * em)\" "
-                + "style=\"width:\(list.width)em;height:\(list.totalHeight)em;vertical-align:\(-list.depth)em\">"
-                + inside.replacingOccurrences(of: "rgba(1,2,3,1)", with: "currentColor"))
     }
 }

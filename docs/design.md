@@ -79,11 +79,16 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 - Markdown text has no syntax colours, headings included, and its own characters, such as `#` and `**`, are a little dimmer than the text. Links keep theirs, and so does the code inside code blocks.
 - Live Markdown, on by default with a menu item for plain source: styled source first, then hiding syntax away from the cursor with math and images drawn in place. Prose is in the system's sans serif font, San Francisco. Code and formulas stay monospaced. Tables are drawn as tables, with sans serif contents. Math syntax itself is not hidden, and its brackets are not coloured. Math and code blocks are highlighted with their own language's grammar.
 - What the cursor touches shows its source: one bold word, one formula, or the whole line for headings, pictures and display math. A table shows its source, monospaced, while the cursor is in it, and a click on a cell puts the cursor in that cell's source. View > Live Markdown switches one file, and is remembered with its tab. ⌘-click follows links.
-- Formulas are drawn by SwaTex, in the editor as pictures and in the preview as SVG, so both look the same. Equations are not numbered, except by `\tag`.
+- Lists: •, ◦ and ▪ by level, with wrapped lines starting where the text does. Numbers stay as typed. Only touching a marker shows its source. A click on a checkbox ticks it, which ⌘Z undoes; done items look like the others.
+- Quotes: grey text beside a 3 pt bar. GitHub's five alerts have a coloured bar and title. `>` shows only on the cursor's line. `---` is a line across the text.
+- Code blocks have a soft rounded background, and their ``` lines are empty unless the cursor is in the block. A block of `math` is drawn as a formula.
+- Footnotes are small raised numbers, counted in the order they are mentioned. ⌘-click goes to the note and back, and a link to `#a-heading` goes there. Reference links look like any other, and the lines with their addresses are dimmed.
+- HTML: `p`, `div`, `center`, `h1` to `h6`, `img` with its size, `a`, `br`, `hr`, `b`, `strong`, `i`, `em`, `s`, `del`, `u`, `ins`, `code`, `samp`, `kbd`, `sup`, `sub`, `details` and simple tables are drawn, with `align`, which also moves the Markdown between the tags: text, headings, pictures and tables, but not lists, quotes and code. Table cells can be merged, and a table can have blank lines in it, with Markdown in its cells. Pictures in cells get smaller with their column. Details start open and fold with their triangle; what is folded opens when the cursor goes inside. Comments are dimmed. Tags that Pluto doesn't draw stay as highlighted source where they stand, while what is around them is drawn.
+- Formulas are drawn by SwaTex. Equations are not numbered, except by `\tag`.
 - Images show alt text as a centred grey caption that may contain inline Markdown.
-- Preview: GitHub's Markdown, highlighted code, math, 720 pt wide, scroll-synced, as a tab (⇧⌘V) or split (⌥⌘V). ⌘+, ⌘− and ⌘0 zoom the preview that has the focus.
+- Markdown has no preview: live Markdown shows everything itself.
 - LaTeX: highlighting, language server and math features. No preview.
-- Typst: preview through tinymist as you type, fit to width, white pages, using the project's main file, set by right-clicking a file in the tree. When it does not compile, the last good pages stay, with the error above them. Export (⇧⌘E) through the `typst` command to PDF, SVG or PNG, with its options in the save dialog. Pictures are one file per page, numbered unless there is only one. HTML once stable. Warn if the two versions differ.
+- Typst: preview as you type, as a tab (⇧⌘V) or split (⌥⌘V): one column of PDF pages, made by tinymist from what is typed, saved or not, and shown by macOS. White pages, fit to width; ⌘+, ⌘− and ⌘0 zoom the preview that has the focus. It uses the project's main file, set by right-clicking a file in the tree. When it does not compile, the last good pages stay, with the error above them. Export (⇧⌘E) through the `typst` command to PDF, SVG or PNG, with its options in the save dialog. Pictures are one file per page, numbered unless there is only one. HTML once stable. Warn if the two versions differ.
 
 ## Terminal
 
@@ -139,7 +144,7 @@ To try the servers Pluto downloads: run `testDownloading`, then the `testOwn…`
 1. Text prototype (ADR-0003). Done: a fork of CodeEditTextView.
 2. Editing, files, search and saving. Built.
 3. Code intelligence and snippets. Built.
-4. Terminal, previews, live Markdown, settings, branch switcher and the `pluto` command. Built.
+4. Terminal, Typst preview, live Markdown, settings, branch switcher and the `pluto` command. Built.
 
 ## Tests
 
@@ -148,6 +153,6 @@ To try the servers Pluto downloads: run `testDownloading`, then the `testOwn…`
 ## Bundled components
 
 - libghostty: a prebuilt framework, pinned with its checksum in `Package.swift`. Terminfo and shell integration are in `Resources/terminal`.
-- SwaTex 0.6.0, a normal dependency that brings KaTeX's fonts, comrak 1.4.0 in the core.
+- SwaTex 0.6.0, a normal dependency that brings KaTeX's fonts.
 
 The `testRealTypst…` tests try preview and export against the real programs when `PLUTO_TINYMIST` and `PLUTO_TYPST` name them.

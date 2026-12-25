@@ -59,7 +59,7 @@ extension AppTests {
         marks(e).filter { $0.mark.key == "hidden" }.map { e.document.text.substring(with: $0.range) }
     }
     func drawn(_ e: EditorView) -> [String] {
-        marks(e).filter { $0.mark.key != "hidden" && !($0.mark is LiveTable) }.map {
+        marks(e).filter { $0.mark.key != "hidden" && !($0.mark is LiveTable) && !($0.mark is LiveBullet) }.map {
             e.document.text.substring(with: $0.range)
         }
     }
@@ -395,38 +395,24 @@ extension AppTests {
         let e = open("one.typ")
         w.showPreviewAside(nil)
         let p = try XCTUnwrap(w.allPanes.last?.preview)
-        // Nothing is drawn in a hidden page, so timers stand in for the screen.
-        p.web.configuration.userContentController.addUserScript(
-            .init(
-                source:
-                    "window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), 16); window.cancelAnimationFrame = clearTimeout; ",
-                injectionTime: .atDocumentStart, forMainFrameOnly: true))
         w.intelligence!.trust(true)
         defer { State.shared.trust(dir, false) }
-        XCTAssertTrue(spin(20) { !p.web.isHidden }, "\(p.typst.error ?? "no error")")
-        func text() -> String { js(p, "return document.body.innerText") as? String ?? "" }
-        func ratio() -> Double {
-            js(
-                p,
-                "return document.querySelector('.typst-doc').getBoundingClientRect().width / document.querySelector('#typst-container-main').clientWidth"
-            ) as? Double ?? 0
+        func text() -> String { p.pdf.document?.string ?? "" }
+        XCTAssertTrue(spin(20) { p.pdf.document?.pageCount == 2 }, "\(p.error ?? p.message ?? "")")
+        XCTAssertTrue(text().contains("Some text"), text())
+        XCTAssertEqual(p.pdf.scaleFactor, p.pdf.scaleFactorForSizeToFit, accuracy: 0.01, "fits the width")
+        var times: [Double] = []
+        for k in 0..<6 {
+            let t = Date()
+            type(e.textView, "Typed\(k) ")
+            XCTAssertTrue(spin(5) { text().contains("Typed\(k)") }, text())
+            times.append(Date().timeIntervalSince(t) * 1000)
         }
-        XCTAssertTrue(spin(8) { abs(ratio() - 1) < 0.01 }, "fits the width")
-        for _ in 0..<3 { p.fontBigger(nil) }
-        XCTAssertTrue(spin { ratio() > 1.4 })
-        p.fontReset(nil)
-        XCTAssertTrue(spin(8) { abs(ratio() - 1) < 0.01 })
-        for _ in 0..<2 { p.fontSmaller(nil) }
-        XCTAssertTrue(spin { ratio() < 0.95 })
-        snap(p, "typst-small")
-        p.fontReset(nil)
-        XCTAssertTrue(spin(8) { abs(ratio() - 1) < 0.01 })
-        type(e.textView, "Typed words.\n\n")
-        XCTAssertTrue(spin(5) { text().contains("Typed") }, text())
-        type(e.textView, "#bad\n")
-        XCTAssertTrue(spin(8) { p.typst.error != nil })
-        XCTAssertEqual(p.typst.error, "one.typ:3: unknown variable: bad")
-        XCTAssertTrue(text().contains("Typed"), "the last good pages stay")
+        print("DBG typed to shown", times.map { Int($0) })
+        type(e.textView, "\n\n#bad\n")
+        XCTAssertTrue(spin(8) { p.error != nil })
+        XCTAssertEqual(p.error, "one.typ:3: unknown variable: bad")
+        XCTAssertTrue(text().contains("Typed5"), "the last good pages stay")
     }
     /// Against the real program, when PLUTO_TYPST names one.
     func testRealTypstExport() throws {
@@ -522,9 +508,8 @@ extension AppTests {
             v.textStorage.attribute(
                 .foregroundColor, at: (v.string as NSString).range(of: s).location, effectiveRange: nil) as? NSColor
         }
-        for s in ["Title", "> a", "b*", "c**", "d`", "- item", "```rust"] {
-            XCTAssertTrue(colour(s) === Theme.plain, s)
-        }
+        for s in ["Title", "- item", "```rust"] { XCTAssertTrue(colour(s) === Theme.plain, s) }
+        for s in ["> a", "b*", "c**", "d`"] { XCTAssertTrue(colour(s) === Theme.quote, s) }
         for s in ["# Title", "*b*", "* **", "**c**", "`d`", "` [", "[link", "](to"] {
             XCTAssertTrue(colour(s) === Theme.symbol, s)
         }
@@ -574,10 +559,10 @@ extension AppTests {
         XCTAssertEqual(line.height, a.height!, accuracy: 1)
         let k = NSPoint(x: q.minX + 12, y: line.yPos + LiveBlock.gap + 38)
         XCTAssertEqual(e.live.cell(at: k), e.document.text.range(of: "`one`").location)
-        XCTAssertNil(e.live.tableLink(at: k))
+        XCTAssertNil(e.live.drawnLink(at: k))
         XCTAssertTrue(
             stride(from: q.minX, to: q.minX + a.width, by: 3).contains {
-                e.live.tableLink(at: .init(x: $0, y: k.y)) == "src/main.rs"
+                e.live.drawnLink(at: .init(x: $0, y: k.y)) == "src/main.rs"
             })
         put(e, "`one`")
         XCTAssertEqual(tables().count, 2)
@@ -617,15 +602,6 @@ extension AppTests {
             let plain = try XCTUnwrap(made(lines(n), true), n).size.width
             XCTAssertEqual(plain, try XCTUnwrap(made(lines(n + "*"), true), n).size.width, n)
             XCTAssertGreaterThan(try XCTUnwrap(made(lines(n, "\\tag{7}"), true), n).size.width, plain + number, n)
-            guard case .success(let a) = MathPictures.svg(lines(n), display: true),
-                case .success(let b) = MathPictures.svg(lines(n + "*"), display: true)
-            else { return XCTFail(n) }
-            XCTAssertEqual(a, b, n)
         }
-        guard case .success(let svg) = MathPictures.svg("a < b \\color{red} c", display: false) else {
-            return XCTFail()
-        }
-        XCTAssertTrue(svg.contains("currentColor") && svg.contains("&lt;") && svg.contains("rgba(255,0,0,1)"), svg)
-        guard case .failure = MathPictures.svg("\\frac{", display: false) else { return XCTFail() }
     }
 }

@@ -790,7 +790,7 @@ final class CodeTextView: TextView {
         if e.modifierFlags.intersection([.command, .shift, .option, .control]) == .command, e.clickCount == 1,
             let o = layoutManager.textOffsetAtPoint(convert(e.locationInWindow, from: nil))
         {
-            if let l = editor?.live.tableLink(at: convert(e.locationInWindow, from: nil)) {
+            if let l = editor?.live.drawnLink(at: convert(e.locationInWindow, from: nil)) {
                 link = nil
                 (window?.delegate as? ProjectWindow)?.open(link: l, from: doc)
                 return
@@ -798,7 +798,15 @@ final class CodeTextView: TextView {
             window?.makeFirstResponder(self)
             selectionManager.setSelectedRange(.init(location: o, length: 0))
             link = nil
+            if let n = editor?.live.note(at: o) {
+                editor?.reveal(.init(location: n, length: 0))
+                return
+            }
             if let l = editor?.live.link(at: o) {
+                if l.to.hasPrefix("#"), let h = editor?.live.heading(l.to) {
+                    editor?.reveal(.init(location: h, length: 0))
+                    return
+                }
                 (window?.delegate as? ProjectWindow)?.open(link: l.to, from: doc)
                 return
             }
@@ -806,6 +814,12 @@ final class CodeTextView: TextView {
             return
         }
         editor?.assist.dismissCompletion()
+        if e.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty,
+            editor?.live.click(at: convert(e.locationInWindow, from: nil)) ?? false
+        {
+            window?.makeFirstResponder(self)
+            return
+        }
         if e.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty, e.clickCount == 1,
             let o = editor?.live.cell(at: convert(e.locationInWindow, from: nil))
         {
@@ -833,6 +847,45 @@ final class CodeTextView: TextView {
             let t = Self.hintText(s)
             let z = t.size()
             t.draw(at: .init(x: Self.leads(s) ? q.maxX - z.width - 2 : q.maxX + 2, y: q.midY - z.height / 2))
+        }
+    }
+    /// The bars of quotes, the background of code, and keys.
+    private func drawDecor(_ v: NSRange, behind: Bool) {
+        guard editor?.live.isOn ?? false else { return }
+        let left = layoutManager.edgeInsets.left
+        let right = max(left + 120, (enclosingScrollView?.contentSize.width ?? frame.width) - 12)
+        var y = visibleRect.minY
+        while y < visibleRect.maxY, let l = layoutManager.textLineForPosition(y), l.height > 0 {
+            if l.range.length > 0, l.range.location < ns.length,
+                let d = textStorage.attribute(.liveDecor, at: l.range.location, effectiveRange: nil) as? LiveDecor
+            {
+                // On whole pixels, so that no seam shows between lines.
+                let a = (l.yPos * 2).rounded() / 2
+                let r = NSRect(x: left, y: a, width: right - left, height: ((l.yPos + l.height) * 2).rounded() / 2 - a)
+                if behind { d.drawCode(r) } else { d.drawBars(r) }
+            }
+            // Below the text the last line is found again.
+            let next = l.yPos + l.height + 0.01
+            guard next > y else { break }
+            y = next
+        }
+        textStorage.enumerateAttribute(.liveKey, in: v) { k, r, _ in
+            guard k != nil else { return }
+            for q in layoutManager.rectsFor(range: r) {
+                let t =
+                    layoutManager.textOffsetAtPoint(.init(x: q.minX + 1, y: q.midY)).flatMap(
+                        layoutManager.textRectForOffset) ?? q
+                let b = NSBezierPath(
+                    roundedRect: .init(x: q.minX - 2.5, y: t.minY + 0.5, width: q.width + 5, height: t.height - 1),
+                    xRadius: 4, yRadius: 4)
+                if behind {
+                    Theme.soft.setFill()
+                    b.fill()
+                } else {
+                    Theme.quoteBar.setStroke()
+                    b.stroke()
+                }
+            }
         }
     }
     /// Core Text leaves this out.
@@ -927,7 +980,9 @@ final class CodeTextView: TextView {
             super.draw(dirty)
             return
         }
+        drawDecor(visible, behind: true)
         super.draw(dirty)
+        drawDecor(visible, behind: false)
         editor?.excerpts?.drawHeaders(in: self)
         drawGuides()
         func fill(_ r: NSRange, _ c: NSColor) {
@@ -977,6 +1032,9 @@ final class CodeTextView: TextView {
         if let f = s.attribute(.askedFont, at: o - 1, effectiveRange: nil) {
             a[.font] = f
             a[.askedFont] = f
+        }
+        for k in [NSAttributedString.Key.lineIndent, .liveDecor, .liveTone] {
+            if let v = s.attribute(k, at: o - 1, effectiveRange: nil) { a[k] = v }
         }
         return a
     }

@@ -1,163 +1,4 @@
 import AppKit
-import WebKit
-
-/// The inside of a Typst preview: tinymist draws the pages, and an error is shown above the last good ones.
-final class TypstPreview {
-    private unowned let view: PreviewView
-    private let task = UUID().uuidString.lowercased(), bar = FillView(NSColor.systemRed.withAlphaComponent(0.12)),
-        errorText = label("", size: 12, color: .labelColor), note = label("", size: 13)
-    private weak var server: Server?
-    private var asking = false, address: URL?, observer: Any?, place: Location?
-    init(_ v: PreviewView) { view = v }
-    /// The file whose pages are shown.
-    var main: URL? { view.owner?.root.flatMap(State.shared.typstMain) ?? view.document.url }
-
-    func start() {
-        if bar.superview == nil { build() }
-        view.web.isHidden = true
-        address = nil
-        asking = false
-        server = nil
-        serversChanged()
-    }
-    func stop() {
-        if let s = server, s.phase == .ready { s.command("tinymist.doKillPreview", [task]) { _ in } }
-        server = nil
-        observer.map(NotificationCenter.default.removeObserver)
-        observer = nil
-    }
-    private func build() {
-        let button = StatusItem(
-            [symbol("xmark.circle.fill", size: 12, color: .systemRed), errorText], tip: "Go to the Error"
-        ) { [weak self] in if let l = self?.place { self?.view.owner?.show(l) } }
-        errorText.lineBreakMode = .byTruncatingTail
-        errorText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        bar.bottomLine = true
-        bar.isHidden = true
-        bar.addSubview(button)
-        let s = NSStackView(views: [bar, view.web])
-        s.orientation = .vertical
-        s.spacing = 0
-        s.distribution = .fill
-        view.fill(s)
-        view.web.setContentHuggingPriority(.init(1), for: .vertical)
-        note.translatesAutoresizingMaskIntoConstraints = false
-        note.alignment = .center
-        note.maximumNumberOfLines = 3
-        view.addSubview(note)
-        NSLayoutConstraint.activate([
-            bar.heightAnchor.constraint(equalToConstant: 30), bar.widthAnchor.constraint(equalTo: s.widthAnchor),
-            view.web.widthAnchor.constraint(equalTo: s.widthAnchor),
-            button.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 8),
-            button.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            button.trailingAnchor.constraint(lessThanOrEqualTo: bar.trailingAnchor, constant: -8),
-            note.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            note.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            note.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -40),
-        ])
-    }
-    private func say(_ s: String) {
-        note.stringValue = s
-        note.isHidden = s.isEmpty
-    }
-
-    /// Begins once tinymist runs, and again after it restarted.
-    func serversChanged() {
-        guard let w = view.owner else { return }
-        showProblems()
-        guard let i = w.intelligence else {
-            say("Open the file’s folder to preview Typst.")
-            return
-        }
-        guard i.trusted == true else {
-            say("Trust this project to preview Typst.")
-            return
-        }
-        guard let s = i.servers["tinymist"], s.phase == .ready else {
-            if address == nil {
-                say(
-                    Toolbox.shared.path != nil
-                        && ServerKind.named("tinymist").map(Toolbox.shared.availability) == .missing
-                        ? (Toolbox.shared.installing["tinymist"] != nil
-                            ? "Installing tinymist…"
-                            : "Previewing Typst needs tinymist. Install it from the bar above the code, or in Settings.")
-                        : "Starting tinymist…")
-            }
-            return
-        }
-        guard s !== server, !asking, let main, view.document.url != nil else { return }
-        server = s
-        asking = true
-        say("Preparing the preview…")
-        s.command(
-            "tinymist.doStartPreview",
-            [
-                [
-                    "--task-id", task, "--data-plane-host", "127.0.0.1:0", "--invert-colors", "never",
-                    "--partial-rendering", "true", main.path,
-                ]
-            ]
-        ) { [weak self, weak s] j in
-            guard let self, let s, server === s else { return }
-            asking = false
-            guard let port = j?.staticServerPort.int ?? j?.dataPlanePort.int else {
-                say("tinymist could not start a preview.")
-                return
-            }
-            address = URL(string: "http://127.0.0.1:\(port)/")
-            view.web.load(URLRequest(url: address!, cachePolicy: .reloadIgnoringLocalCacheData))
-        }
-    }
-    /// The page may only be tinymist's own, on this computer.
-    func allows(_ u: URL?) -> Bool {
-        u?.absoluteString == "about:blank"
-            || (address != nil && u?.host() == address!.host() && u?.port == address!.port)
-    }
-    func shown() {
-        say("")
-        view.web.isHidden = false
-    }
-    /// Another main file needs another preview.
-    func mainChanged() {
-        stop()
-        start()
-    }
-
-    // MARK: Zoom
-    /// tinymist's page fits its pages to the width again whenever it is scaled from outside, so this presses the page's own zoom keys. Zero goes back to the full width.
-    func zoom(_ d: Int) {
-        view.web.callAsyncJavaScript(
-            """
-            const press = key => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true }))
-            if (d) return press(d > 0 ? "=" : "-")
-            for (let i = 0; i < 40; i++) {
-                const page = document.querySelector("#typst-app .typst-doc")?.getBoundingClientRect().width, ratio = page / document.querySelector("#typst-container-main")?.clientWidth
-                if (!(Math.abs(ratio - 1) > 0.04)) return
-                press(ratio > 1 ? "-" : "="); await new Promise(r => setTimeout(r, 60))
-            }
-            """, arguments: ["d": d], in: nil, in: .page)
-    }
-
-    // MARK: Errors
-    func showProblems() {
-        guard let w = view.owner else { return }
-        let all = w.intelligence?.problems ?? [:]
-        let here = view.document.url
-        let errors = all.flatMap { u, p in p.filter { $0.severity == 1 && u.pathExtension == "typ" }.map { (u, $0) } }
-            .sorted {
-                ($0.0 == here ? 0 : 1, $0.0.path, $0.1.start.line) < ($1.0 == here ? 0 : 1, $1.0.path, $1.1.start.line)
-            }
-        bar.isHidden = errors.isEmpty
-        guard let (u, p) = errors.first else {
-            place = nil
-            return
-        }
-        place = .init(url: u, start: p.start, end: p.end)
-        errorText.stringValue =
-            "\(u.lastPathComponent):\(p.start.line + 1): \(p.message.split(separator: "\n").first ?? "")"
-    }
-    var error: String? { bar.isHidden ? nil : errorText.stringValue }
-}
 
 /// Turns a Typst document into files through the `typst` command.
 final class TypstExport: NSObject {
@@ -445,11 +286,7 @@ extension ProjectWindow {
         guard let root else { return }
         State.shared.setTypstMain(root, u)
         intelligence?.pinTypst()
-        for w in [self] {
-            w.allPanes.flatMap(\.tabs).compactMap { $0.view as? PreviewView }.filter(\.isTypst).forEach {
-                $0.typst.mainChanged()
-            }
-        }
+        allPanes.flatMap(\.tabs).forEach { ($0.view as? PreviewView)?.mainChanged() }
     }
 }
 extension Server {
@@ -461,19 +298,6 @@ extension Intelligence {
     func pinTypst() {
         if let s = servers["tinymist"], s.phase == .ready {
             s.command("tinymist.pinMain", [State.shared.typstMain(root)?.path ?? NSNull()]) { _ in }
-        }
-    }
-}
-extension PreviewView {
-    // The text size shortcuts change only the preview while it has the focus.
-    @objc func fontBigger(_ s: Any?) { magnify(1) }
-    @objc func fontSmaller(_ s: Any?) { magnify(-1) }
-    @objc func fontReset(_ s: Any?) { magnify(0) }
-    private func magnify(_ d: Int) {
-        if isTypst {
-            typst.zoom(d)
-        } else {
-            web.pageZoom = d == 0 ? 1 : max(0.5, min(3, web.pageZoom * (d > 0 ? 1.1 : 1 / 1.1)))
         }
     }
 }

@@ -356,198 +356,26 @@ extension AppTests {
         XCTAssertEqual(CommandInstaller.setup("zsh", home: dir).file.lastPathComponent, ".zshrc")
     }
 
-    // MARK: Previews
-    func js(_ p: PreviewView, _ s: String) -> Any? {
-        var r: Any?
-        var done = false
-        p.web.callAsyncJavaScript(s, arguments: [:], in: nil, in: .page) {
-            if case .success(let v) = $0 { r = v } else { r = "FAILED \($0)" }
-            done = true
-        }
-        _ = spin(10) { done }
-        return r
-    }
-    /// The page's own picture, which also works while the window is covered.
-    func snap(_ p: PreviewView, _ n: String) {
-        var done = false
-        p.web.takeSnapshot(with: nil) { i, _ in
-            if let i, let o = Self.shots {
-                try? NSBitmapImageRep(data: i.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(
-                    to: URL(filePath: "\(o)/\(n).png"))
-            }
-            done = true
-        }
-        _ = spin { done }
-    }
-    static let sample = """
-        ---
-        title: Hidden
-        ---
-        # Notes on *Pluto*
-
-        A paragraph with **bold**, `code`, ~~gone~~, a [link](src/main.rs) and [the web](https://example.com). Inline math $e^{i\\pi} + 1 = 0$, but $5 and $6 are money.[^1]
-
-        - [x] done
-        - [ ] to do
-          - nested
-
-        | Left | Right |
-        |:-----|------:|
-        | a    | 1     |
-
-        > [!WARNING]
-        > Careful with **this**.
-
-        $$\\int_0^1 x^2\\,dx = \\frac13$$
-
-        ```rust
-        fn main() { println!("hi"); }
-        ```
-
-        ```mermaid
-        graph LR; A[Start] --> B{Choice}; B --> C[End]
-        ```
-
-        ![A *small* picture of $x$](pic.png)
-
-        ![](pic.png)
-
-        ![Remote](https://example.com/a.png)
-
-        <details><summary>More</summary>inside</details>
-        <script>document.title = "bad"</script><img src=x onerror="document.title='bad'"><iframe src="https://example.com"></iframe><a href="javascript:document.title='bad'">js</a>
-
-        [^1]: A footnote.
-        """
-    func testMarkdownPreview() throws {
-        let i = NSImage(size: .init(width: 160, height: 60), flipped: false) {
-            NSColor.systemTeal.setFill()
-            $0.fill()
-            return true
-        }
-        try NSBitmapImageRep(data: i.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(
-            to: dir.appending(path: "pic.png"))
-        try write("notes.md", Self.sample + String(repeating: "\n\nMore text.", count: 60) + "\n")
-        let e = open("notes.md")
-        w.showPreviewAside(nil)
-        let p = try XCTUnwrap(w.allPanes.last?.preview)
-        XCTAssertTrue(w.activePane.editor === e, "the code keeps the focus")
-        XCTAssertTrue(spin(15) { p.updates > 0 })
-        func n(_ s: String) -> Int { js(p, "return document.querySelectorAll(`\(s)`).length") as? Int ?? -1 }
-        XCTAssertEqual(n("h1#notes-on-pluto"), 1)
-        XCTAssertEqual(n("input[type=checkbox]"), 2)
-        XCTAssertEqual(n("table td"), 2)
-        XCTAssertEqual(n(".markdown-alert-warning"), 1)
-        XCTAssertEqual(n(".math.display"), 1)
-        XCTAssertEqual(
-            js(p, "await document.fonts.ready; return [...document.fonts].some(f => f.status == 'loaded')") as? Bool,
-            true, "KaTeX's own letters")
-        XCTAssertEqual(n("pre code span[style*=color]") > 2, true)
-        XCTAssertEqual(n("pre code.language-mermaid"), 1, "diagrams stay code")
-        XCTAssertEqual(n("details summary"), 1)
-        XCTAssertEqual(n(".footnotes li"), 1)
-        XCTAssertEqual(n(".caption"), 2, "one with a picture, one for the picture that is not loaded")
-        XCTAssertEqual(n(".caption em"), 1)
-        XCTAssertEqual(n(".caption .math svg"), 1)
-        XCTAssertEqual(js(p, "return [...document.images].filter(i => i.naturalWidth > 0).length") as? Int, 2)
-        XCTAssertEqual(n(".blocked"), 1)
-        XCTAssertEqual(n("main script, iframe, [onerror]"), 0)
-        XCTAssertEqual(js(p, "return document.title") as? String, "")
-        XCTAssertFalse((js(p, "return document.body.innerText") as? String ?? "").contains("Hidden"))
-        XCTAssertTrue((js(p, "try { eval('1'); return 'ran' } catch { return 'stopped' }") as? String) == "stopped")
-        XCTAssertEqual(
-            js(p, "return await fetch('https://example.com').then(() => 'sent', () => 'stopped')") as? String, "stopped"
-        )
-        // Blocks that did not change stay the same elements.
-        _ = js(
-            p, "document.querySelector('.markdown-alert').mark = 1; document.querySelector('.math.display').mark = 1")
-        let u = p.updates
-        type(e.textView, "New first line\n\n")
-        XCTAssertTrue(spin { p.updates > u })
-        XCTAssertEqual(
-            js(
-                p,
-                "return document.querySelector('.markdown-alert').mark + document.querySelector('.math.display').mark")
-                as? Int, 2)
-        XCTAssertEqual(
-            js(p, "return [...document.querySelectorAll('pre')].map(e => e.line)[0]") as? Int, 22, "lines moved along")
-        // Links
-        XCTAssertEqual(p.file("src/main.rs")?.lastPathComponent, "main.rs")
-        XCTAssertEqual(p.file("/src/main.rs#L2")?.lastPathComponent, "main.rs")
-        XCTAssertNil(p.file("../../../../etc/hosts"))
-        XCTAssertNil(p.file("/etc/hosts"))
-        XCTAssertNil(p.file("nothing.md"))
-        // Scrolling, both ways
-        e.topLine = 40.5
-        XCTAssertEqual(e.topLine, 40.5, accuracy: 0.6)
-        XCTAssertTrue(spin { (self.js(p, "return scrollY") as? Double ?? 0) > 100 })
-        let y = js(p, "return between(positions(), scrollY, 1, 0)") as? Double ?? 0
-        XCTAssertEqual(y, 40.5, accuracy: 1.5)
-        _ = js(p, "mine = Date.now(); scrollTo(0, 0)")
-        XCTAssertTrue(spin { e.topLine < 1 }, "\(e.topLine)")
-        _ = js(p, "document.querySelector('a[href=\"src/main.rs\"]').click()")
-        XCTAssertTrue(spin { self.w.allPanes.contains { $0.tab?.name == "main.rs" } })
-        let s = w.state
-        XCTAssertEqual(s.panes.children?.last?.tabs?.first?.preview, true)
-    }
-    func testMarkdownPreviewInATab() throws {
-        open("notes.md")
-        w.showPreview(nil)
-        XCTAssertEqual(w.activePane.tabs.count, 2)
-        XCTAssertEqual(w.activePane.tab?.name, "Preview notes.md")
-        w.activePane.select(0)
-        w.showPreview(nil)
-        XCTAssertEqual(w.activePane.tabs.count, 2)
-        let p = w.activePane.preview!
-        XCTAssertTrue(spin(10) { p.updates > 0 })
-        XCTAssertTrue(w.window!.firstResponder is PreviewWeb)
-        w.closeTab(nil)
-        XCTAssertEqual(w.activePane.tabs.count, 1)
-        w.reopenTab(nil)
-        XCTAssertNotNil(w.activePane.preview)
-        open("src/main.rs")
-        XCTAssertFalse(
-            w.validateMenuItem(.init(title: "", action: #selector(ProjectWindow.showPreview(_:)), keyEquivalent: "")))
-    }
-    func testPreviewPictures() throws {
-        guard Self.shots != nil else { throw XCTSkip("no folder given") }
-        w.window!.setFrame(.init(x: 100, y: 60, width: 1300, height: 900), display: true)
-        let i = NSImage(size: .init(width: 260, height: 90), flipped: false) {
-            NSColor.systemTeal.setFill()
-            $0.fill()
-            return true
-        }
-        try NSBitmapImageRep(data: i.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(
-            to: dir.appending(path: "pic.png"))
-        try write("notes.md", Self.sample)
-        open("notes.md")
-        w.showPreviewAside(nil)
-        let p = w.allPanes.last!.preview!
-        XCTAssertTrue(spin(20) { p.updates > 0 })
-        both("p-top")
-        NSApp.appearance = nil
-        for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            NSApp.appearance = NSAppearance(named: a)
-            _ = js(p, "scrollTo(0, 520)")
-            _ = spin(0.8) { false }
-            snap(p, "p-low-\(n)")
-        }
-        NSApp.appearance = nil
-    }
-
     // MARK: Typst
-    /// Stands in for tinymist: serves one page, and calls every `#bad` an error.
+    /// Stands in for tinymist: its PDF has the text of the file it is asked for, and calls every `#bad` an error.
     static let fakeTinymist = #"""
         #!/usr/bin/python3
-        import sys, json, threading, http.server
+        import sys, json, base64
         if sys.argv[1:] == ["--version"]: print("tinymist\nTypst Version: 0.15.0"); sys.exit()
-        log = open(sys.argv[0] + ".log", "a", buffering=1)
-        class H(http.server.BaseHTTPRequestHandler):
-            def do_GET(s): s.send_response(200); s.send_header("Content-Type", "text/html"); s.end_headers(); s.wfile.write(b"<title>pages</title><p>Pages</p><a href='https://example.com'>x</a>")
-            def log_message(*a): pass
-        web = http.server.HTTPServer(("127.0.0.1", 0), H); threading.Thread(target=web.serve_forever, daemon=True).start()
+        log = open(sys.argv[0] + ".log", "a", buffering=1); texts = {}
         def send(m): b = json.dumps({"jsonrpc": "2.0", **m}).encode(); sys.stdout.buffer.write(b"Content-Length: %d\r\n\r\n" % len(b) + b); sys.stdout.buffer.flush()
-        def check(u, t): send({"method": "textDocument/publishDiagnostics", "params": {"uri": u, "diagnostics": [{"range": {"start": {"line": n, "character": 0}, "end": {"line": n, "character": 4}}, "severity": 1, "message": "unknown variable: bad"} for n, l in enumerate(t.split("\n")) if "#bad" in l]}})
+        def check(u, t): texts[u] = t; send({"method": "textDocument/publishDiagnostics", "params": {"uri": u, "diagnostics": [{"range": {"start": {"line": n, "character": 0}, "end": {"line": n, "character": 4}}, "severity": 1, "message": "unknown variable: bad"} for n, l in enumerate(t.split("\n")) if "#bad" in l]}})
+        def pdf(t):
+            pages = t.split("#pagebreak()"); n = len(pages); o = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[%s]/Count %d>>" % (" ".join("%d 0 R" % (4 + 2 * i) for i in range(n)), n), "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+            for i, p in enumerate(pages):
+                s = "BT /F 20 Tf 40 780 Td (%s) Tj ET" % " ".join(p.split()); o += ["<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F 3 0 R>>>>/Contents %d 0 R>>" % (5 + 2 * i), "<</Length %d>>stream\n%s\nendstream" % (len(s), s)]
+            b = "%PDF-1.4\n"; at = []
+            for i, x in enumerate(o): at.append(len(b)); b += "%d 0 obj%s endobj\n" % (i + 1, x)
+            x = len(b); b += "xref\n0 %d\n0000000000 65535 f \n" % (len(o) + 1) + "".join("%010d 00000 n \n" % a for a in at) + "trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % (len(o) + 1, x)
+            return base64.b64encode(b.encode()).decode()
+        def export(i, f):
+            t = next((t for u, t in texts.items() if u.endswith("/" + f.split("/")[-1])), None) or open(f).read()
+            send({"id": i, "error": {"code": -32603, "message": "not available"}} if "#bad" in t else {"id": i, "result": {"data": pdf(t)}})
         while True:
             n = 0
             while (l := sys.stdin.buffer.readline().strip()):
@@ -555,7 +383,10 @@ extension AppTests {
             if not n: break
             m = json.loads(sys.stdin.buffer.read(n)); k = m.get("method"); p = m.get("params", {})
             if k == "initialize": send({"id": m["id"], "result": {"capabilities": {"textDocumentSync": 1}}})
-            elif k == "workspace/executeCommand": log.write(json.dumps([p["command"], p["arguments"]]) + "\n"); send({"id": m["id"], "result": {"staticServerPort": web.server_port} if "Start" in p["command"] else None})
+            elif k == "workspace/executeCommand":
+                log.write(json.dumps([p["command"], p["arguments"]]) + "\n")
+                if "exportPdf" in p["command"]: export(m["id"], p["arguments"][0])
+                else: send({"id": m["id"], "result": None})
             elif k == "textDocument/didOpen": check(p["textDocument"]["uri"], p["textDocument"]["text"])
             elif k == "textDocument/didChange": check(p["textDocument"]["uri"], p["contentChanges"][-1]["text"])
             elif "id" in m and k: send({"id": m["id"], "result": None})
@@ -574,23 +405,50 @@ extension AppTests {
         let e = open("one.typ")
         w.showPreviewAside(nil)
         let p = try XCTUnwrap(w.allPanes.last?.preview)
-        XCTAssertTrue(p.web.isHidden, "waits for trust")
+        XCTAssertTrue(w.activePane.editor === e, "the code keeps the focus")
+        XCTAssertEqual(p.message, "Trust this project to preview Typst.")
         w.intelligence!.trust(true)
         defer { State.shared.trust(dir, false) }
-        XCTAssertTrue(spin(10) { !p.web.isHidden })
-        XCTAssertEqual(js(p, "return document.title") as? String, "pages")
-        XCTAssertNil(p.typst.error)
-        XCTAssertTrue(disk("bin/tinymist.log").contains("one.typ"))
-        type(e.textView, "#bad\n")
-        XCTAssertTrue(spin { p.typst.error == "one.typ:1: unknown variable: bad" }, p.typst.error ?? "none")
-        XCTAssertFalse(p.web.isHidden, "the last pages stay")
-        _ = js(p, "window.keys = ''; document.body.addEventListener('keydown', e => keys += e.metaKey ? e.key : '')")
+        func text() -> String { p.pdf.document?.string ?? "" }
+        XCTAssertTrue(spin(10) { text().contains("One") }, text())
+        XCTAssertNil(p.message)
+        XCTAssertNil(p.error)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix("pdf") }, [])
+        // It follows the typing without saving, and stays where it is.
+        put(e, "= One", 5)
+        type(e.textView, " more" + String(repeating: "\n#pagebreak()\npage", count: 8))
+        XCTAssertTrue(spin { p.pdf.document?.pageCount == 9 })
+        _ = spin(0.2) { false }
+        XCTAssertEqual(p.pdf.scaleFactor, p.pdf.scaleFactorForSizeToFit, accuracy: 0.01, "fits the width")
+        p.pdf.place = .init(x: 0, y: 1500)
+        let was = p.pdf.place.y
+        XCTAssertEqual(was, 1500, accuracy: 2)
+        type(e.textView, " typed")
+        XCTAssertTrue(spin { text().contains("typed") })
+        XCTAssertEqual(p.pdf.place.y, was, accuracy: 2)
+        // The text size shortcuts change only the pages.
         let size = Settings.fontSize
+        let fit = p.pdf.scaleFactor
         p.fontBigger(nil)
-        p.fontSmaller(nil)
-        p.web.tryToPerform(#selector(AppDelegate.fontBigger(_:)), with: nil)
-        XCTAssertEqual(js(p, "return keys") as? String, "=-=")
+        p.fontBigger(nil)
+        XCTAssertEqual(p.pdf.scaleFactor, fit * 1.21, accuracy: 0.01)
+        p.pdf.tryToPerform(#selector(AppDelegate.fontSmaller(_:)), with: nil)
+        XCTAssertEqual(p.pdf.scaleFactor, fit * 1.1, accuracy: 0.01)
+        type(e.textView, " zoomed")
+        XCTAssertTrue(spin { text().contains("zoomed") })
+        XCTAssertEqual(p.pdf.scaleFactor, fit * 1.1, accuracy: 0.01)
+        p.fontReset(nil)
+        XCTAssertEqual(p.pdf.scaleFactor, fit, accuracy: 0.01)
         XCTAssertEqual(Settings.fontSize, size)
+        // The last good pages stay below an error.
+        put(e, "= One")
+        type(e.textView, "#bad\n")
+        XCTAssertTrue(spin { p.error == "one.typ:1: unknown variable: bad" }, p.error ?? "none")
+        _ = spin(0.3) { false }
+        XCTAssertTrue(text().contains("zoomed"))
+        XCTAssertFalse(p.pdf.isHidden)
+        while text().isEmpty || e.document.text.contains("#bad") { e.textView.undoManager?.undo() }
+        XCTAssertTrue(spin { p.error == nil })
         w.setTypstMain(dir.appending(path: "paper.typ"))
         XCTAssertTrue(
             spin {
@@ -598,8 +456,44 @@ extension AppTests {
                     && self.disk("bin/tinymist.log").contains("paper.typ")
             }, disk("bin/tinymist.log"))
         XCTAssertEqual(w.typstTarget?.lastPathComponent, "paper.typ")
+        XCTAssertTrue(spin { text().contains("Paper") })
         w.setTypstMain(nil)
         XCTAssertEqual(w.typstTarget?.lastPathComponent, "one.typ")
+    }
+    /// Both previews are for Typst alone: live Markdown shows everything itself.
+    func testPreviewIsForTypst() throws {
+        try write("one.typ", "= One\n")
+        func can(_ s: Selector) -> Bool { w.validateMenuItem(.init(title: "", action: s, keyEquivalent: "")) }
+        for n in ["notes.md", "src/main.rs"] {
+            open(n)
+            XCTAssertFalse(can(#selector(ProjectWindow.showPreview(_:))), n)
+            XCTAssertFalse(can(#selector(ProjectWindow.showPreviewAside(_:))), n)
+        }
+        open("one.typ")
+        XCTAssertTrue(can(#selector(ProjectWindow.showPreview(_:))))
+        XCTAssertTrue(can(#selector(ProjectWindow.showPreviewAside(_:))))
+        let n = w.activePane.tabs.count
+        w.showPreview(nil)
+        XCTAssertEqual(w.activePane.tabs.count, n + 1)
+        XCTAssertEqual(w.activePane.tab?.name, "Preview one.typ")
+        XCTAssertNotNil(w.activePane.preview)
+        let i = w.activePane.tabs.firstIndex { $0.name == "one.typ" }!
+        w.activePane.select(i)
+        w.showPreview(nil)
+        XCTAssertEqual(w.activePane.tabs.count, n + 1)
+        w.closeTab(nil)
+        XCTAssertEqual(w.activePane.tabs.count, n)
+        w.reopenTab(nil)
+        XCTAssertNotNil(w.activePane.preview)
+    }
+    /// Links stay inside the project.
+    func testDocumentLinks() throws {
+        let d = open("notes.md").document
+        XCTAssertEqual(w.file("src/main.rs", from: d)?.lastPathComponent, "main.rs")
+        XCTAssertEqual(w.file("/src/main.rs#L2", from: d)?.lastPathComponent, "main.rs")
+        XCTAssertNil(w.file("../../../../etc/hosts", from: d))
+        XCTAssertNil(w.file("/etc/hosts", from: d))
+        XCTAssertNil(w.file("nothing.md", from: d))
     }
     func testTypstExport() throws {
         typealias X = TypstExport

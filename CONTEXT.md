@@ -45,11 +45,11 @@ Everything Pluto knows about one kind of file: its extensions, grammar, queries 
 _Avoid_: Language extension, language plugin, file type
 
 **Preview**:
-The rendered form of a Markdown or Typst file, shown in its own tab.
+The pages of a Typst file, shown in its own tab as they will be printed.
 _Avoid_: Output, render
 
 **Live Markdown**:
-Editing a Markdown file with its formatting shown in place, where syntax appears only around the cursor. Distinct from a preview, which is separate and read-only.
+Editing a Markdown file with its formatting shown in place, where syntax appears only around the cursor. Distinct from a preview, which is separate, read-only and only for Typst.
 _Avoid_: Live preview, WYSIWYG
 
 **Main file**:

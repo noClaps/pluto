@@ -52,24 +52,31 @@ extension TSNode {
     var namedChildren: [TSNode] { (0..<ts_node_named_child_count(self)).map { ts_node_named_child(self, $0) } }
     /// The named children that reach into a range, found without going through all of them one by one.
     func namedChildren(in range: NSRange) -> [TSNode] {
-        var c = ts_tree_cursor_new(self)
         var out: [TSNode] = []
+        eachNamedChild(from: range.location) { n, r in
+            if r.location > range.upperBound { return false }
+            out.append(n)
+            return true
+        }
+        return out
+    }
+    /// Goes through the named children that end at a place or after it, until told to stop.
+    func eachNamedChild(from start: Int, _ next: (TSNode, NSRange) -> Bool) {
+        var c = ts_tree_cursor_new(self)
         defer { ts_tree_cursor_delete(&c) }
         // The jump fails where only plain text follows the child before, so it starts further back until it works.
-        var from = max(0, range.location - 1)
+        var from = max(0, start - 1)
         var back = 64
         while ts_tree_cursor_goto_first_child_for_byte(&c, UInt32(from * 2)) < 0 {
-            if from == 0 { return [] }
+            if from == 0 { return }
             from = max(0, from - back)
             back *= 4
         }
         repeat {
             let n = ts_tree_cursor_current_node(&c)
             let r = n.range
-            if r.location > range.upperBound { break }
-            if r.upperBound >= range.location, ts_node_is_named(n) { out.append(n) }
+            if r.upperBound >= start, ts_node_is_named(n), !next(n, r) { return }
         } while ts_tree_cursor_goto_next_sibling(&c)
-        return out
     }
     func field(_ name: String) -> TSNode? {
         let n = ts_node_child_by_field_name(self, name, UInt32(name.utf8.count))
@@ -350,6 +357,19 @@ final class Syntax {
         return true
     }
 
+    func hasOldNotes(_ t: NSString) -> Bool { noted.map { $0.edits != edits || $0.length != t.length } ?? false }
+    private var noted: (edits: Int, length: Int, notes: LiveNotes)?
+    /// The footnotes and link addresses of a Markdown document.
+    /// In a large one they may be those from before the last edits, unless it has to be `exact`.
+    func notes(_ t: NSString, exact: Bool = false) -> LiveNotes {
+        if let noted, !exact && t.length > 100_000 || noted.edits == edits && noted.length == t.length {
+            return noted.notes
+        }
+        let new = LiveNotes(t, root)
+        noted = (edits, t.length, new)
+        return new
+    }
+
     // MARK: Embedded code
     /// Trees of embedded code, such as the inline text of each Markdown paragraph. An edit only parses what it touched.
     private struct Inner {
@@ -600,7 +620,34 @@ final class Syntax {
                 out.append(.init(language: inner, ranges: ranges))
             }
         }
+        let missed = language.id == "markdown_inline" ? missedTags(root, in: range, text) : []
+        if !missed.isEmpty, let html = Language.named("html") {
+            if let k = out.firstIndex(where: { $0.language.id == "html" }) {
+                out[k].ranges = (out[k].ranges + missed).sorted { $0.location < $1.location }
+            } else {
+                out.append(.init(language: html, ranges: missed))
+            }
+        }
         return out
+    }
+    /// Tags that Markdown's grammar takes for text, since one of their attributes has no value: `<video controls>`.
+    func missedTags(_ root: TSNode, in range: NSRange, _ text: NSString) -> [NSRange] {
+        var r = NSIntersectionRange(root.range, range)
+        guard r.length > 0 else { return [] }
+        r = NSIntersectionRange(root.range, text.paragraphRange(for: r))
+        guard text.range(of: "<", options: .literal, range: r).location != NSNotFound else { return [] }
+        return HTMLTag.pattern.matches(in: text as String, range: r).map(\.range).filter { t in
+            var n = ts_node_descendant_for_byte_range(
+                root, UInt32(t.location * 2), UInt32((t.location + 1) * 2))
+            while !n.isNull {
+                if ["html_tag", "code_span", "latex_block", "uri_autolink", "backslash_escape"].contains(n.type) {
+                    return false
+                }
+                guard let p = n.parent else { break }
+                n = p
+            }
+            return true
+        }
     }
     static func parse(
         _ ranges: [NSRange], _ l: Language, _ text: NSString, _ lines: LineIndex, old: OpaquePointer? = nil

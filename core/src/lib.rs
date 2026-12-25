@@ -6,6 +6,5 @@ pub mod files;
 pub mod git;
 mod grammars;
 mod install;
-pub mod markdown;
 pub mod search;
 mod server;

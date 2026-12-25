@@ -164,7 +164,7 @@ final public class Typesetter {
             length: text.text.count, maxWidth: displayData.maxWidth,
             lineHeightMultiplier: displayData.lineHeightMultiplier, estimatedLineHeight: displayData.estimatedLineHeight,
             runsLeftToRight: isLeftToRight,
-            prefix: text.text.count, suffix: text.text.count
+            prefix: text.text.count, suffix: text.text.count, indent: displayData.indent
         )
         if displayData.maxWidth >= .greatestFiniteMagnitude {
             layout.pieces = text.pieces(reusing: kept) { string, range in
@@ -217,6 +217,7 @@ final public class Typesetter {
                 contents: [], width: last.data.width, height: last.data.height, descent: last.data.descent,
                 lineHeightMultiplier: last.data.scaledHeight / last.data.height
             )
+            fragment.indent = last.data.indent
             fragment.isStopgap = true
             fragment.makeContents = { [attributes] in
                 let string = String(decoding: characters[range], as: UTF16.self)
@@ -382,7 +383,7 @@ final public class Typesetter {
                 using: string,
                 strategy: displayData.breakStrategy,
                 subrange: NSRange(start: start, end: range.length),
-                constrainingWidth: displayData.maxWidth - context.fragmentContext.width
+                constrainingWidth: context.maxWidth - context.fragmentContext.width
             )
             // The line would go on past what we are looking at.
             if range.max < textEnd, lineBreak >= range.length - 1 {
@@ -395,7 +396,7 @@ final public class Typesetter {
             let typesetRange = NSRange(start: start, end: lineBreak)
             let data = typesetLine(typesetter: typesetter, range: typesetRange)
             if typesetRange.length <= 1 && !context.fragmentContext.contents.isEmpty
-                && context.fragmentContext.width + data.width > displayData.maxWidth {
+                && context.fragmentContext.width + data.width > context.maxWidth {
                 context.popCurrentData()
                 continue
             }
@@ -458,7 +459,7 @@ final public class Typesetter {
                 using: substring,
                 strategy: displayData.breakStrategy,
                 subrange: NSRange(start: context.currentPosition - range.location, end: range.length),
-                constrainingWidth: displayData.maxWidth - context.fragmentContext.width
+                constrainingWidth: context.maxWidth - context.fragmentContext.width
             )
 
             // Indicates the subrange on the range that the typesetter knows about. This may not be the entire line
@@ -469,7 +470,7 @@ final public class Typesetter {
             // The typesetter won't tell us if 0 characters can fit in the constrained space. This checks to
             // make sure we can fit something. If not, we pop and continue
             if typesetSubrange.length <= 1 && !context.fragmentContext.contents.isEmpty
-                && context.fragmentContext.width + typesetData.width > displayData.maxWidth {
+                && context.fragmentContext.width + typesetData.width > context.maxWidth {
                 context.popCurrentData()
                 continue
             }

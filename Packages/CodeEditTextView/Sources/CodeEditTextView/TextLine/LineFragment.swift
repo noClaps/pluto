@@ -63,6 +63,8 @@ public final class LineFragment: Identifiable, Equatable {
     public var height: CGFloat
     public var descent: CGFloat
     public var scaledHeight: CGFloat
+    /// Where the contents start. Part of the width.
+    public internal(set) var indent: CGFloat = 0
 
     /// The difference between the real text height and the scaled height
     public var heightDifference: CGFloat {
@@ -174,7 +176,7 @@ public final class LineFragment: Identifiable, Equatable {
     func findContent(
         where matches: (FragmentContent, ContentPosition) -> Bool
     ) -> (content: FragmentContent, position: ContentPosition)? {
-        let start = isReversed ? contents.reduce(0) { $0 + $1.width } - overhang : 0
+        let start = isReversed ? contents.reduce(indent) { $0 + $1.width } - overhang : indent
         var position = ContentPosition(xPos: start, offset: 0)
         for content in contents {
             // The last one draws its own overhang.

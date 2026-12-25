@@ -10,7 +10,7 @@ app=build/Pluto.app
 /bin/rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp .build/release/Pluto "$app/Contents/MacOS/Pluto"
-rsync -a --delete Resources/queries Resources/icons Resources/math Resources/terminal Resources/preview Resources/pluto Resources/emmet.js Resources/emmet-LICENSE "$app/Contents/Resources/"
+rsync -a --delete Resources/queries Resources/icons Resources/math Resources/terminal Resources/pluto Resources/emmet.js Resources/emmet-LICENSE "$app/Contents/Resources/"
 cp -R .build/release/SwaTex_SwaTexRender.bundle "$app/Contents/Resources/"
 cp Grammars/pins.txt "$app/Contents/Resources/grammar-pins.txt"
 xcrun actool Resources/Pluto.icon --compile "$app/Contents/Resources" --platform macosx --minimum-deployment-target 27.0 --app-icon Pluto --output-partial-info-plist build/icon.plist >/dev/null
@@ -27,7 +27,6 @@ cat > "$app/Contents/Info.plist" <<'P'
 <key>CFBundleIconFile</key><string>Pluto</string>
 <key>CFBundleIconName</key><string>Pluto</string>
 <key>LSMinimumSystemVersion</key><string>27.0</string>
-<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>CFBundleDocumentTypes</key><array><dict>

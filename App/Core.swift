@@ -83,12 +83,5 @@ enum Core {
     }
     static func gitStatus(_ root: URL) -> GitStatus? { decode(take(pluto_git_status(root.path))) }
     static func gitBase(_ file: URL) -> String? { take(pluto_git_base(file.path)) }
-    struct Page: Decodable {
-        struct Code: Decodable { let language: String, text: String }
-        struct Caption: Decodable { let position: String, html: String }
-        struct Math: Decodable { let tex: String, display: Bool }
-        let html: String, code: [Code], captions: [Caption], math: [Math]
-    }
-    static func markdown(_ s: String) -> Page? { decode(take(pluto_markdown(s))) }
     static func diff(_ before: String, _ after: String) -> [Hunk] { decode(take(pluto_diff(before, after))) ?? [] }
 }

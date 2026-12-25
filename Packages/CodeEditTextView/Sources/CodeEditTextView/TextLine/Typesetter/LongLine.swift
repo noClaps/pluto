@@ -24,6 +24,7 @@ struct LongLayout {
     /// How much text at either end of the line is the same since.
     var prefix: Int
     var suffix: Int
+    var indent: LineIndent.Starts?
 
     /// A laid out part of a line that isn't wrapped.
     struct Piece {
@@ -53,7 +54,7 @@ struct LongLayout {
     }
 
     func fits(_ displayData: TextLine.DisplayData) -> Bool {
-        maxWidth == displayData.maxWidth && lineHeightMultiplier == displayData.lineHeightMultiplier
+        maxWidth == displayData.maxWidth && indent == displayData.indent && lineHeightMultiplier == displayData.lineHeightMultiplier
             && estimatedLineHeight == displayData.estimatedLineHeight
     }
 }

@@ -212,7 +212,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     func serversChanged() {
         guard ready else { return }
         refreshStatus()
-        allPanes.flatMap(\.tabs).forEach { ($0.view as? PreviewView)?.trustChanged() }
+        allPanes.flatMap(\.tabs).forEach { ($0.view as? PreviewView)?.serversChanged() }
         allPanes.forEach { $0.refreshOffer() }
     }
     func problemsChanged() {
@@ -225,7 +225,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
                 }))
         for t in allPanes.flatMap(\.tabs) {
             if case .list(let l) = t.kind { l.refresh() }
-            if case .preview(let p) = t.kind, p.isTypst { p.typst.showProblems() }
+            if case .preview(let p) = t.kind { p.showProblems() }
         }
     }
     func show(_ l: Location) {
@@ -237,7 +237,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         activePane.insert(Tab(list))
         if let m = list.excerpts.allMatches.first { e.reveal(.init(location: m.location, length: 0)) }
     }
-    /// Opens the preview of the active file, or goes to it when it is already open.
+    /// Opens the preview of the active Typst file, or goes to it when it is already open.
     @objc func showPreview(_ s: Any?) { openPreview(aside: false) }
     @objc func showPreviewAside(_ s: Any?) { openPreview(aside: true) }
     private func openPreview(aside: Bool) {
@@ -254,7 +254,6 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
             }
         }
         let v = PreviewView(d, in: self)
-        v.start = e.topLine
         if aside {
             split(from, .maxXEdge).insert(Tab(v), focus: false)
             focus(from)
@@ -403,7 +402,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         if let s = p.tab?.view as? SearchView, s.field.stringValue.isEmpty {
             window?.makeFirstResponder(s.field)
         } else {
-            window?.makeFirstResponder(p.editor?.textView ?? p.hex?.textView ?? p.preview?.web ?? p)
+            window?.makeFirstResponder(p.editor?.textView ?? p.hex?.textView ?? p.preview?.pdf ?? p)
         }
         tabChanged(p)
     }

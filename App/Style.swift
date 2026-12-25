@@ -45,6 +45,10 @@ enum Theme {
     static let guide = dyn(0xE6E6EA, 0x33343B)
     static let match = dyn(0xFFE58A, 0x6B5A17)
     static let occurrence = dyn(0xDDE3EA, 0x3A3D45)
+    /// Quoted text, and the background of code in live Markdown.
+    static let quote = dyn(0x6E6E76, 0x98989F), quoteBar = dyn(0xD9D9DF, 0x3A3B43), soft = dyn(0xF5F5F7, 0x292A30)
+    static let note = dyn(0x0969DA, 0x4493F8), tip = dyn(0x1A7F37, 0x3FB950), important = dyn(0x8250DF, 0xAB7DF8)
+    static let warning = dyn(0x9A6700, 0xD29922), caution = dyn(0xD1242F, 0xF85149)
 
     /// The terminal's sixteen: black, red, green, yellow, blue, magenta, cyan and white, then their brighter forms.
     static let terminal = [
@@ -279,18 +283,6 @@ enum Resources {
         }
         return URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(
             path: "Resources")  // running from source
-    }()
-    /// KaTeX's fonts, which come with SwaTex.
-    static let mathFonts: URL = {
-        let places = [Bundle.main.resourceURL, Bundle(for: KaTeXFontProvider.self).resourceURL, Bundle.main.bundleURL]
-        for p in places {
-            if let b = p.flatMap({ Bundle(url: $0.appending(path: "SwaTex_SwaTexRender.bundle")) }),
-                let r = b.resourceURL
-            {
-                return r.appending(path: "Fonts").standardizedFileURL
-            }
-        }
-        fatalError("SwaTex's fonts are missing")
     }()
     static func url(_ path: String) -> URL? {
         let u = root.appending(path: path)

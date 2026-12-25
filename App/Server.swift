@@ -332,7 +332,11 @@ final class Server {
         // Relative patterns may match anywhere below the project.
         return try? NSRegularExpression(pattern: (g.hasPrefix("/") ? "^" : "(?:^|/)") + out + "$")
     }
+    /// It was told about open files, or files on the disk changed.
+    static let textSent = Notification.Name("PlutoServerTextSent"),
+        filesSeen = Notification.Name("PlutoServerFilesSeen")
     func filesChanged(_ paths: [String]) {
+        NotificationCenter.default.post(name: Self.filesSeen, object: self)
         let tests = watched.values.flatMap { $0 }
         guard phase == .ready, !tests.isEmpty else { return }
         let hits = paths.filter { p in
@@ -369,6 +373,7 @@ final class Server {
             s.notify(
                 "textDocument/didOpen",
                 ["textDocument": ["uri": url.uri, "languageId": l, "version": 1, "text": d.text as String]])
+            NotificationCenter.default.post(name: Server.textSent, object: s)
         }
         func document(_ d: Document, replaced r: NSRange, with s: NSString, from x: AnyObject?) {
             if whole {
@@ -384,6 +389,7 @@ final class Server {
             changes = []
             server.notify(
                 "textDocument/didChange", ["textDocument": ["uri": url.uri, "version": version], "contentChanges": c])
+            NotificationCenter.default.post(name: Server.textSent, object: server)
         }
         func documentDidFinishEdit(_ d: Document) {
             if !changes.isEmpty {
