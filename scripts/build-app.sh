@@ -3,14 +3,16 @@
 set -eu
 cd "$(dirname "$0")/.."
 cargo build --release --manifest-path core/Cargo.toml
-swift build -c release --product Pluto
+# For size, which measured as fast as for speed. Swift's checks for overlapping access cost a few percent of both.
+swift build -c release --product Pluto -Xswiftc -Osize -Xswiftc -enforce-exclusivity=unchecked \
+    -Xlinker -no_exported_symbols -Xlinker -no_function_starts
 swift build -c release --product LanguageTool
 "$(swift build -c release --show-bin-path)/LanguageTool" icons languages.json build/icons
 app=build/Pluto.app
 # Nothing that an earlier version brought along may stay.
 /bin/rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp .build/release/Pluto "$app/Contents/MacOS/Pluto"
+strip -o "$app/Contents/MacOS/Pluto" "$(swift build -c release --show-bin-path)/Pluto"
 rsync -a --delete --exclude sources.json build/icons Resources/math Resources/terminal Resources/pluto Resources/emmet.js Resources/emmet-LICENSE "$app/Contents/Resources/"
 cp -R .build/release/SwaTex_SwaTexRender.bundle "$app/Contents/Resources/"
 xcrun actool Resources/Pluto.icon --compile "$app/Contents/Resources" --platform macosx --minimum-deployment-target 27.0 --app-icon Pluto --output-partial-info-plist build/icon.plist >/dev/null

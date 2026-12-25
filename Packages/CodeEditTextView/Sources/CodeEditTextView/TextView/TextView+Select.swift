@@ -6,7 +6,6 @@
 //
 
 import AppKit
-import TextStory
 
 extension TextView {
     open override func selectAll(_ sender: Any?) {

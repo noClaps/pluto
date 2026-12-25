@@ -84,6 +84,8 @@ public class TextLayoutManager: NSObject {
     let lineFragmentRenderer: LineFragmentRenderer
 
     package var visibleLineIds: Set<TextLine.ID> = []
+    /// The lines that have a layout: those in sight, and others that something asked about since.
+    var laidOut: [TextLine] = []
     /// Used to force a complete re-layout using `setNeedsLayout`
     package var needsLayout: Bool = false
 
@@ -187,6 +189,7 @@ public class TextLayoutManager: NSObject {
     func reset() {
         lineStorage.removeAll()
         visibleLineIds.removeAll()
+        laidOut.removeAll()
         viewReuseQueue.queuedViews.removeAll()
         viewReuseQueue.usedViews.removeAll()
         maxLineWidth = 0

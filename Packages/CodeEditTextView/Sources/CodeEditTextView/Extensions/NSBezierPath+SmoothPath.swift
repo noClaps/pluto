@@ -6,7 +6,7 @@
 //
 
 import AppKit
-import SwiftUI
+import AppKit
 
 extension NSBezierPath {
     private func quadCurve(to endPoint: CGPoint, controlPoint: CGPoint) {

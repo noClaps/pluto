@@ -281,8 +281,9 @@ extension TextView: NSTextInputClient {
     ///            origin.
     @objc public func baselineDeltaForCharacter(at anIndex: Int) -> CGFloat {
         // Return the `descent` value from the line fragment at the index
-        guard let linePosition = layoutManager.textLineForOffset(anIndex),
-              let fragmentPosition = linePosition.data.typesetter.lineFragments.getLine(
+        guard let linePosition = layoutManager.textLineForOffset(anIndex) else { return 0 }
+        layoutManager.restore(linePosition)
+        guard let fragmentPosition = linePosition.data.typesetter.lineFragments.getLine(
                 atOffset: anIndex - linePosition.range.location
               ) else {
             return 0

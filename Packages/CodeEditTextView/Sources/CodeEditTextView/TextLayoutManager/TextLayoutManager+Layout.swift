@@ -82,6 +82,7 @@ extension TextLayoutManager {
         let forceLayout: Bool = needsLayout
         var didLayoutChange = false
         var newVisibleLines: Set<TextLine.ID> = []
+        var newLines: [TextLine] = []
         var yContentAdjustment: CGFloat = 0
         var widestVisible: (line: TextLine, width: CGFloat)?
 
@@ -94,10 +95,12 @@ extension TextLayoutManager {
             // Three ways to determine if a line needs to be re-calculated.
             let linePositionNeedsLayout = linePosition.data.needsLayout(maxWidth: maxLineLayoutWidth)
             let wasNotVisible = !visibleLineIds.contains(linePosition.data.id)
-            let lineNotEntirelyLaidOut = linePosition.height != linePosition.data.lineFragments.height
+            let lineNotEntirelyLaidOut = !linePosition.data.isAway
+                && linePosition.height != linePosition.data.lineFragments.height
 
             defer {
                 newVisibleLines.insert(linePosition.data.id)
+                newLines.append(linePosition.data)
                 let width = linePosition.data.width
                 if width > widestVisible?.width ?? 0 { widestVisible = (linePosition.data, width) }
             }
@@ -147,6 +150,8 @@ extension TextLayoutManager {
 
         // Update the visible lines with the new set.
         visibleLineIds = newVisibleLines
+        for line in laidOut where !newVisibleLines.contains(line.id) { line.putAway() }
+        laidOut = newLines
 
         // The delegate methods below may call another layout pass, make sure we don't send it into a loop of forced
         // layout.
@@ -211,21 +216,20 @@ extension TextLayoutManager {
         return (yContentAdjustment, wasLineHeightChanged)
     }
 
-    /// Lays out a single text line.
-    /// - Parameters:
-    ///   - position: The line position from storage to use for layout.
-    ///   - textStorage: The text storage object to use for text info.
-    ///   - layoutData: The information required to perform layout for the given line.
-    ///   - laidOutFragmentIDs: Updated by this method as line fragments are laid out.
-    /// - Returns: A `CGSize` representing the max width and total height of the laid out portion of the line.
-    private func layoutLineViews(
-        _ position: TextLineStorage<TextLine>.TextLinePosition,
-        textStorage: NSTextStorage,
-        layoutData: LineLayoutData,
-        laidOutFragmentIDs: inout Set<LineFragment.ID>
-    ) -> CGSize {
+    /// Makes the layout of a line again that was thrown away when the line went out of sight.
+    public func restore(_ position: borrowing TextLineStorage<TextLine>.TextLinePosition) {
+        guard position.data.isAway, let textStorage else { return }
+        prepare(position, for: position.data.maxWidth ?? maxLineLayoutWidth, in: textStorage)
+        laidOut.append(position.data)
+    }
+
+    private func prepare(
+        _ position: borrowing TextLineStorage<TextLine>.TextLinePosition,
+        for maxWidth: CGFloat,
+        in textStorage: NSTextStorage
+    ) {
         let lineDisplayData = TextLine.DisplayData(
-            maxWidth: layoutData.maxWidth,
+            maxWidth: maxWidth,
             lineHeightMultiplier: lineHeightMultiplier,
             estimatedLineHeight: estimateLineHeight(),
             breakStrategy: lineBreakStrategy
@@ -250,6 +254,23 @@ extension TextLayoutManager {
                 attachments: attachments.getAttachmentsStartingIn(position.range)
             )
         }
+    }
+
+    /// Lays out a single text line.
+    /// - Parameters:
+    ///   - position: The line position from storage to use for layout.
+    ///   - textStorage: The text storage object to use for text info.
+    ///   - layoutData: The information required to perform layout for the given line.
+    ///   - laidOutFragmentIDs: Updated by this method as line fragments are laid out.
+    /// - Returns: A `CGSize` representing the max width and total height of the laid out portion of the line.
+    private func layoutLineViews(
+        _ position: TextLineStorage<TextLine>.TextLinePosition,
+        textStorage: NSTextStorage,
+        layoutData: LineLayoutData,
+        laidOutFragmentIDs: inout Set<LineFragment.ID>
+    ) -> CGSize {
+        prepare(position, for: layoutData.maxWidth, in: textStorage)
+        let line = position.data
 
         if position.range.isEmpty {
             return CGSize(width: 0, height: estimateLineHeight())

@@ -10,29 +10,36 @@ import AppKit
 
 /// Represents a displayable line of text.
 public final class TextLine: Identifiable, Equatable {
-    /// Given out when it is first asked for. While a large file opens, all cores would wait for each other's numbers.
-    public var id: SerialID {
-        if let madeID { return madeID }
-        let new = SerialID()
-        madeID = new
-        return new
+    public var id: ObjectIdentifier { ObjectIdentifier(self) }
+
+    /// Everything about how the line is laid out. A large file has hundreds of thousands of lines of which few are ever
+    /// shown, so only those have this.
+    private final class Layout {
+        let typesetter = Typesetter()
+        /// A very long line's last layout, of which parts still hold.
+        var kept: LongLayout?
+        /// What a very long line that can't be laid out in parts was last laid out for.
+        var whole: (length: Int, display: DisplayData)?
     }
-    private var madeID: SerialID?
-    private var needsLayout: Bool = true
-    var maxWidth: CGFloat?
+    private var layout: Layout?
+    /// A line that isn't laid out has no fragments, and nothing changes these.
+    private static let nothing = Typesetter()
+
     /// How wide the line was when last laid out. Kept when its layout is thrown away, so the view doesn't narrow
     /// because a line out of sight changed colour.
     private(set) var width: CGFloat = 0
-    /// Made when it is first needed, since most lines of a large file never are.
-    private var madeTypesetter: Typesetter?
-    private(set) var typesetter: Typesetter {
-        get {
-            if let madeTypesetter { return madeTypesetter }
-            let new = Typesetter()
-            madeTypesetter = new
-            return new
-        }
-        set { madeTypesetter = newValue }
+    /// Not a number until it is known.
+    private var lastMaxWidth = CGFloat.nan
+    var maxWidth: CGFloat? { lastMaxWidth.isNaN ? nil : lastMaxWidth }
+    private var needsLayout: Bool = true
+    /// Whether the line was laid out, and that was thrown away since because the line went out of sight. The layout
+    /// manager makes it again when something asks about the line.
+    private(set) var isAway = false
+    var hasLayout: Bool { layout != nil }
+
+    var typesetter: Typesetter {
+        assert(!isAway, "The layout manager has to restore the line first.")
+        return layout?.typesetter ?? Self.nothing
     }
 
     /// The line fragments contained by this text line.
@@ -43,43 +50,51 @@ public final class TextLine: Identifiable, Equatable {
     /// Marks this line as needing layout and clears all typesetting data.
     public func setNeedsLayout() {
         needsLayout = true
-        madeTypesetter = nil
-        kept = nil
+        isAway = false
+        layout = nil
     }
 
-    /// A very long line's last layout, of which parts still hold.
-    private var kept: LongLayout?
-
-    /// What a very long line that can't be laid out in parts was last laid out for.
-    private var whole: (length: Int, display: DisplayData)?
+    /// Throws the layout away once the line is out of sight. It would be made again before it is shown in any case, but
+    /// not that of a very long line.
+    func putAway() {
+        guard let layout, !needsLayout, layout.typesetter.long == nil, layout.whole == nil else { return }
+        self.layout = nil
+        isAway = true
+    }
 
     /// Whether this is a very long line that was laid out in parts.
-    var isLong: Bool { typesetter.long != nil }
+    var isLong: Bool { layout?.typesetter.long != nil }
 
     /// Marks this line as needing layout because of a change in only a part of it.
     /// - Parameters:
     ///   - range: What changed, relative to the line as it is now.
     ///   - length: The line's length now.
     func setNeedsLayout(in range: NSRange, length: Int) {
-        let last = kept ?? typesetter.long
+        let last = layout?.kept ?? layout?.typesetter.long
         setNeedsLayout()
-        guard var layout = last else { return }
-        layout.prefix = min(layout.prefix, max(0, range.location))
-        layout.suffix = min(layout.suffix, max(0, length - range.max))
-        kept = layout
+        guard var last else { return }
+        last.prefix = min(last.prefix, max(0, range.location))
+        last.suffix = min(last.suffix, max(0, length - range.max))
+        keep(last)
     }
 
     /// Whether some of the line, out of sight, still has to be wrapped again after an edit.
-    var isUnfinished: Bool { (kept ?? typesetter.long)?.stopgap != nil }
+    var isUnfinished: Bool { (layout?.kept ?? layout?.typesetter.long)?.stopgap != nil }
+
+    private func keep(_ last: LongLayout) {
+        let new = Layout()
+        new.kept = last
+        layout = new
+    }
 
     /// Marks this line as needing layout from where the last one stopped.
     func continueLayout() {
-        guard var layout = kept ?? typesetter.long, let stopgap = layout.stopgap else { return }
+        guard var last = layout?.kept ?? layout?.typesetter.long, let stopgap = last.stopgap else { return }
         // Everything holds but the stopgap itself.
-        layout.prefix = min(layout.prefix, stopgap.end + 1)
-        layout.suffix = min(layout.suffix, layout.length - stopgap.start)
+        last.prefix = min(last.prefix, stopgap.end + 1)
+        last.suffix = min(last.suffix, last.length - stopgap.start)
         setNeedsLayout()
-        kept = layout
+        keep(last)
     }
 
     /// Determines if the line needs to be laid out again.
@@ -115,16 +130,19 @@ public final class TextLine: Identifiable, Equatable {
             let indent = stringRef.attribute(.lineIndent, at: range.location, effectiveRange: nil) as? LineIndent
             displayData.indent = indent?.starts(in: range, of: stringRef, attachments: attachments)
         }
+        let layout = self.layout ?? Layout()
+        let typesetter = layout.typesetter
         // Nothing changed in a very long line, so its layout is as good as new.
         if !needsLayout, markedRanges == nil, let long = typesetter.long, long.length == range.length,
            long.fits(displayData) { return }
         // The same for one that had to be laid out whole.
         let isPlain = markedRanges == nil && attachments.isEmpty && range.length > LongText.threshold
-        if !needsLayout, isPlain, let whole, whole.length == range.length, whole.display == displayData { return }
+        if !needsLayout, isPlain, let whole = layout.whole, whole.length == range.length,
+           whole.display == displayData { return }
 
         // Text being composed is marked, and only for as long as it is.
         if markedRanges != nil || !typesetter.typesetLong(
-            stringRef, documentRange: range, displayData: displayData, attachments: attachments, reusing: kept
+            stringRef, documentRange: range, displayData: displayData, attachments: attachments, reusing: layout.kept
         ) {
             typesetter.typeset(
                 stringRef.attributedSubstring(from: range),
@@ -134,9 +152,11 @@ public final class TextLine: Identifiable, Equatable {
                 attachments: attachments
             )
         }
-        kept = nil
-        whole = isPlain && !isLong ? (range.length, displayData) : nil
-        self.maxWidth = displayData.maxWidth
+        layout.kept = nil
+        layout.whole = isPlain && typesetter.long == nil ? (range.length, displayData) : nil
+        self.layout = layout
+        isAway = false
+        lastMaxWidth = displayData.maxWidth
         width = lineFragments.reduce(0) { max($0, $1.data.width) }
         needsLayout = false
     }

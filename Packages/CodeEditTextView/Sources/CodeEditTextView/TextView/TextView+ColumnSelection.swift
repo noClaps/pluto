@@ -21,6 +21,7 @@ extension TextView {
         // Collect all overlapping text ranges
         var selectedRanges: [NSRange] = layoutManager.linesStartingAt(start.y, until: end.y).flatMap { textLine in
             // Collect fragment ranges
+            layoutManager.restore(textLine)
             return textLine.data.lineFragments.compactMap { lineFragment -> NSRange? in
                 let startOffset = self.layoutManager.textOffsetAtPoint(
                     start,

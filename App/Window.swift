@@ -649,10 +649,12 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         DispatchQueue.global(qos: .userInitiated).async {
             let start = Date()
             let f = Core.Files(root: root)
-            let all = Set(f.find("", limit: f.count).map(\.path) + f.folders)
+            let paths = f.find("", limit: f.count).map(\.path)
+            let all = Set(paths + f.folders), kinds = WarmUp.kinds(of: paths)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 files = f
+                WarmUp.prepare(kinds)
                 sidebar?.update(notIgnored: all, at: start)
                 // Builds write constantly, so there is a pause between scans.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in

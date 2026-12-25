@@ -92,6 +92,7 @@ extension TextSelectionManager {
         let breakWidth = ("0" as NSString).size(withAttributes: textView?.typingAttributes ?? [:]).width
         var shapes: [NSBezierPath] = [], group: [CGRect] = []
         for line in layoutManager.linesInRange(range) {
+            layoutManager.restore(line)
             for fragment in line.data.lineFragments {
                 let full = NSRange(location: line.range.location + fragment.range.location, length: fragment.range.length)
                 let start = max(full.location, range.location), end = min(full.max, range.max)

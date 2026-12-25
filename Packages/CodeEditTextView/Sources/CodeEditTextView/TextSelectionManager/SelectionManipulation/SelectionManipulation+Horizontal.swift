@@ -150,8 +150,11 @@ package extension TextSelectionManager {
     ///   - delta: The direction the selection should be extended. `1` for forwards, `-1` for backwards.
     /// - Returns: The range of the extended selection.
     private func extendSelectionVisualLine(string: NSString, from offset: Int, delta: Int) -> NSRange {
-        guard let line = layoutManager?.textLineForOffset(offset),
-              let lineFragment = line.data.typesetter.lineFragments.getLine(atOffset: offset - line.range.location)
+        guard let line = layoutManager?.textLineForOffset(offset) else {
+            return NSRange(location: offset, length: 0)
+        }
+        layoutManager?.restore(line)
+        guard let lineFragment = line.data.typesetter.lineFragments.getLine(atOffset: offset - line.range.location)
         else {
             return NSRange(location: offset, length: 0)
         }

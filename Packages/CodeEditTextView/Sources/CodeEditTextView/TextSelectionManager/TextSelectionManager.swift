@@ -189,6 +189,7 @@ public class TextSelectionManager: NSObject {
         guard let selectedLine = layoutManager?.textLineForOffset(range.location) else {
             return layoutManager?.estimateLineHeight()
         }
+        layoutManager?.restore(selectedLine)
         return selectedLine
             .data
             .lineFragments

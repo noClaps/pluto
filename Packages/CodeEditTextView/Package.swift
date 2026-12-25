@@ -13,25 +13,11 @@ let package = Package(
             targets: ["CodeEditTextView"]
         ),
     ],
-    dependencies: [
-        // Text mutation, storage helpers
-        .package(
-            url: "https://github.com/ChimeHQ/TextStory",
-            from: "0.9.0"
-        ),
-        // Useful data structures
-        .package(
-            url: "https://github.com/apple/swift-collections.git",
-            .upToNextMajor(from: "1.0.0")
-        ),
-    ],
     targets: [
         // The main text view target.
         .target(
             name: "CodeEditTextView",
             dependencies: [
-                "TextStory",
-                .product(name: "Collections", package: "swift-collections"),
                 "CodeEditTextViewObjC"
             ],
         ),

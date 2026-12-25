@@ -74,6 +74,7 @@ class DraggingTextRenderer: NSView {
             textStorage: layoutManager.textStorage,
             invisibleCharacterDelegate: layoutManager.invisibleCharacterDelegate
         )
+        layoutManager.restore(line)
         for fragment in line.data.lineFragments {
             guard let fragmentRange = fragment.range.shifted(by: line.range.location),
                   fragmentRange.intersection(selectedRange) != nil else {

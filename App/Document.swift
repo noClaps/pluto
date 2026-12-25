@@ -1,6 +1,5 @@
 import AppKit
 import CodeEditTextView
-import TextStory
 import TreeSitter
 
 /// Something that shows a document and must follow its changes.

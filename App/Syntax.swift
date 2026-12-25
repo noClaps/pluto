@@ -86,23 +86,37 @@ extension TSNode {
 
 /// One of Neovim's query files, with the rules plain tree-sitter leaves to the editor.
 final class Query {
-    enum Arg {
+    private enum Arg {
         case capture(UInt32)
         case string(String)
     }
-    struct Rule { let name: String, args: [Arg] }
+    /// A condition of a rule, on every node with one capture.
+    private struct Test {
+        enum Kind {
+            case equals(String?), sameAs(Int), oneOf(Set<String>), contains([String])
+            case fits(String, lua: Bool)
+            case within([[CChar]], directly: Bool)
+        }
+        let capture: Int, kind: Kind, not: Bool
+    }
+    /// What a pattern's rules come to: conditions on the text, and settings that are the same for all of its matches.
+    private struct Pattern {
+        var tests: [Test] = [], meta: [String: String] = [:], offsets: [Int: [Int]] = [:]
+    }
     struct Match {
         let pattern: Int, captures: [(name: Int, node: TSNode)], meta: [String: String], offsets: [Int: [Int]]
     }
     let names: [String]
-    private let query: OpaquePointer, rules: [[Rule]]
-    private var patterns: [String: NSRegularExpression] = [:]
+    /// The colour of each capture, if it has one.
+    let colours: [NSColor?]
+    private let query: OpaquePointer, patterns: [Pattern]
+    private var expressions: [String: NSRegularExpression] = [:]
     private let lock = NSLock()  // colours are also made in the background
     static let known: Set<String> = [
         "eq?", "any-of?", "lua-match?", "match?", "vim-match?", "contains?", "has-ancestor?", "has-parent?",
     ]
     static let directives: Set<String> = ["set!", "offset!", "gsub!", "trim!"]
-    private(set) var unknown: Set<String> = []
+    let unknown: Set<String>
 
     static func read(_ folder: URL, _ kind: String) -> String {
         (try? String(contentsOf: folder.appending(path: "\(kind).scm"), encoding: .utf8)) ?? ""
@@ -130,27 +144,52 @@ final class Query {
             var n: UInt32 = 0
             return String(cString: ts_query_capture_name_for_id(q, $0, &n))
         }
-        rules = (0..<ts_query_pattern_count(q)).map { p in
+        colours = names.map { $0.hasPrefix("_") ? nil : Theme.colour(for: $0) }
+        var unknown: Set<String> = []
+        patterns = (0..<ts_query_pattern_count(q)).map { p in
             var n: UInt32 = 0
-            var out: [Rule] = []
+            var out = Pattern()
             var current: [Arg] = []
-            guard let steps = ts_query_predicates_for_pattern(q, p, &n) else { return [] }
+            guard let steps = ts_query_predicates_for_pattern(q, p, &n) else { return out }
             for i in 0..<Int(n) {
                 switch steps[i].type {
                 case TSQueryPredicateStepTypeCapture: current.append(.capture(steps[i].value_id))
                 case TSQueryPredicateStepTypeString: current.append(.string(string(steps[i].value_id)))
                 default:
                     if case .string(let name)? = current.first {
-                        out.append(.init(name: name, args: Array(current.dropFirst())))
+                        Self.add(name, Array(current.dropFirst()), to: &out, &unknown)
                     }
                     current = []
                 }
             }
             return out
         }
-        for r in rules.joined() {
-            let base = r.name.hasPrefix("not-") ? String(r.name.dropFirst(4)) : r.name
-            if !Self.known.contains(base) && !Self.directives.contains(base) { unknown.insert(r.name) }
+        self.unknown = unknown
+    }
+    private static func add(_ rule: String, _ args: [Arg], to p: inout Pattern, _ unknown: inout Set<String>) {
+        let not = rule.hasPrefix("not-")
+        let name = not ? String(rule.dropFirst(4)) : rule
+        if !known.contains(name) && !directives.contains(name) { unknown.insert(rule) }
+        var capture = -1
+        if case .capture(let i)? = args.first { capture = Int(i) }
+        let strings = args.compactMap { if case .string(let s) = $0 { s } else { nil } }
+        func test(_ k: Test.Kind) { p.tests.append(.init(capture: capture, kind: k, not: not)) }
+        switch name {
+        case "eq?":
+            if args.count > 1, case .capture(let j) = args[1] {
+                test(.sameAs(Int(j)))
+            } else {
+                test(.equals(strings.first))
+            }
+        case "any-of?": test(.oneOf(Set(strings)))
+        case "lua-match?": test(.fits(strings.first ?? "", lua: true))
+        case "match?", "vim-match?": test(.fits(strings.first ?? "", lua: false))
+        case "contains?": test(.contains(strings))
+        case "has-ancestor?": test(.within(strings.map { Array($0.utf8CString) }, directly: false))
+        case "has-parent?": test(.within(strings.map { Array($0.utf8CString) }, directly: true))
+        case "set!": if let k = strings.first { p.meta[k] = strings.count > 1 ? strings[1] : "" }
+        case "offset!": p.offsets[capture] = strings.compactMap(Int.init)
+        default: break
         }
     }
     deinit { ts_query_delete(query) }
@@ -186,10 +225,10 @@ final class Query {
     private func regex(_ p: String, lua: Bool) -> NSRegularExpression? {
         lock.lock()
         defer { lock.unlock() }
-        if let hit = patterns[p] { return hit }
+        if let hit = expressions[p] { return hit }
         let r = try? NSRegularExpression(
             pattern: lua ? Self.translate(p) : p.replacingOccurrences(of: "\\c", with: "(?i)"))
-        patterns[p] = r
+        expressions[p] = r
         return r
     }
 
@@ -202,80 +241,60 @@ final class Query {
         var m = TSQueryMatch()
         var out: [Match] = []
         while ts_query_cursor_next_match(cursor, &m) {
-            let captures = (0..<Int(m.capture_count)).map {
-                (name: Int(m.captures[$0].index), node: m.captures[$0].node)
-            }
-            if let (meta, offsets) = evaluate(rules[Int(m.pattern_index)], captures, text) {
-                out.append(.init(pattern: Int(m.pattern_index), captures: captures, meta: meta, offsets: offsets))
-            }
+            let p = patterns[Int(m.pattern_index)]
+            let found = UnsafeBufferPointer(start: m.captures, count: Int(m.capture_count))
+            guard p.tests.allSatisfy({ holds($0, found, text) }) else { continue }
+            out.append(
+                .init(
+                    pattern: Int(m.pattern_index), captures: found.map { (Int($0.index), $0.node) }, meta: p.meta,
+                    offsets: p.offsets))
         }
         return out
     }
-    private func evaluate(_ rules: [Rule], _ captures: [(name: Int, node: TSNode)], _ text: NSString) -> (
-        [String: String], [Int: [Int]]
-    )? {
-        var meta: [String: String] = [:]
-        var offsets: [Int: [Int]] = [:]
-        for rule in rules {
-            var nodes: [TSNode] = []
-            var first = -1
-            if case .capture(let i)? = rule.args.first {
-                first = Int(i)
-                nodes = captures.filter { $0.name == first }.map(\.node)
-            }
-            var strings: [String] { rule.args.compactMap { if case .string(let s) = $0 { s } else { nil } } }
-            func word(_ n: TSNode) -> String {
-                let r = n.range
-                return r.length > 4096 || r.upperBound > text.length ? "" : text.substring(with: r)
-            }
-            let not = rule.name.hasPrefix("not-")
-            let name = not ? String(rule.name.dropFirst(4)) : rule.name
-            func all(_ test: (String) -> Bool) -> Bool { nodes.allSatisfy { test(word($0)) != not } }
-            func hits(_ s: String, lua: Bool) -> Bool {
-                regex(strings.first ?? "", lua: lua)?.firstMatch(
-                    in: s, range: .init(location: 0, length: s.utf16.count)) != nil
-            }
-            func ancestor(directly: Bool) -> Bool {
-                let types = Set(strings)
-                return nodes.contains {
-                    var p = $0.parent
-                    while let n = p {
-                        if types.contains(n.type) { return true }
-                        if directly { return false }
-                        p = n.parent
-                    }
-                    return false
+    private static func word(_ n: TSNode, _ text: NSString) -> String {
+        let r = n.range
+        if r.length > 4096 || r.upperBound > text.length { return "" }
+        return withUnsafeTemporaryAllocation(of: unichar.self, capacity: max(1, r.length)) { b in
+            text.getCharacters(b.baseAddress!, range: r)
+            let letters = b[..<r.length]
+            // Swift's own way round is ten times slower for a short name.
+            if letters.allSatisfy({ $0 < 128 }) {
+                return String(unsafeUninitializedCapacity: r.length) { out in
+                    for i in 0..<r.length { out[i] = UInt8(truncatingIfNeeded: letters[i]) }
+                    return r.length
                 }
             }
-            var ok = true
-            switch name {
-            case "eq?":
-                if rule.args.count > 1, case .capture(let j) = rule.args[1] {
-                    let o = captures.first { $0.name == Int(j) }.map { word($0.node) }
-                    ok = all { $0 == o }
-                } else {
-                    let s = strings.first
-                    ok = all { $0 == s }
-                }
-            case "any-of?":
-                let s = Set(strings)
-                ok = all { s.contains($0) }
-            case "lua-match?": ok = all { hits($0, lua: true) }
-            case "match?", "vim-match?": ok = all { hits($0, lua: false) }
-            case "contains?":
-                let s = strings
-                ok = all { w in s.contains { w.contains($0) } }
-            case "has-ancestor?": ok = ancestor(directly: false) != not
-            case "has-parent?": ok = ancestor(directly: true) != not
-            case "set!":
-                let s = strings
-                if let k = s.first { meta[k] = s.count > 1 ? s[1] : "" }
-            case "offset!": offsets[first] = strings.compactMap(Int.init)
-            default: break
-            }
-            if !ok { return nil }
+            return String(decoding: UnsafeBufferPointer(rebasing: b[..<r.length]), as: UTF16.self)
         }
-        return (meta, offsets)
+    }
+    private func holds(_ t: Test, _ captures: UnsafeBufferPointer<TSQueryCapture>, _ text: NSString) -> Bool {
+        func all(_ test: (String) -> Bool) -> Bool {
+            captures.allSatisfy { Int($0.index) != t.capture || test(Self.word($0.node, text)) != t.not }
+        }
+        switch t.kind {
+        case .equals(let s): return all { $0 == s }
+        case .sameAs(let j):
+            let o = captures.first { Int($0.index) == j }.map { Self.word($0.node, text) }
+            return all { $0 == o }
+        case .oneOf(let s): return all { s.contains($0) }
+        case .contains(let s): return all { w in s.contains { w.contains($0) } }
+        case .fits(let p, let lua):
+            let r = regex(p, lua: lua)
+            return all { r?.firstMatch(in: $0, range: .init(location: 0, length: $0.utf16.count)) != nil }
+        case .within(let types, let directly):
+            let found = captures.contains {
+                guard Int($0.index) == t.capture else { return false }
+                var p = $0.node.parent
+                while let n = p {
+                    let type = ts_node_type(n)!
+                    if types.contains(where: { strcmp($0, type) == 0 }) { return true }
+                    if directly { return false }
+                    p = n.parent
+                }
+                return false
+            }
+            return found != t.not
+        }
     }
 }
 
@@ -284,22 +303,40 @@ final class Syntax {
     let language: Language
     private let grammar: OpaquePointer, parser: OpaquePointer
     private(set) var tree: OpaquePointer?
-    private static var queries: [String: Query?] = [:]
+    /// Each has a lock of its own, since reading one can take a tenth of a second and must not hold up another.
+    private final class Slot {
+        private let lock = NSLock()
+        private var made: Query??
+        func get(_ make: () -> Query?) -> Query? {
+            lock.withLock {
+                if let made { return made }
+                let q = make()
+                made = .some(q)
+                return q
+            }
+        }
+        /// Looked up, but not there. One that is still being read may turn out that way.
+        var isMissing: Bool {
+            guard lock.try() else { return true }
+            defer { lock.unlock() }
+            return made.map { $0 == nil } ?? false
+        }
+    }
+    private static var queries: [String: Slot] = [:]
     private static let lock = NSLock()
     static func query(_ l: Language, _ kind: String) -> Query? {
         let key = l.id + "/" + kind
-        lock.lock()
-        defer { lock.unlock() }
-        if let q = queries[key] { return q }
-        let q = Query(l, kind)
-        queries[key] = .some(q)
-        return q
+        let slot = lock.withLock {
+            if let s = queries[key] { return s }
+            let s = Slot()
+            queries[key] = s
+            return s
+        }
+        return slot.get { Query(l, kind) }
     }
     /// When a language arrives, what was looked up without it is out of date.
     static func forgetQueries(all: Bool = false) {
-        lock.lock()
-        queries = all ? [:] : queries.filter { $0.value != nil }
-        lock.unlock()
+        lock.withLock { queries = all ? [:] : queries.filter { !$0.value.isMissing } }
     }
     /// Nil when the language's grammar was not downloaded.
     init?(_ l: Language) {
@@ -526,9 +563,7 @@ final class Syntax {
             for m in q.matches(root, in: range, of: text) {
                 let priority = m.meta["priority"].flatMap(Int.init) ?? 100
                 for c in m.captures {
-                    let name = q.names[c.name]
-                    guard !name.hasPrefix("_"), !isProse || name.hasPrefix("markup.link"),
-                        let colour = Theme.colour(for: name)
+                    guard let colour = q.colours[c.name], !isProse || q.names[c.name].hasPrefix("markup.link")
                     else { continue }
                     let r = c.node.range
                     hits.append((priority, r.location, r.length, m.pattern, colour))

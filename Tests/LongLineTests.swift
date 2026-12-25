@@ -452,6 +452,7 @@ extension AppTests {
             ("rtlwrap", "h.md", { words("שלום עולם abc 123", 100) }, true),
         ]
         WarmUp.start()
+        WarmUp.prepare([("a.json", 1), ("a.md", 1)])
         _ = spin(1.5) { false }  // as when Pluto opens
         for c in cases where env["PLUTO_CASE"].map({ $0 == c.name }) ?? true {
             try write(c.file, c.text())
@@ -508,6 +509,75 @@ extension AppTests {
             report("go to end", 1) { _ in v.moveToEndOfDocument(nil) }
             report("type at end", 15) { _ in self.type(v, "2") }
             report("select", 1) { _ in v.selectAll(nil) }
+        }
+    }
+
+    /// Lines out of view forget their layout, and get it back when something asks where their text is.
+    func testLinesOutOfView() throws {
+        try write("a.txt", (0..<3000).map { "\($0) some words on a line" }.joined(separator: "\n"))
+        let v = open("a.txt").textView, clip = v.editor!.scroll
+        func scroll(_ y: CGFloat) {
+            clip.contentView.scroll(to: .init(x: 0, y: y))
+            clip.reflectScrolledClipView(clip.contentView)
+            w.window!.contentView!.layoutSubtreeIfNeeded()
+        }
+        func isAway(_ line: Int) -> Bool { v.layoutManager.textLineForIndex(line)!.data.isAway }
+        scroll(0)
+        let start = v.editor!.document.lines.start(3)
+        v.selectionManager.setSelectedRange(.init(location: start + 7, length: 0))
+        let place = try XCTUnwrap(v.layoutManager.rectForOffset(start + 7)), height = v.frame.height
+        let other = try XCTUnwrap(v.layoutManager.rectForOffset(start + 40))
+        XCTAssertFalse(isAway(4))
+        scroll(20_000)
+        XCTAssertTrue(isAway(4))  // not line 3, whose place the cursor asks for
+        XCTAssertEqual(v.layoutManager.rectForOffset(start + 40), other)
+        XCTAssertFalse(isAway(4))
+        XCTAssertEqual(v.frame.height, height)
+        XCTAssertEqual(v.layoutManager.rectForOffset(start + 7), place)
+        scroll(20_100)
+        v.moveDown(nil)
+        XCTAssertEqual(v.selectedRange().location, v.editor!.document.lines.start(4) + 7)
+        // Most of a file stays without a layout, however far it was scrolled.
+        for y in stride(from: 0, to: 40_000, by: 400) { scroll(CGFloat(y)) }
+        XCTAssertLessThan((0..<3000).filter { v.layoutManager.textLineForIndex($0)!.data.hasLayout }.count, 200)
+    }
+    func testKindsOfFiles() {
+        let k = WarmUp.kinds(of: ["a/b.rs", "c.rs", "x.y/Makefile", "d.tar.gz", ".zshrc"])
+        XCTAssertEqual(
+            Dictionary(uniqueKeysWithValues: k.map { ($0.file, $0.count) }),
+            ["a/b.rs": 2, "x.y/Makefile": 1, "d.tar.gz": 1, ".zshrc": 1])
+    }
+    /// Line numbers are drawn from single digits, which has to look like the text it stands for.
+    func testDigits() {
+        func image(_ f: (CGContext) -> Void) -> Data {
+            let c = CGContext(
+                data: nil, width: 160, height: 60, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            c.concatenate(.init(a: 2, b: 0, c: 0, d: -2, tx: 0, ty: 60))
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
+            f(c)
+            NSGraphicsContext.restoreGraphicsState()
+            return Data(bytes: c.data!, count: c.bytesPerRow * c.height)
+        }
+        for size in [9.0, 11, 12.5, 18] {
+            let d = Digits(size: size)
+            for n in [1, 40, 1234567, 90_817] {
+                let s = NSAttributedString(
+                    string: "\(n)",
+                    attributes: [
+                        .font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .regular),
+                        .foregroundColor: NSColor.black,
+                    ])
+                XCTAssertEqual(s.size().height, d.height)
+                XCTAssertEqual(
+                    image { _ in s.draw(at: .init(x: 78 - s.size().width, y: 3.5)) },
+                    image {
+                        $0.setFillColor(NSColor.black.cgColor)
+                        $0.textMatrix = .init(scaleX: 1, y: -1)
+                        d.draw(n, endingAt: 78, y: 3.5, in: $0)
+                    }, "\(n) at \(size)")
+            }
         }
     }
 }

@@ -62,6 +62,7 @@ extension TextSelectionManager {
         var fillRects: [CGRect] = []
 
         // The selected range contains some portion of the line
+        layoutManager.restore(linePosition)
         for fragmentPosition in linePosition.data.lineFragments {
             guard let fragmentRange = fragmentPosition
                 .range

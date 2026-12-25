@@ -461,6 +461,40 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
 }
 
 /// Git bar, line number, then a fold arrow while the pointer is over it.
+/// Draws line numbers from the shapes of the ten digits, which are all equally wide. Laying each number out as text
+/// took a sixth of the time that scrolling takes, for the same pixels.
+struct Digits {
+    let height: CGFloat, width: CGFloat, ascender: CGFloat
+    private let font: CTFont, baseline: CGFloat
+    private var glyphs = [CGGlyph](repeating: 0, count: 10)
+    init(size: CGFloat) {
+        let f = NSFont.monospacedDigitSystemFont(ofSize: size, weight: .regular)
+        ascender = f.ascender
+        height = NSAttributedString(string: "0", attributes: [.font: f]).size().height
+        baseline = NSLayoutManager().defaultBaselineOffset(for: f)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: "0123456789", attributes: [.font: f]))
+        let run = (CTLineGetGlyphRuns(line) as! [CTRun])[0]
+        CTRunGetGlyphs(run, .init(location: 0, length: 10), &glyphs)
+        width = CTRunGetAdvancesPtr(run)?.pointee.width ?? CTLineGetTypographicBounds(line, nil, nil, nil) / 10
+        // The font that has them, which differs from the one asked for by its features.
+        font = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
+    }
+    /// Draws a number that ends at `x` and has its top at `y`.
+    func draw(_ number: Int, endingAt x: CGFloat, y: CGFloat, in context: CGContext) {
+        var n = number
+        var shapes: [CGGlyph] = [], places: [CGPoint] = []
+        repeat {
+            shapes.append(glyphs[n % 10])
+            n /= 10
+        } while n > 0
+        let start = x - width * CGFloat(shapes.count)
+        for i in shapes.indices {
+            places.append(.init(x: start + CGFloat(shapes.count - 1 - i) * width, y: -(y + baseline)))
+        }
+        CTFontDrawGlyphs(font, shapes, places, shapes.count, context)
+    }
+}
+
 final class Gutter: NSView {
     weak var editor: EditorView?
     private var hover = false { didSet { if hover != oldValue { needsDisplay = true } } }
@@ -505,9 +539,13 @@ final class Gutter: NSView {
             window?.makeFirstResponder(text)
         }
     }
+    private var digits = (size: CGFloat(0), made: Digits(size: 11))
     override func draw(_ dirty: NSRect) {
-        guard let editor else { return }
+        guard let editor, let context = NSGraphicsContext.current?.cgContext else { return }
         let layout = editor.textView.layoutManager!
+        if digits.size != Settings.fontSize { digits = (Settings.fontSize, Digits(size: Settings.fontSize - 2)) }
+        let digits = digits.made
+        let grey = NSColor.tertiaryLabelColor.cgColor, strong = NSColor.labelColor.cgColor
         let doc = editor.document
         let w = bounds.width
         let top = self.top
@@ -517,11 +555,11 @@ final class Gutter: NSView {
         let selections = editor.textView.selectionManager.textSelections
         let currents = Set(selections.map { doc.lines.line(at: min($0.head, doc.lines.length)) })
         let plain = selections.allSatisfy { $0.range.isEmpty }
-        let font = NSFont.monospacedDigitSystemFont(ofSize: Settings.fontSize - 2, weight: .regular)
         let normal = layout.estimateLineHeight()
         for l in layout.linesStartingAt(max(0, top), until: top + bounds.height) {
             let line = doc.lines.line(at: l.range.location)
             let y = l.yPos - top
+            layout.restore(l)
             let h = l.data.lineFragments.first?.height ?? l.height
             let current = currents.contains(line)
             if editor.excerpts?.isHeader(line) ?? false {
@@ -535,10 +573,6 @@ final class Gutter: NSView {
             }
             // Below the last excerpt there is no line to count.
             guard let number = editor.excerpts.map({ $0.sourceLine(line) }) ?? line else { continue }
-            let s = NSAttributedString(
-                string: "\(number + 1)",
-                attributes: [.font: font, .foregroundColor: current ? NSColor.labelColor : NSColor.tertiaryLabelColor])
-            let size = s.size()
             // A line with a fix shows a lightbulb instead of its number, which the status bar has too.
             if editor.madeAssist?.fixes.contains(line) ?? false,
                 let bulb = image("lightbulb.fill", "Code Actions").withSymbolConfiguration(
@@ -551,13 +585,17 @@ final class Gutter: NSView {
                     from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             } else {
                 // On a line that is taller than usual, the number stands where the text does.
-                var at = y + (h - size.height) / 2
+                var at = y + (h - digits.height) / 2
                 if let f = l.data.lineFragments.first?.data, f.scaledHeight > normal + 1, f.descent > 0,
                     !editor.live.isBlock(line)
                 {
-                    at = y + (f.scaledHeight + f.height) / 2 - f.descent - font.ascender
+                    at = y + (f.scaledHeight + f.height) / 2 - f.descent - digits.ascender
                 }
-                s.draw(at: .init(x: w - 22 - size.width, y: at))
+                context.saveGState()
+                context.setFillColor(current ? strong : grey)
+                context.textMatrix = .init(scaleX: 1, y: -1)
+                digits.draw(number + 1, endingAt: w - 22, y: at, in: context)
+                context.restoreGState()
             }
             let folded = editor.textView.isFolded(line)
             if folded || (folds[line] != nil) {

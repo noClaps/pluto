@@ -69,8 +69,11 @@ extension TextLayoutManager {
         guard point.y <= estimatedHeight() else { // End position is a special case.
             return textStorage?.length
         }
-        guard let linePosition = determineVisiblePosition(for: lineStorage.getLine(atPosition: point.y))?.position,
-              let fragmentPosition = linePosition.data.typesetter.lineFragments.getLine(
+        guard let linePosition = determineVisiblePosition(for: lineStorage.getLine(atPosition: point.y))?.position else {
+            return nil
+        }
+        restore(linePosition)
+        guard let fragmentPosition = linePosition.data.typesetter.lineFragments.getLine(
                 atPosition: point.y - linePosition.yPos
               ) else {
             return nil
@@ -173,6 +176,7 @@ extension TextLayoutManager {
         guard let linePosition = determineVisiblePosition(for: lineStorage.getLine(atOffset: offset))?.position else {
             return nil
         }
+        restore(linePosition)
         guard let fragmentPosition = linePosition.data.typesetter.lineFragments.getLine(
             atOffset: offset - linePosition.range.location
         ) else {
@@ -253,6 +257,7 @@ extension TextLayoutManager {
         )
 
         var rects: [CGRect] = []
+        restore(line)
         for fragmentPosition in line.data.lineFragments.linesInRange(relativeRange) {
             guard let intersectingRange = fragmentPosition.range.intersection(relativeRange) else { continue }
             let fragmentRect = characterRect(in: fragmentPosition.data, for: intersectingRange)
@@ -361,8 +366,9 @@ extension TextLayoutManager {
     }
 
     func contentRun(at offset: Int) -> LineFragment.FragmentContent? {
-        guard let textLine = textLineForOffset(offset),
-              let fragment = textLine.data.lineFragments.getLine(atOffset: offset - textLine.range.location) else {
+        guard let textLine = textLineForOffset(offset) else { return nil }
+        restore(textLine)
+        guard let fragment = textLine.data.lineFragments.getLine(atOffset: offset - textLine.range.location) else {
             return nil
         }
         let start = textLine.range.location + fragment.range.location
