@@ -158,6 +158,22 @@ public struct LanguageFile {
         l.dark = colour("dark")
         return l
     }
+    /// Where something comes from, or nil after noting what is wrong.
+    private static func install(_ i: Fields) -> LanguageServer.Install? {
+        let program = i.string("program")
+        if !program.isEmpty, !isInside(program) { i.wrong("program", "must be inside the download") }
+        let from = i.string("from")
+        if let m = from.wholeMatch(of: #/github:([\w.\-]+\/[\w.\-]+)\/([\w.+*\-]+)/#) {
+            return .github(repository: String(m.1), file: String(m.2), program: program)
+        } else if let m = from.wholeMatch(of: #/npm:((?:@[\w.\-]+\/)?[\w.\-]+)/#) {
+            return .npm(package: String(m.1), program: program)
+        } else if let m = from.wholeMatch(of: #/go:([\w.\-]+(?:\/[\w.\-]+)+)/#) {
+            return .go(package: String(m.1), program: program)
+        } else if !from.isEmpty {
+            i.wrong("from", "must be “github:<user>/<repository>/<file>”, “npm:<package>” or “go:<package>”")
+        }
+        return nil
+    }
     private static func server(_ f: Fields) -> LanguageServer {
         var s = LanguageServer(name: f.string("name"))
         if !s.name.isEmpty, !isInside(s.name) || s.name.contains("/") {
@@ -179,17 +195,21 @@ public struct LanguageFile {
         default: f.wrong("minimumVersion", "must be a whole number, such as 7")
         }
         if let i = f.fields("install", optional: true) {
-            let program = i.string("program")
-            if !program.isEmpty, !isInside(program) { i.wrong("program", "must be inside the download") }
-            let from = i.string("from")
-            if let m = from.wholeMatch(of: #/github:([\w.\-]+\/[\w.\-]+)\/([\w.+*\-]+)/#) {
-                s.install = .github(repository: String(m.1), file: String(m.2), program: program)
-            } else if let m = from.wholeMatch(of: #/npm:((?:@[\w.\-]+\/)?[\w.\-]+)/#) {
-                s.install = .npm(package: String(m.1), program: program)
-            } else if let m = from.wholeMatch(of: #/go:([\w.\-]+(?:\/[\w.\-]+)+)/#) {
-                s.install = .go(package: String(m.1), program: program)
-            } else if !from.isEmpty {
-                i.wrong("from", "must be “github:<user>/<repository>/<file>”, “npm:<package>” or “go:<package>”")
+            s.install = install(i)
+            i.done()
+        }
+        for (k, h) in f.list("helpers", optional: true).enumerated() {
+            guard let h = h as? [String: Any] else {
+                f.wrong("helpers", "must be objects")
+                continue
+            }
+            let i = Fields(h, f.path + ".helpers[\(k)]", f.reader)
+            switch install(i) {
+            case .github(_, _, let program)? where program.contains("/"):
+                i.wrong("program", "must be a name without a folder")
+            case let one?:
+                if case .github = one { s.helpers.append(one) } else { i.wrong("from", "must be on GitHub") }
+            case nil: break
             }
             i.done()
         }

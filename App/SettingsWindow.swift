@@ -220,7 +220,7 @@ private struct ServerSection: View {
     @SwiftUI.State private var wrong: String?
     @FocusState private var typing: Bool
     private var mine: Settings.ForServer { model.values.servers[kind.id] ?? .init() }
-    private var state: (text: String, install: Bool) {
+    private func state(_ kind: ServerKind) -> (text: String, install: Bool) {
         let box = Toolbox.shared
         if let p = box.installing[kind.id] { return ("Installing… \(Int(p * 100))%", false) }
         if let f = box.failures[kind.id] { return ("Installing failed: \(f)", true) }
@@ -237,10 +237,7 @@ private struct ServerSection: View {
         Section {
             Toggle(isOn: model.server(kind.id, \.enabled)) {
                 Text(kind.id)
-                HStack(spacing: 8) {
-                    Text(state.text).font(.callout).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
-                    if state.install, mine.enabled { Button("Install") { accept() }.controlSize(.small) }
-                }
+                status(kind)
             }
             if mine.enabled {
                 HStack {
@@ -259,6 +256,13 @@ private struct ServerSection: View {
                             ).accessibilityLabel("Options")
                         if let wrong { Text(wrong).font(.callout).foregroundStyle(.red) }
                     }.frame(width: 300)
+                }
+                ForEach(kind.helpers, id: \.id) { h in
+                    LabeledContent {
+                    } label: {
+                        Text(h.id)
+                        status(h)
+                    }
                 }
             }
         }
@@ -282,7 +286,14 @@ private struct ServerSection: View {
         wrong = nil
         model.server(kind.id, \.options).wrappedValue = o.isEmpty ? nil : Settings.pretty(o)
     }
-    private func accept() {
+    private func status(_ k: ServerKind) -> some View {
+        let state = state(k)
+        return HStack(spacing: 8) {
+            Text(state.text).font(.callout).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
+            if state.install, mine.enabled { Button("Install") { accept(k) }.controlSize(.small) }
+        }
+    }
+    private func accept(_ kind: ServerKind) {
         PlutoApp.State.shared.accept(kind.id)
         Toolbox.shared.prepare()
         Toolbox.shared.install([kind])

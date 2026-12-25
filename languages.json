@@ -56,6 +56,16 @@
             "from": "npm:bash-language-server",
             "program": "out/cli.js"
           },
+          "helpers": [
+            {
+              "from": "github:koalaman/shellcheck/shellcheck-*.darwin.aarch64.tar.xz",
+              "program": "shellcheck"
+            },
+            {
+              "from": "github:mvdan/sh/shfmt_*_darwin_arm64",
+              "program": "shfmt"
+            }
+          ],
           "section": "bashIde"
         }
       ]

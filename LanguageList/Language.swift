@@ -56,6 +56,8 @@ public struct LanguageServer {
     public var minimumVersion: Int?
     /// Nil when it comes with a toolchain that Pluto does not install.
     public var install: Install?
+    /// Programs it does more with, which it looks for on PATH by their names. Only from GitHub.
+    public var helpers: [Install] = []
     /// A program this needs, and what to tell the user when it is missing.
     public var needs: (program: String, advice: String)?
     /// Whether it formats this language, even where another server could.
@@ -67,7 +69,7 @@ public struct LanguageServer {
     /// What has to be the same wherever this server is listed, since one process serves all its languages.
     var shared: String {
         let a: [Any] = [
-            commands, minimumVersion ?? 0, String(describing: install), needs.map { [$0.program, $0.advice] } ?? [], settings,
+            commands, minimumVersion ?? 0, String(describing: install), String(describing: helpers), needs.map { [$0.program, $0.advice] } ?? [], settings,
             options,
             section ?? "",
         ]

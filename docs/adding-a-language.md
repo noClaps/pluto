@@ -53,6 +53,7 @@ Files without a language of their own, or that look different from the rest of t
 | `commands` | Programs to look for on PATH, each with its arguments. The copy that Pluto installs gets those of the first. |
 | `minimumVersion` | Optional. The oldest major version on PATH that works, such as `7`. Pluto asks the program with `--version`, and uses its own copy instead of an older one. |
 | `install` | Optional. Where Pluto gets it: see below. Without it, Pluto only uses one that is on PATH. |
+| `helpers` | Optional. Programs the server looks for on PATH and does more with, each with `from`, on GitHub, and `program`. Pluto offers them together with the server. |
 | `needs` | Optional. A `program` it cannot work without, and the `advice` to show when that is missing |
 | `formats` | Optional. `true` if this one formats the language, and not another |
 | `settings`, `options` | Optional. What it is sent |

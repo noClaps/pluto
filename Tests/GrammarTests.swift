@@ -74,6 +74,18 @@ extension AppTests {
             }
             XCTAssertEqual(m.isEmpty, fits, "\(from): \(m)")
         }
+        for (helper, mistake) in [
+            (["from": "github:a/b/c", "program": "x"], nil), (["from": "npm:a", "program": "x"], "from must be on GitHub"),
+            (["from": "github:a/b/c", "program": "x/y"], "program must be a name without a folder"),
+            (["from": "github:a/b/c"], "program is missing"),
+        ] as [([String: String], String?)] {
+            let m = try toml { l in
+                l["servers"] = [
+                    ["name": "x", "languageId": "toml", "commands": [["x"]], "helpers": [helper]] as [String: Any]
+                ]
+            }
+            XCTAssertEqual(m, mistake.map { ["languages.toml.servers[0].helpers[0].\($0)"] } ?? [])
+        }
         // The sources reach the installer whole.
         func source(_ id: String) -> [String: Any] { ServerKind.named(id)!.source! }
         XCTAssertEqual(source("tombi")["url"] as? String, "https://api.github.com/repos/tombi-toml/tombi/releases/latest")

@@ -14,6 +14,8 @@ struct ServerKind {
     var source: [String: Any]?
     /// Its command inside Pluto's own copy. "bun" stands for Pluto's JavaScript runtime.
     var own: [String] = []
+    /// Programs it does more with, and looks for on PATH.
+    var helpers: [ServerKind] = []
     /// A program this needs, and what to tell the user when it is missing.
     var needs: (program: String, advice: String)?
     /// Languages this formats, even where another server could.
@@ -67,6 +69,11 @@ struct ServerKind {
         commands = s.commands
         minimumVersion = s.minimumVersion
         needs = s.needs
+        helpers = s.helpers.compactMap {
+            guard case .github(let repository, let file, let program) = $0 else { return nil }
+            return ServerKind(
+                id: program, commands: [[program]], source: Self.github(repository, file, program), own: [program])
+        }
         settings = s.settings
         options = s.options
         section = s.section
@@ -90,7 +97,11 @@ struct ServerKind {
         self.source = source
         self.own = own
     }
-    static func named(_ id: String) -> ServerKind? { (extras + all).first { $0.id == id } }
+    /// Everything Pluto can install, each once.
+    static let installable: [ServerKind] = (extras + all + all.flatMap(\.helpers)).reduce(into: []) { out, k in
+        if !out.contains(where: { $0.id == k.id }) { out.append(k) }
+    }
+    static func named(_ id: String) -> ServerKind? { installable.first { $0.id == id } }
     /// In the order the language lists them, since the first one that can do something is asked.
     static func all(for language: String) -> [ServerKind] {
         (Language.all.first { $0.id == language }?.servers ?? []).compactMap { named($0.name) }.filter {
@@ -253,10 +264,27 @@ final class Toolbox {
         return .command([f.appending(path: k.own[0]).path] + k.own.dropFirst())
     }
 
+    /// The user's PATH, and after it the helpers of this server that Pluto installed.
+    func path(for k: ServerKind) -> String {
+        let own = k.helpers.compactMap { h -> String? in
+            guard case .command(let c) = availability(h), c[0].hasPrefix(Self.folder.path) else { return nil }
+            return (c[0] as NSString).deletingLastPathComponent
+        }
+        return ([path ?? ""] + own).joined(separator: ":")
+    }
+    /// Which helpers are there. Nil while one is being installed.
+    func helpers(of k: ServerKind) -> Set<String>? {
+        if k.helpers.contains(where: { installing[$0.id] != nil }) { return nil }
+        return Set(k.helpers.filter { if case .command = availability($0) { true } else { false } }.map(\.id))
+    }
+
     /// Installs servers one after another, with whatever they need to run. `kinds` were agreed to by the user.
     func install(_ kinds: [ServerKind]) {
         var list = kinds.filter { $0.source != nil && installing[$0.id] == nil }
         guard !list.isEmpty else { return }
+        // Helpers first, so that their server finds them when it starts.
+        let helpers = Set(ServerKind.all.flatMap(\.helpers).map(\.id))
+        list = list.filter { helpers.contains($0.id) } + list.filter { !helpers.contains($0.id) }
         if list.contains(where: { $0.own.first == "bun" }), installed(.bun) == nil, installing["bun"] == nil {
             list.insert(.bun, at: 0)
         }
@@ -321,7 +349,7 @@ final class Toolbox {
     }
     /// Keeps Pluto's own copies current, once a day. New versions are used from the next start of that server.
     private func update() {
-        let due = (ServerKind.extras + ServerKind.all).filter { k in
+        let due = ServerKind.installable.filter { k in
             installed(k) != nil && installing[k.id] == nil
                 && Date().timeIntervalSince(
                     UserDefaults.standard.object(forKey: "checked." + k.id) as? Date ?? .distantPast) > 86400
@@ -331,7 +359,7 @@ final class Toolbox {
     /// Removes versions that an update replaced, before anything can be running from them.
     private func clean() {
         let fm = FileManager.default
-        for k in ServerKind.extras + ServerKind.all + Grammars.languages.map(Grammars.kind) {
+        for k in ServerKind.installable + Grammars.languages.map(Grammars.kind) {
             let f = Self.folder.appending(path: k.id)
             guard let now = installed(k) else { continue }
             for v in (try? fm.contentsOfDirectory(at: f, includingPropertiesForKeys: nil)) ?? []

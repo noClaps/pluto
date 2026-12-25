@@ -1376,6 +1376,12 @@ final class AppTests: XCTestCase {
             problems: [("ty", "assignable"), ("ruff", "json")], complete: ("os.", "getcwd"),
             formatted: ("x = {'a':1}\n", "x = {\"a\": 1}\n"))
     }
+    func testOwnBash() throws {
+        try own(
+            ["bash-language-server"], "a.sh", "#!/bin/bash\ngreet() { echo \"$1\"; }\nname=a\necho $undefined_name\n",
+            problems: [("bash-language-server", "undefined_name")], complete: ("gre", "greet"),
+            formatted: ("if true;then\necho   a\nfi\n", "if true; then\n    echo a\nfi\n"))
+    }
     func testOwnHTML() throws {
         try own(
             ["superhtml"], "a.html",
@@ -1434,6 +1440,62 @@ final class AppTests: XCTestCase {
             ))
     }
 
+    /// Puts a script where Pluto installs a helper.
+    func standIn(_ id: String, _ script: String) throws {
+        let f = Toolbox.folder.appending(path: id)
+        try FileManager.default.createDirectory(at: f.appending(path: "v-1"), withIntermediateDirectories: true)
+        let p = f.appending(path: "v-1/\(id)").path
+        try ("#!/bin/sh\n" + script).write(toFile: p, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: p)
+        try #"{"version":"1","folder":"v-1"}"#.write(
+            to: f.appending(path: "installed.json"), atomically: true, encoding: .utf8)
+    }
+    /// Programs a server does more with are offered with it, and it starts again once they are there.
+    func testHelpers() throws {
+        let i = w.intelligence!
+        let box = Toolbox.shared
+        let k = ServerKind.named("bash-language-server")!
+        let all = ["bash-language-server", "shellcheck", "shfmt"]
+        defer {
+            for id in all { try? FileManager.default.removeItem(at: Toolbox.folder.appending(path: id)) }
+            State.shared.trust(dir, false)
+            box.usePath(Self.shellPath)
+        }
+        try write("a.sh", "echo a\n")
+        let d = open("a.sh").document
+        box.usePath("/nowhere")
+        i.trust(true)
+        XCTAssertEqual(i.offer(d), .install(all))
+        // Without the server they are of no use.
+        State.shared.decline(["bash-language-server"])
+        defer { all.forEach(State.shared.accept) }
+        XCTAssertNil(i.offer(d))
+        State.shared.accept("bash-language-server")
+        // A server from PATH that writes down the PATH it was given.
+        let bin = dir.appending(path: "bin")
+        let seen = dir.appending(path: "seen").path
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let server = bin.appending(path: "bash-language-server").path
+        try "#!/bin/sh\necho \"$PATH\" >> '\(seen)'\nexec /bin/cat > /dev/null\n".write(
+            toFile: server, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: server)
+        func starts() -> [String] { disk("seen").split(separator: "\n").map(String.init) }
+        box.usePath(bin.path + ":/usr/bin:/bin")
+        XCTAssertTrue(spin(10) { starts().count == 1 })
+        XCTAssertEqual(i.offer(d), .install(["shellcheck", "shfmt"]))
+        XCTAssertEqual(box.path(for: k), bin.path + ":/usr/bin:/bin")
+        try standIn("shfmt", "cat\n")
+        box.settingsChanged()
+        XCTAssertTrue(spin(10) { starts().count == 2 }, "it starts again to find it")
+        XCTAssertTrue(starts()[1].hasSuffix("/servers/shfmt/v-1"), starts()[1])
+        XCTAssertTrue(starts()[1].hasPrefix(bin.path + ":"), "the user's own programs come first")
+        XCTAssertEqual(i.offer(d), .install(["shellcheck"]))
+        box.settingsChanged()
+        _ = spin(0.5) { false }
+        XCTAssertEqual(starts().count, 2, "and only then")
+        State.shared.decline(["shellcheck"])
+        XCTAssertNil(i.offer(d))
+    }
     func testOffers() throws {
         let i = w.intelligence!
         try write("a.py", "x = 1\n")

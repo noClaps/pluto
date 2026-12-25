@@ -116,7 +116,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 ## Languages
 
-Rust, Go, TypeScript, TSX, JavaScript, Python, C, HTML, CSS, Markdown, JSON, TOML, YAML, LaTeX, Typst, Swift.
+Rust, Go, TypeScript, TSX, JavaScript, Python, C, HTML, CSS, Markdown, JSON, TOML, YAML, LaTeX, Typst, Swift, Bash.
 
 Servers, which may be several for one language:
 
@@ -135,8 +135,9 @@ Servers, which may be several for one language:
 | Markdown | marksman | | oxfmt |
 | LaTeX | texlab | | texlab |
 | Typst | tinymist | | tinymist |
+| Bash | bash-language-server | shellcheck | shfmt |
 
-superhtml always indents with tabs. texlab formats only when `latexindent` is installed. marksman resolves links between files only in a project that uses git or has a `.marksman.toml`. CSS and JSON come from the `vscode-langservers-extracted` package.
+superhtml always indents with tabs. texlab formats only when `latexindent` is installed. marksman resolves links between files only in a project that uses git or has a `.marksman.toml`. CSS and JSON come from the `vscode-langservers-extracted` package. bash-language-server runs shellcheck and shfmt itself, so Pluto offers those with it and starts it again once they are installed. Zsh files only have an icon.
 
 To try the servers Pluto downloads: run `testDownloading`, then the `testOwn…` tests, with `PLUTO_DOWNLOADS` set to an empty folder and `PLUTO_KINDS` naming the servers.
 

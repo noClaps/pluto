@@ -35,6 +35,8 @@ final class Intelligence {
     unowned let window: ProjectWindow
     let root: URL
     private(set) var servers: [String: Server] = [:]
+    /// The helpers each server was started with.
+    private var helpers: [String: Set<String>] = [:]
     private var crashes: [String: [Date]] = [:], store: [URL: [String: [Problem]]] = [:], observers: [Any] = [],
         settings = Settings.values
     init(_ w: ProjectWindow, root r: URL) {
@@ -81,24 +83,28 @@ final class Intelligence {
         window.serversChanged()
     }
 
+    private func letGo(_ id: String, _ s: Server) {
+        s.stop()
+        servers[id] = nil
+        helpers[id] = nil
+        crashes[id] = nil
+        for (u, all) in store {
+            store[u] = all.filter { $0.key != id && $0.key != id + "#" }
+            Document.loaded(u).map(attach)
+        }
+        for d in documents {
+            d.tokens = Marks()
+            d.marksChanged(colours: true)
+            refresh(d, after: 0)
+        }
+    }
     /// Restarts what now runs differently, and lets go of what is turned off.
     func settingsChanged() {
         let old = settings
         settings = Settings.values
         guard old != settings else { return }
         for (id, s) in servers where (old.servers[id] ?? .init()) != Settings.server(id) {
-            s.stop()
-            servers[id] = nil
-            crashes[id] = nil
-            for (u, all) in store {
-                store[u] = all.filter { $0.key != id && $0.key != id + "#" }
-                Document.loaded(u).map(attach)
-            }
-            for d in documents {
-                d.tokens = Marks()
-                d.marksChanged(colours: true)
-                refresh(d, after: 0)
-            }
+            letGo(id, s)
         }
         for id in Set(old.servers.keys).union(Settings.values.servers.keys)
         where old.servers[id] != Settings.values.servers[id] { crashes[id] = nil }
@@ -118,13 +124,19 @@ final class Intelligence {
     }
     /// Starts what the open files need, and tells servers which files are open.
     func update() {
-        guard trusted == true, let path = Toolbox.shared.path else { return }
+        let box = Toolbox.shared
+        guard trusted == true, box.path != nil else { return }
         let docs = documents
+        // A server only looks for its helpers when it starts.
+        for (id, s) in servers {
+            if let now = box.helpers(of: s.kind), let then = helpers[id], !now.isSubset(of: then) { letGo(id, s) }
+        }
         for id in Set(docs.map { $0.language!.id }) {
             for k in ServerKind.all(for: id) where servers[k.id] == nil && recentCrashes(k.id) < 4 {
                 guard case .command(let c) = Toolbox.shared.availability(k) else { continue }
-                if let s = Server(k, command: c, root: root, path: path, owner: self) {
+                if let s = Server(k, command: c, root: root, path: box.path(for: k), owner: self) {
                     servers[k.id] = s
+                    helpers[k.id] = box.helpers(of: k) ?? []
                 } else {
                     crashes[k.id] = Array(repeating: Date(), count: 4)
                 }
@@ -193,8 +205,12 @@ final class Intelligence {
     }
     func offer(_ d: Document?) -> Offer? {
         guard trusted == true, Toolbox.shared.path != nil, let d, d.url != nil, let l = d.language else { return nil }
-        let kinds = ServerKind.all(for: l.id)
         let box = Toolbox.shared
+        // The helpers of a server that is not wanted, or cannot run, are of no use.
+        let kinds = ServerKind.all(for: l.id).flatMap { k in
+            if case .needs = box.availability(k) { return [k] }
+            return [k] + (box.availability(k) == .missing && State.shared.declined(k.id) ? [] : k.helpers)
+        }
         if let k = kinds.first(where: { box.failures[$0.id] != nil })
             ?? (box.failures["bun"] != nil && kinds.contains { $0.own.first == "bun" } ? .bun : nil)
         {
