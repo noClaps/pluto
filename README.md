@@ -44,10 +44,9 @@ For a `pluto` command in the terminal, choose Pluto > Install “pluto” Comman
 | `Resources` | The app icon, the terminal's files, and the names of math commands |
 | `Tests` | The app's tests, which run without showing windows |
 
-`scripts/test.sh` runs every test, and `scripts/format.sh` formats the code. The tests download every language once, and LaTeX and Swift need the `tree-sitter` program for that: `npm install --global tree-sitter-cli@0.27.3`. On GitHub:
+`scripts/test.sh` runs every test. It downloads every language once, and LaTeX and Swift need the `tree-sitter` program for that: `npm install --global tree-sitter-cli@0.27.3`. On GitHub:
 
 - Every push and pull request is tested.
-- Every push is formatted. If that changes anything, GitHub commits it, so pull before you go on.
 - Every Monday `scripts/update-languages.py` looks for newer commits of what `languages.json` names. Only what passes the tests is committed.
 
 To add a language, add an entry to `languages.json`. [docs/adding-a-language.md](docs/adding-a-language.md) explains the fields.

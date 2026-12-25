@@ -79,11 +79,28 @@ def attempt(name, entry):
         return entry
 
 
-def write(old, changes):
-    new = copy.deepcopy(old)
+def texts(old, new):
+    """Each text that changed, with what it became."""
+    if isinstance(old, dict):
+        return {a: b for k in old for a, b in texts(old[k], new[k]).items()}
+    if isinstance(old, list):
+        return {a: b for o, n in zip(old, new) for a, b in texts(o, n).items()}
+    return {} if old == new else {old: new}
+
+
+def write(before, old, changes):
+    """Replaces only the texts that changed, so that the rest of the file stays the way it is laid out."""
+    text = before
     for (group, name), entry in changes.items():
-        new[group][name] = entry
-    FILE.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n")
+        place = re.search(rf'^    "{re.escape(name)}": \{{$.*?^    \}}', text, re.M | re.S)
+        block = place[0]
+        for a, b in texts(old[group][name], entry).items():
+            block = block.replace(json.dumps(a), json.dumps(b))
+        text = text[: place.start()] + block + text[place.end() :]
+    new = json.loads(text)
+    if any(new[g][n] != e for (g, n), e in changes.items()):
+        sys.exit("languages.json could not be changed.")
+    FILE.write_text(text)
 
 
 def with_grammars(entry, old):
@@ -92,9 +109,9 @@ def with_grammars(entry, old):
     return entry | {"grammar": old["grammar"]} | ({"parts": parts} if parts else {})
 
 
-def attempts(old, changes):
+def attempts(before, old, changes):
     """The languages that cannot be used with these changes."""
-    write(old, changes)
+    write(before, old, changes)
     folder = subprocess.check_output(["swift", "build", "--show-bin-path"], cwd=ROOT, text=True).strip()
     with tempfile.TemporaryDirectory() as to:
         r = subprocess.run([Path(folder) / "Pluto", "--install-grammars", FILE, to], stdout=subprocess.PIPE, text=True)
@@ -118,26 +135,26 @@ def main():
     changes = {k: e for k, e in zip(keys, entries) if e != old[k[0]][k[1]]}
     try:
         if changes:
-            failed = attempts(old, changes)
+            failed = attempts(before, old, changes)
             # A newer grammar can be ahead of its queries. Those may still be newer than the ones in use.
             for k in failed & changes.keys():
                 changes[k] = with_grammars(changes[k], old[k[0]][k[1]])
             changes = {k: e for k, e in changes.items() if e != old[k[0]][k[1]]}
             if failed & changes.keys():
-                failed = attempts(old, changes)
+                failed = attempts(before, old, changes)
                 changes = {k: e for k, e in changes.items() if k not in failed}
-            write(old, changes)
+            write(before, old, changes)
         if changes and "--no-tests" not in sys.argv and not tests():
             print("Together they fail, so each is tried alone.")
             good = {}
             for k, e in changes.items():
-                write(old, good | {k: e})
+                write(before, old, good | {k: e})
                 if tests():
                     good[k] = e
                 else:
                     print(f"{k[1]}: left as it is, because the tests fail with it.")
             changes = good
-            write(old, changes)
+            write(before, old, changes)
     except BaseException:
         FILE.write_text(before)
         raise
