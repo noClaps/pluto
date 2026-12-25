@@ -335,7 +335,7 @@ final class Document {
     func tidying() -> [(range: NSRange, string: String)] {
         var edits: [(range: NSRange, string: String)] = []
         let t = text
-        if config.trim ?? !(language?.prose ?? false) {
+        if !(language?.spaces ?? false), config.trim ?? !(language?.prose ?? false) {
             let r = try! NSRegularExpression(pattern: "[ \\t]+(?=\\r?$)", options: .anchorsMatchLines)
             edits = r.matches(in: t as String, range: .init(location: 0, length: t.length)).map { ($0.range, "") }
         }

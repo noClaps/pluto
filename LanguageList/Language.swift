@@ -17,6 +17,8 @@ public struct Language {
     public var closesTags = false
     /// It only works when indented with tabs.
     public var tabs = false
+    /// Spaces at the ends of lines mean something, so saving keeps them whatever anything else says.
+    public var spaces = false
     /// Its own grammar, then others that only work together with it. Those are languages without a name.
     public var parts: [Part] = []
     public var servers: [LanguageServer] = []

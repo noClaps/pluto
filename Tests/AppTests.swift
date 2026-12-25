@@ -158,6 +158,7 @@ final class AppTests: XCTestCase {
             (".git/config", "git_config"), (".config/git/config", "git_config"), (".config/git/ignore", "gitignore"),
             (".git/COMMIT_EDITMSG", "gitcommit"), (".git/MERGE_MSG", "gitcommit"),
             (".git/rebase-merge/git-rebase-todo", "git_rebase"),
+            ("a.diff", "diff"), ("0001-a.patch", "diff"),
             ("Makefile", "make"), ("GNUmakefile", "make"), ("a.mk", "make"),
             ("a.json", "json"), ("package.json", "json"), ("a.jsonc", "jsonc"), ("tsconfig.json", "jsonc"),
             ("tsconfig.app.json", "jsonc"), (".vscode/settings.json", "jsonc"), ("bun.lock", "jsonc"),
@@ -166,6 +167,30 @@ final class AppTests: XCTestCase {
             XCTAssertNil(language(path), path)
         }
         XCTAssertEqual(language("vscode/settings.json"), "json")
+    }
+    /// In diff files, and below the message of `git commit -v`.
+    func testDiffs() throws {
+        let diff = "diff --git a/a.c b/a.c\nindex 1a2b3c4..5d6e7f8 100644\n--- a/a.c\n+++ b/a.c\n@@ -1,3 +1,3 @@\n a\n-old  \n+new  \n \n"
+        let line = "# ------------------------ >8 ------------------------\n"
+        let message = "Fix it\n\n# On branch main\n" + line + "# Do not modify or remove the line above.\n"
+        for (name, text) in [("a.diff", diff), ("COMMIT_EDITMSG", message + diff)] {
+            try write(".editorconfig", "root = true\n[*]\ntrim_trailing_whitespace = true\n")
+            try write(name, text)
+            let e = open(name)
+            let d = e.document
+            func colour(_ s: String) -> NSColor? {
+                let o = (text as NSString).range(of: s).location
+                return d.tree?.colours(in: .init(location: o, length: 1), of: d.text, lines: d.lines).last?.1
+            }
+            XCTAssertTrue(spin { colour("+new") == Theme.tip }, name)
+            XCTAssertEqual(colour("-old"), Theme.caution, name)
+            // Names are not red like strings, which would look deleted.
+            XCTAssertEqual(colour("b/a.c\n@@"), Theme.tip, name)
+            XCTAssertEqual(colour("a/a.c\n+++"), Theme.caution, name)
+            XCTAssertEqual(colour("a/a.c b"), Theme.plain, name)
+            XCTAssertNotEqual(colour("a\n-old"), Theme.tip, name)
+            if name == "a.diff" { XCTAssertTrue(d.tidying().isEmpty, "a patch needs its spaces") }
+        }
     }
     /// Recipes only work with tabs, whatever anything else says.
     func testMakefiles() throws {

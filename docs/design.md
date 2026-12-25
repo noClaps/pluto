@@ -118,9 +118,9 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 ## Languages
 
-Rust, Go, TypeScript, TSX, JavaScript, Python, C, HTML, CSS, SCSS, SQL, Markdown, JSON, JSONC, TOML, YAML, LaTeX, Typst, Swift, Bash, Makefiles, and Git's own files: ignore, attributes, config, commit messages and rebase lists.
+Rust, Go, TypeScript, TSX, JavaScript, Python, C, HTML, CSS, SCSS, SQL, Markdown, JSON, JSONC, TOML, YAML, LaTeX, Typst, Swift, Bash, Makefiles, diffs, and Git's own files: ignore, attributes, config, commit messages and rebase lists.
 
-JSON is strict. JSONC allows comments and trailing commas, and is also used for files that allow them in spite of their name, such as `tsconfig.json`, `bun.lock` and what is in `.vscode`. Makefiles are always indented with tabs, since they do not work otherwise.
+JSON is strict. JSONC allows comments and trailing commas, and is also used for files that allow them in spite of their name, such as `tsconfig.json`, `bun.lock` and what is in `.vscode`. Makefiles are always indented with tabs, since they do not work otherwise. Diffs, also the one in the message of `git commit -v`, have added lines in green and deleted ones in red. Saving never trims their spaces, since a patch would no longer apply.
 
 Servers, which may be several for one language:
 
@@ -140,7 +140,7 @@ Servers, which may be several for one language:
 | LaTeX | texlab | | texlab |
 | Typst | tinymist | | tinymist |
 | Bash | bash-language-server | shellcheck | shfmt |
-| SQL, Makefiles, Git's files | | | |
+| SQL, Makefiles, diffs, Git's files | | | |
 
 superhtml always indents with tabs. texlab formats only when `latexindent` is installed. marksman resolves links between files only in a project that uses git or has a `.marksman.toml`. CSS and JSON come from the `vscode-langservers-extracted` package. bash-language-server runs shellcheck and shfmt itself, so Pluto offers those with it and starts it again once they are installed. Zsh files only have an icon.
 

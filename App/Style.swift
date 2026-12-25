@@ -74,6 +74,7 @@ enum Theme {
         "tag": keyword, "tag.attribute": attribute, "tag.delimiter": plain,
         "markup.heading": keyword, "markup.raw": string, "markup.link": link, "markup.link.label": link,
         "markup.math": number, "markup.quote": comment, "markup.list": preprocessor,
+        "diff.plus": tip, "diff.minus": caution, "diff.delta": warning,
         "variable": plain, "variable.parameter": plain, "variable.member": function, "operator": plain,
         "punctuation": plain,
     ]

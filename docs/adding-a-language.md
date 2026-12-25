@@ -16,6 +16,7 @@ The key, such as `toml`, is the language's id: a-z, 0-9 and `_`. Code blocks in 
 | `prose` | Optional. `true` for text that wraps |
 | `closesTags` | Optional. `true` if typing `<a>` adds `</a>` |
 | `tabs` | Optional. `true` if it only works when indented with tabs |
+| `spaces` | Optional. `true` if spaces at the ends of lines mean something, so saving has to keep them |
 | `icon` | See below |
 | `grammar`, `queries` | See below |
 | `parts` | Optional. More grammars that only work together with this one, each with its own `grammar`, `queries` and `example`. Only Markdown needs it. |

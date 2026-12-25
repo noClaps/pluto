@@ -153,6 +153,41 @@
         }
       ]
     },
+    "diff": {
+      "name": "Diff",
+      "extensions": ["diff", "patch"],
+      "aliases": ["patch"],
+      "pairs": [],
+      "spaces": true,
+      "icon": {
+        "symbol": "plus.forwardslash.minus"
+      },
+      "grammar": {
+        "url": "https://github.com/tree-sitter-grammars/tree-sitter-diff",
+        "revision": "ada384ac7bfc1307f32de474620120add29998fb"
+      },
+      "queries": {
+        "highlights": [
+          "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/diff/highlights.scm",
+          "(filename) @variable",
+          "(new_file (filename) @diff.plus)",
+          "(old_file (filename) @diff.minus)"
+        ],
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/diff/folds.scm"
+      },
+      "example": [
+        "diff --git a/b.c b/b.c",
+        "index 1a2b3c4..5d6e7f8 100644",
+        "--- a/b.c",
+        "+++ b/b.c",
+        "@@ -1,3 +1,3 @@ int d",
+        " e",
+        "-f",
+        "+g",
+        " h",
+        "\\ No newline at end of file"
+      ]
+    },
     "git_config": {
       "name": "Git Config",
       "extensions": ["gitconfig"],

@@ -2,7 +2,7 @@
 
 A small, opinionated code editor for macOS, built for one person's daily use. The interface is Swift and AppKit, the core is Rust.
 
-- Rust, Go, TypeScript, TSX, JavaScript, Python, C, Swift, HTML, CSS, SCSS, SQL, Bash, Makefiles, Markdown, JSON, JSONC, TOML, YAML, LaTeX, Typst and Git’s own files
+- Rust, Go, TypeScript, TSX, JavaScript, Python, C, Swift, HTML, CSS, SCSS, SQL, Bash, Makefiles, Markdown, JSON, JSONC, TOML, YAML, LaTeX, Typst, diffs and Git’s own files
 - Completion, errors, renaming and formatting through language servers, which Pluto can install and keep up to date
 - Project search by text, regular expression, symbol or code pattern, with results you can edit in place
 - Live Markdown, and a preview for Typst
