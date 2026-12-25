@@ -374,7 +374,7 @@ final class PaneView: NSView {
         case .install(let ids) where ids[0].hasPrefix(Grammars.prefix):
             text = Grammars.question(ids)
             buttons = [
-                button(Grammars.isUpdate(ids[0]) ? "Update" : "Download", #selector(installOffer)),
+                button(Grammars.verb(ids), #selector(installOffer)),
                 button("Not Now", #selector(declineOffer)),
             ]
         case .install(let ids):

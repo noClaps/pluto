@@ -14,9 +14,6 @@ pub struct Part {
     url: String,
     revision: String,
     folder: String,
-    files: Vec<String>,
-    function: String,
-    generate: bool,
     /// For each kind, addresses and lines of queries in the order they belong.
     queries: BTreeMap<String, Vec<String>>,
     example: String,
@@ -27,13 +24,7 @@ impl Part {
     }
     /// Everything that decides what is compiled.
     fn source(&self) -> String {
-        format!(
-            "{} {} {} {}",
-            self.repository(),
-            self.folder,
-            self.files.join(","),
-            self.function
-        )
+        format!("{} {}", self.repository(), self.folder)
     }
     /// The list was checked when it was read. This holds even if that ever misses something.
     fn is_safe(&self) -> bool {
@@ -49,8 +40,7 @@ impl Part {
             .or_else(|| self.url.strip_prefix("file:///"));
         address.is_some_and(inside)
             && [&self.id, &self.revision, &self.folder].into_iter().all(|s| inside(s))
-            && self.files.iter().chain(self.queries.keys()).all(|s| inside(s))
-            && !self.files.is_empty()
+            && self.queries.keys().all(|s| inside(s))
     }
 }
 /// What Pluto's own part of the work needs.
@@ -126,9 +116,18 @@ fn unpack(url: &str, to: &Path) -> Result<(), String> {
 pub fn is_version(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric())
 }
+/// The function that returns the grammar, which its generated parser declares once.
+fn function(parser: &str) -> Option<&str> {
+    let start = parser.find("TSLanguage *tree_sitter_")? + "TSLanguage *".len();
+    let name = &parser[start..];
+    let end = name.find(|c: char| !c.is_ascii_alphanumeric() && c != '_')?;
+    name[end..].starts_with('(').then_some(&name[..end])
+}
 fn is_address(s: &str) -> bool {
     (s.starts_with("https://") || s.starts_with("file:///")) && !s.contains(char::is_whitespace)
 }
+/// Pluto knows this answer, and asks whether to install the program.
+const NEEDS_GENERATOR: &str = "The tree-sitter program is missing.";
 /// Downloads the queries of all parts at once, and writes one file for each kind.
 fn queries(parts: &[Part], new: &Path, work: &Path) -> Result<(), String> {
     let mut all: Vec<&String> = parts
@@ -187,12 +186,16 @@ pub fn build(
     for (i, p) in parts.iter().enumerate() {
         let to = new.join(&p.id);
         let library = to.join("parser.dylib");
+        let name;
         // When only its queries changed, it is not compiled again.
         let same = old.map(|o| o.join(&p.id)).filter(|f| {
             fs::read_to_string(f.join("source")).is_ok_and(|s| s == p.source()) && f.join("parser.dylib").is_file()
         });
         if let Some(f) = same {
             fs::copy(f.join("parser.dylib"), &library).map_err(io)?;
+            let old: serde_json::Value =
+                serde_json::from_slice(&fs::read(f.join("part.json")).map_err(io)?).map_err(|e| e.to_string())?;
+            name = old["function"].as_str().unwrap_or_default().to_string();
         } else {
             let place = work.join(
                 p.repository()
@@ -205,9 +208,10 @@ pub fn build(
             }
             progress(0.1 + 0.9 * (i as f64 + 0.4) / parts.len() as f64);
             let from = place.join(&p.folder);
-            if p.generate {
+            let src = from.join("src");
+            if !src.join("parser.c").is_file() {
                 if tools.generator.is_empty() {
-                    return Err("The tree-sitter program is missing.".into());
+                    return Err(NEEDS_GENERATOR.into());
                 }
                 limited(
                     Command::new(tools.generator)
@@ -217,20 +221,39 @@ pub fn build(
                     600,
                 )?;
             }
-            if let Some(f) = p.files.iter().find(|f| !from.join(f).is_file()) {
-                return Err(format!("Its source has no {f}."));
-            }
-            let mut c = Command::new("/usr/bin/xcrun");
-            c.args(["clang", "-O2", "-w", "-std=gnu11", "-dynamiclib", "-I"])
-                .arg(from.join(&p.files[0]).parent().unwrap())
-                .arg("-o")
+            let parser = fs::read(src.join("parser.c")).map_err(|_| "Its source has no src/parser.c.")?;
+            name = function(&String::from_utf8_lossy(&parser))
+                .ok_or("Its src/parser.c does not say which function returns the grammar.")?
+                .to_string();
+            // Each file by itself, since a scanner can be C++ and a parser is always C.
+            let mut link = Command::new("/usr/bin/xcrun");
+            link.args(["clang++", "-dynamiclib", "-o"])
                 .arg(&library)
-                .args(p.files.iter().map(|f| from.join(f)))
                 .env("PATH", tools.path);
-            limited(&mut c, 600)?;
+            for (file, compiler, standard) in [
+                ("parser.c", "clang", "-std=gnu11"),
+                ("scanner.c", "clang", "-std=gnu11"),
+                ("scanner.cc", "clang++", "-std=gnu++17"),
+                ("scanner.cpp", "clang++", "-std=gnu++17"),
+            ] {
+                if !src.join(file).is_file() {
+                    continue;
+                }
+                let object = from.join(format!("{file}.o"));
+                let mut c = Command::new("/usr/bin/xcrun");
+                c.args([compiler, "-O2", "-w", standard, "-c", "-I"])
+                    .arg(&src)
+                    .arg("-o")
+                    .arg(&object)
+                    .arg(src.join(file))
+                    .env("PATH", tools.path);
+                limited(&mut c, 600)?;
+                link.arg(object);
+            }
+            limited(&mut link, 60)?;
         }
         fs::write(to.join("source"), p.source()).map_err(io)?;
-        let about = serde_json::json!({ "function": p.function, "example": p.example });
+        let about = serde_json::json!({ "function": name, "example": p.example });
         fs::write(to.join("part.json"), about.to_string()).map_err(io)?;
         let mut c = Command::new(tools.checker);
         c.arg("--check-grammar").arg(new).arg(&p.id);
@@ -249,16 +272,13 @@ pub fn build(
 mod tests {
     use super::*;
     use crate::install::{Source, run};
-    const PARSER: &str = "int tree_sitter_a(void) { return VALUE; }\n";
+    const PARSER: &str = "typedef int TSLanguage;\nvoid *tree_sitter_a_external_scanner_create(void);\nconst TSLanguage *tree_sitter_a(void) { return (void *)VALUE; }\n";
     fn part(id: &str, url: &str, revision: &str) -> Part {
         Part {
             id: id.into(),
             url: url.into(),
             revision: revision.into(),
             folder: ".".into(),
-            files: vec!["src/parser.c".into()],
-            function: "tree_sitter_a".into(),
-            generate: false,
             queries: BTreeMap::new(),
             example: "x".into(),
         }
@@ -290,6 +310,10 @@ mod tests {
         write("q/base.scm", "(y) @b\n");
         write("q/a.scm", "(x) @a");
         write("ga/src/parser.c", &PARSER.replace("VALUE", "1"));
+        write(
+            "ga/src/scanner.cc",
+            "#include <string>\nextern \"C\" void *tree_sitter_a_external_scanner_create() { return new std::string(\"a\"); }\n",
+        );
         pack("ga", "ga/archive/r1.tar.gz");
         write("ga/src/parser.c", "nonsense");
         pack("ga", "ga/archive/r2.tar.gz");
@@ -322,7 +346,6 @@ mod tests {
             );
             let mut b = part("b", &format!("{base}/gb"), "r1");
             b.folder = "in/b".into();
-            b.generate = true;
             Source::Grammars {
                 version: version.into(),
                 parts: vec![a, b],
@@ -344,9 +367,17 @@ mod tests {
         assert_eq!(read("v-s1/a/highlights.scm"), "(y) @b\n\n(x) @a\n");
         assert_eq!(read("v-s1/a/symbols.scm"), "; https://a.b in a line\n(z) @c\n");
         assert!(out.join("v-s1/b/parser.dylib").is_file());
-        assert!(read("v-s1/a/source").starts_with(&format!("{base}/ga r1 . src/parser.c")));
-        assert!(read("v-s1/a/part.json").contains("tree_sitter_a"));
+        assert!(read("v-s1/a/source").starts_with(&format!("{base}/ga r1 .")));
+        assert!(read("v-s1/a/part.json").contains("\"tree_sitter_a\""));
+        assert!(read("v-s1/b/part.json").contains("\"tree_sitter_a\""));
         assert!(!out.join("v-s1/work").exists());
+        // One without a parser needs the program that makes it.
+        let mut without = source("s2", "r1", "a");
+        if let Source::Grammars { generator, .. } = &mut without {
+            generator.clear();
+        }
+        fs::remove_file(out.join("v-s1/b/source")).unwrap();
+        assert_eq!(run(&without, &out, path, &mut |_| {}).unwrap_err(), NEEDS_GENERATOR);
         // What does not compile, fails its check, is not there or has no safe version changes nothing.
         assert!(run(&source("s2", "r2", "a"), &out, path, &mut |_| {}).is_err());
         let gone = run(&source("s2", "r1", "gone"), &out, path, &mut |_| {}).unwrap_err();
@@ -361,10 +392,12 @@ mod tests {
         assert_eq!(fs::read_dir(&out).unwrap().count(), 2);
         // Only the queries changed, so nothing is compiled for them.
         write("bad", "");
+        run(&source("s3", "r1", "a"), &out, path, &mut |_| {}).unwrap();
         fs::remove_dir_all(dir.join("gb")).unwrap();
         fs::remove_dir_all(dir.join("ga")).unwrap();
         write("q/new.scm", "(z) @a\n");
         run(&source("s4", "r1", "new"), &out, path, &mut |_| {}).unwrap();
+        assert!(read("v-s4/a/part.json").contains("\"tree_sitter_a\""));
         assert!(read("v-s4/a/highlights.scm").contains("(z) @a"));
         assert!(out.join("v-s4/b/parser.dylib").is_file());
         fs::remove_dir_all(dir).unwrap();
@@ -380,8 +413,6 @@ mod tests {
             |p: &mut Part| p.revision = "-o".into(),
             |p: &mut Part| p.folder = "/etc".into(),
             |p: &mut Part| p.id = "../c".into(),
-            |p: &mut Part| p.files = vec!["../../a.c".into()],
-            |p: &mut Part| p.files = vec![],
             |p: &mut Part| drop(p.queries.insert("../x".into(), vec![])),
         ] {
             let mut p = good.clone();

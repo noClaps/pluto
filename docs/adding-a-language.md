@@ -11,7 +11,6 @@ The key, such as `toml`, is the language's id: a-z, 0-9 and `_`. Code blocks in 
 | `filenames` | Optional. Whole file names, such as `Cargo.lock` |
 | `aliases` | Optional. Other names for it in Markdown's code blocks |
 | `comment` | Optional. `line`, such as `"#"`, and `block`, such as `["/*", "*/"]`, or one of them |
-| `indent` | A number of spaces, or `"tab"` |
 | `pairs` | What closes itself when typed, such as `"()"` |
 | `prose` | Optional. `true` for text that wraps |
 | `closesTags` | Optional. `true` if typing `<a>` adds `</a>` |
@@ -28,9 +27,8 @@ The key, such as `toml`, is the language's id: a-z, 0-9 and `_`. Code blocks in 
 | `url` | The repository, on GitHub, GitLab or Codeberg |
 | `revision` | A whole commit |
 | `folder` | Optional. Where the grammar is, if not at the top |
-| `files` | The C files to compile, from that folder: `src/parser.c` and often `src/scanner.c` |
-| `function` | The C function that returns the grammar. It is near the end of `parser.c`. |
-| `generate` | Optional. `true` if the repository has no `src/parser.c`. The `tree-sitter` program then makes it. |
+
+Pluto finds the rest itself. It compiles `src/parser.c`, and `src/scanner.c`, `.cc` or `.cpp` if there is one. Without `src/parser.c` it has the `tree-sitter` program make it.
 
 ## Queries
 
@@ -83,4 +81,4 @@ Behaviour that is new to Pluto. Today that is:
 - **Symbols and breadcrumbs:** `kinds` and `symbols(in:)` in `App/Syntax.swift` recognise declarations by the names the grammar gives them. Common names already work.
 - **Symbol search:** `defines` in `core/src/code.rs` does the same for project search.
 - **Pattern search:** `expando_char` in `core/src/code.rs` needs a letter for languages where `$` cannot be part of a name. `pattern` can wrap a pattern in a function if the language does not allow statements at the top of a file.
-- **Indentation:** Return after a bracket indents. A language that starts blocks another way, like Python's colon, needs adding to the check in `App/CodeTextView.swift`.
+- **Indentation:** a file keeps what it has, then follows its `.editorconfig`, then uses 4 spaces until a formatter writes something else. Return after a bracket indents. A language that starts blocks another way, like Python's colon, needs adding to the check in `App/CodeTextView.swift`.

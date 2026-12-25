@@ -498,7 +498,9 @@ final class Intelligence {
         }
     }
     private static func format(_ d: Document, _ j: JSON?) {
-        guard let e = j?.array, !e.isEmpty else { return }
+        guard let e = j?.array else { return }
+        defer { d.followIndentation() }
+        guard !e.isEmpty else { return }
         let out = NSMutableString(string: d.text)
         for (r, s) in e.map({ (d.range($0.range), $0.newText.string ?? "") }).enumerated().sorted(by: {
             ($0.1.0.location, $0.0) > ($1.1.0.location, $1.0)

@@ -66,14 +66,6 @@ public struct LanguageFile {
             if l.lineComment == nil, b.isEmpty { c.wrong("line", "or block is missing") }
             c.done()
         }
-        switch f.take("indent") {
-        case let s as String where s == "tab": l.tabs = true
-        case let n as NSNumber
-        where !Reader.isBool(n) && (1...16).contains(n.intValue) && Double(n.intValue) == n.doubleValue:
-            l.indent = n.intValue
-        case nil: f.missing("indent")
-        default: f.wrong("indent", "must be “tab” or a number of spaces from 1 to 16")
-        }
         let pairs = f.words("pairs")
         if pairs.contains(where: { $0.utf16.count != 2 }) {
             f.wrong("pairs", "must be texts of two characters, such as “()”")
@@ -104,7 +96,6 @@ public struct LanguageFile {
         for p in l.parts.dropFirst() {
             var inner = Language(id: p.id)
             inner.pairs = l.pairs
-            inner.indent = l.indent
             languages.append(inner)
         }
     }
@@ -130,16 +121,7 @@ public struct LanguageFile {
                 g.wrong("revision", "must be a whole commit, which has 40 characters")
             }
             p.folder = g.has("folder") ? g.string("folder") : "."
-            p.files = g.words("files")
-            if p.files.isEmpty || p.files.contains(where: { !isInside($0) || !$0.hasSuffix(".c") }) {
-                g.wrong("files", "must be the C files to compile")
-            }
             if !isInside(p.folder) { g.wrong("folder", "must be a folder of the repository") }
-            p.function = g.string("function")
-            if !p.function.isEmpty, p.function.wholeMatch(of: #/[A-Za-z_][A-Za-z0-9_]*/#) == nil {
-                g.wrong("function", "must be the name of a C function")
-            }
-            p.generate = g.bool("generate")
             g.done()
         }
         if let q = f.fields("queries") {

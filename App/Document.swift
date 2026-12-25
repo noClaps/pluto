@@ -97,7 +97,7 @@ final class Document {
         if let language, saved.length > 2000, saved.length < Self.atOnce, let s = Syntax(language) {
             ahead = Ahead(s.parsing(saved.copy() as! NSString), language.id)
         }
-        (indentation, config) = Indentation.detect(saved, url: url, language: language)
+        (indentation, config) = Indentation.detect(saved, url: url)
         Self.everyone.add(self)
     }
     init(untitled text: String = "", name: String? = nil, id: UUID = UUID()) {
@@ -144,6 +144,15 @@ final class Document {
         all.forEach { $0.documentMarksDidChange(self) }
     }
     private func changed() { all.forEach { $0.documentStateDidChange(self) } }
+
+    /// Follows what a formatter made of the text, so that typing goes on in its style.
+    func followIndentation() {
+        let new = Indentation.detect(text, url: url, before: indentation).0
+        guard new != indentation else { return }
+        indentation = new
+        editors.forEach { $0.applyFont() }
+        changed()
+    }
 
     // MARK: Editing
     /// Records a replacement that is already in the storage.
@@ -333,7 +342,7 @@ final class Document {
         name = new.lastPathComponent
         Self.open[new] = Weak(document: self)
         language = Language.of(new)
-        (indentation, config) = Indentation.detect(text, url: new, language: language)
+        (indentation, config) = Indentation.detect(text, url: new)
         try save()
         changed()
     }

@@ -5,11 +5,11 @@ struct Indentation: Equatable {
     var unit: String { tabs ? "\t" : String(repeating: " ", count: width) }
     var title: String { tabs ? "Tabs: \(width)" : "Spaces: \(width)" }
 
-    /// What the file already uses, else its `.editorconfig`, else the language's usual style.
-    static func detect(_ text: NSString, url: URL?, language: Language?) -> (Indentation, EditorConfig) {
+    /// What the file already uses, else its `.editorconfig`, else 4 spaces or what was used `before`.
+    static func detect(_ text: NSString, url: URL?, before: Indentation = .init()) -> (Indentation, EditorConfig) {
         let config = url.map(EditorConfig.init) ?? .init()
         var out = Indentation(
-            tabs: config.tabs ?? language?.tabs ?? false, width: config.width ?? language?.indent ?? 4)
+            tabs: config.tabs ?? before.tabs, width: config.width ?? before.width)
         guard config.tabs == nil else { return (out, config) }
         var tabs = 0
         var spaces = 0

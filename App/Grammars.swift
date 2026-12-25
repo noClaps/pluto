@@ -190,16 +190,35 @@ enum Grammars {
         if let f = ids.first(where: { box.failures[prefix + $0] != nil }) {
             return .failed([prefix + f], box.failures[prefix + f]!)
         }
+        // The program is a question of its own.
+        let generated = ids.filter(needGenerator.contains)
+        if !generated.isEmpty { ids = generated }
         return ids.isEmpty ? nil : .install(ids.map { prefix + $0 })
+    }
+    /// Languages whose grammar turned out to come without its parser while there is no tree-sitter program to make it.
+    private(set) static var needGenerator: Set<String> = []
+    /// True when the user has to be asked about that program instead of being told of a failure.
+    static func asksForGenerator(_ kind: String, _ error: String) -> Bool {
+        guard kind.hasPrefix(prefix), error == "The tree-sitter program is missing.",
+            Toolbox.shared.availability(.treeSitter) == .missing
+        else { return false }
+        needGenerator.insert(String(kind.dropFirst(prefix.count)))
+        return true
+    }
+    /// What the button of a question says.
+    static func verb(_ kinds: [String]) -> String {
+        kinds.contains { needGenerator.contains(String($0.dropFirst(prefix.count))) }
+            ? "Install" : isUpdate(kinds[0]) ? "Update" : "Download"
     }
     static func isUpdate(_ kind: String) -> Bool { installed(String(kind.dropFirst(prefix.count))) != nil }
     static func question(_ kinds: [String]) -> String {
         let ids = kinds.map { String($0.dropFirst(prefix.count)) }
-        let also =
-            ids.contains { wanted($0)?.generates == true } && Toolbox.shared.availability(.treeSitter) == .missing
+        if ids.contains(where: needGenerator.contains) {
+            let all = ids.map(title).formatted(.list(type: .and).locale(.init(identifier: "en_GB")))
+            return "Install tree-sitter too? The grammar for \(all) comes without its parser, which tree-sitter makes."
+        }
         return
             "\(isUpdate(kinds[0]) ? "Update" : "Download") highlighting for \(ids.map(title).formatted(.list(type: .and).locale(.init(identifier: "en_GB"))))? Pluto gets the source from GitHub and compiles it on this Mac."
-            + (also ? " This also installs tree-sitter." : "")
     }
     /// The user agreed to these.
     static func install(_ ids: [String]) {
@@ -207,7 +226,8 @@ enum Grammars {
         Toolbox.shared.forget(failure: ids.map { prefix + $0 })
         let all = ids.compactMap(wanted)
         Toolbox.shared.whenReady { _ in
-            let generator = all.contains(where: \.generates) && Toolbox.shared.availability(.treeSitter) == .missing
+            let generator =
+                all.contains { needGenerator.contains($0.id) } && Toolbox.shared.availability(.treeSitter) == .missing
             Toolbox.shared.install(
                 (generator ? [.treeSitter] : [])
                     + all.map { l in
@@ -231,8 +251,10 @@ enum Grammars {
     }
     /// A first download is used at once. An update waits for the next start.
     static func updated(_ kind: String) {
-        guard kind.hasPrefix(prefix), !setAside else { return }
+        guard kind.hasPrefix(prefix) else { return }
         let id = String(kind.dropFirst(prefix.count))
+        needGenerator.remove(id)
+        guard !setAside else { return }
         if grammar(id) == nil, let f = installed(id), use(id, f) { arrived() }
     }
     /// What the settings say about a language, and what their button does.
@@ -247,6 +269,7 @@ enum Grammars {
         if let f = box.failures[prefix + id] {
             return ("\(verb.dropLast(verb == "Update" ? 1 : 0))ing failed: \(f)", verb, get)
         }
+        if needGenerator.contains(id) { return ("Needs tree-sitter", "Install", get) }
         if now == nil { return ("Not downloaded", verb, get) }
         if hasUpdate(id) { return ("Update available", verb, get) }
         if setAside { return ("Off, because Pluto quit unexpectedly twice", "Turn On", useAgain) }

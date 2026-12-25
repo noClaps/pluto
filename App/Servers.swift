@@ -255,7 +255,7 @@ final class Toolbox {
                 DispatchQueue.main.async { [self] in
                     installing[k.id] = nil
                     known = [:]
-                    if !updating, let error { failures[k.id] = error }
+                    if !updating, let error, !Grammars.asksForGenerator(k.id, error) { failures[k.id] = error }
                     if error == nil {
                         Grammars.updated(k.id)
                         UserDefaults.standard.set(Date(), forKey: "checked." + k.id)

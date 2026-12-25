@@ -7,16 +7,13 @@
         "line": "//",
         "block": ["/*", "*/"]
       },
-      "indent": 4,
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
       "icon": {
         "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/c/c-original.svg"
       },
       "grammar": {
         "url": "https://github.com/tree-sitter-grammars/tree-sitter-c",
-        "revision": "f3202ac4f1041e0b0a2b908147d5dd0e951da7b1",
-        "files": ["src/parser.c"],
-        "function": "tree_sitter_c"
+        "revision": "f3202ac4f1041e0b0a2b908147d5dd0e951da7b1"
       },
       "queries": {
         "highlights": [
@@ -59,16 +56,13 @@
       "comment": {
         "block": ["/*", "*/"]
       },
-      "indent": 4,
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
       "icon": {
         "url": "https://raw.githubusercontent.com/CSS-Next/logo.css/bacc20878227204b283c68a6b935f8279e06b0cd/css.svg"
       },
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-css",
-        "revision": "dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f",
-        "files": ["src/parser.c", "src/scanner.c"],
-        "function": "tree_sitter_css"
+        "revision": "dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f"
       },
       "queries": {
         "highlights": [
@@ -125,16 +119,13 @@
         "line": "//",
         "block": ["/*", "*/"]
       },
-      "indent": "tab",
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
       "icon": {
         "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/go/go-original.svg"
       },
       "grammar": {
         "url": "https://github.com/stefanvanburen/tree-sitter-go",
-        "revision": "cdcf601f23c1101bd614b7cd2077ca4801a4ff65",
-        "files": ["src/parser.c"],
-        "function": "tree_sitter_go"
+        "revision": "cdcf601f23c1101bd614b7cd2077ca4801a4ff65"
       },
       "queries": {
         "highlights": [
@@ -199,7 +190,6 @@
       "comment": {
         "block": ["<!--", "-->"]
       },
-      "indent": 4,
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
       "closesTags": true,
       "icon": {
@@ -207,9 +197,7 @@
       },
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-html",
-        "revision": "73a3947324f6efddf9e17c0ea58d454843590cc0",
-        "files": ["src/parser.c", "src/scanner.c"],
-        "function": "tree_sitter_html"
+        "revision": "73a3947324f6efddf9e17c0ea58d454843590cc0"
       },
       "queries": {
         "highlights": [
@@ -255,7 +243,6 @@
         "line": "//",
         "block": ["/*", "*/"]
       },
-      "indent": 4,
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
       "closesTags": true,
       "icon": {
@@ -263,9 +250,7 @@
       },
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-javascript",
-        "revision": "58404d8cf191d69f2674a8fd507bd5776f46cb11",
-        "files": ["src/parser.c", "src/scanner.c"],
-        "function": "tree_sitter_javascript"
+        "revision": "58404d8cf191d69f2674a8fd507bd5776f46cb11"
       },
       "queries": {
         "highlights": [
@@ -387,16 +372,13 @@
       "comment": {
         "line": "//"
       },
-      "indent": 4,
       "pairs": ["{}", "[]", "\"\""],
       "icon": {
         "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/json/json-original.svg"
       },
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-json",
-        "revision": "254c42a6476413b776221e03982ac8ae159eeb72",
-        "files": ["src/parser.c"],
-        "function": "tree_sitter_json"
+        "revision": "254c42a6476413b776221e03982ac8ae159eeb72"
       },
       "queries": {
         "highlights": [
@@ -463,7 +445,6 @@
       "comment": {
         "line": "%"
       },
-      "indent": 4,
       "pairs": ["()", "{}", "[]", "$$"],
       "prose": true,
       "icon": {
@@ -473,10 +454,7 @@
       },
       "grammar": {
         "url": "https://github.com/latex-lsp/tree-sitter-latex",
-        "revision": "1d8222213289185a99ca1098c4cd67742e4d71e6",
-        "files": ["src/parser.c", "src/scanner.c"],
-        "function": "tree_sitter_latex",
-        "generate": true
+        "revision": "1d8222213289185a99ca1098c4cd67742e4d71e6"
       },
       "queries": {
         "highlights": [
@@ -522,7 +500,6 @@
       "comment": {
         "block": ["<!--", "-->"]
       },
-      "indent": 4,
       "pairs": ["()", "{}", "[]", "``"],
       "prose": true,
       "icon": {
@@ -533,9 +510,7 @@
       "grammar": {
         "url": "https://github.com/tree-sitter-grammars/tree-sitter-markdown",
         "revision": "41ff24a6c775492c543b09228aeb98d1cd2b3a0f",
-        "folder": "tree-sitter-markdown",
-        "files": ["src/parser.c", "src/scanner.c"],
-        "function": "tree_sitter_markdown"
+        "folder": "tree-sitter-markdown"
       },
       "queries": {
         "highlights": [
@@ -606,9 +581,7 @@
           "grammar": {
             "url": "https://github.com/tree-sitter-grammars/tree-sitter-markdown",
             "revision": "41ff24a6c775492c543b09228aeb98d1cd2b3a0f",
-            "folder": "tree-sitter-markdown-inline",
-            "files": ["src/parser.c", "src/scanner.c"],
-            "function": "tree_sitter_markdown_inline"
+            "folder": "tree-sitter-markdown-inline"
           },
           "queries": {
             "highlights": [
@@ -668,16 +641,13 @@
       "comment": {
         "line": "#"
       },
-      "indent": 4,
       "pairs": ["()", "{}", "[]", "\"\"", "''"],
       "icon": {
         "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/python/python-original.svg"
       },
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-python",
-        "revision": "293fdc02038ee2bf0e2e206711b69c90ac0d413f",
-        "files": ["src/parser.c", "src/scanner.c"],
-        "function": "tree_sitter_python"
+        "revision": "293fdc02038ee2bf0e2e206711b69c90ac0d413f"
       },
       "queries": {
         "highlights": [
@@ -742,7 +712,6 @@
         "line": "//",
         "block": ["/*", "*/"]
       },
-      "indent": 4,
       "pairs": ["()", "{}", "[]", "\"\""],
       "icon": {
         "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/rust/rust-original.svg",
@@ -751,9 +720,7 @@
       },
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-rust",
-        "revision": "77a3747266f4d621d0757825e6b11edcbf991ca5",
-        "files": ["src/parser.c", "src/scanner.c"],
-        "function": "tree_sitter_rust"
+        "revision": "77a3747266f4d621d0757825e6b11edcbf991ca5"
       },
       "queries": {
         "highlights": [
@@ -806,17 +773,13 @@
         "line": "//",
         "block": ["/*", "*/"]
       },
-      "indent": 4,
       "pairs": ["()", "{}", "[]", "\"\""],
       "icon": {
         "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/swift/swift-original.svg"
       },
       "grammar": {
         "url": "https://github.com/alex-pinkus/tree-sitter-swift",
-        "revision": "722a65a4e1d504534a7dde2053cf6d98e746d9b3",
-        "files": ["src/parser.c", "src/scanner.c"],
-        "function": "tree_sitter_swift",
-        "generate": true
+        "revision": "722a65a4e1d504534a7dde2053cf6d98e746d9b3"
       },
       "queries": {
         "highlights": [
@@ -861,7 +824,6 @@
       "comment": {
         "line": "#"
       },
-      "indent": 4,
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
       "icon": {
         "url": "https://raw.githubusercontent.com/simple-icons/simple-icons/8bfa5320cbdd23ae5160ec5bb74e8464d1f48480/icons/toml.svg",
@@ -870,9 +832,7 @@
       },
       "grammar": {
         "url": "https://github.com/tree-sitter-grammars/tree-sitter-toml",
-        "revision": "64b56832c2cffe41758f28e05c756a3a98d16f41",
-        "files": ["src/parser.c", "src/scanner.c"],
-        "function": "tree_sitter_toml"
+        "revision": "64b56832c2cffe41758f28e05c756a3a98d16f41"
       },
       "queries": {
         "highlights": [
@@ -923,7 +883,6 @@
         "line": "//",
         "block": ["/*", "*/"]
       },
-      "indent": 4,
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
       "closesTags": true,
       "icon": {
@@ -932,9 +891,7 @@
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-typescript",
         "revision": "75b3874edb2dc714fb1fd77a32013d0f8699989f",
-        "folder": "tsx",
-        "files": ["src/parser.c", "src/scanner.c"],
-        "function": "tree_sitter_tsx"
+        "folder": "tsx"
       },
       "queries": {
         "highlights": [
@@ -1062,7 +1019,6 @@
         "line": "//",
         "block": ["/*", "*/"]
       },
-      "indent": 4,
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
       "icon": {
         "url": "https://raw.githubusercontent.com/microsoft/TypeScript-Website/0f42ac73308b35e5d595f1a6d8c593e59be05054/packages/typescriptlang-org/static/branding/ts-logo-512.svg"
@@ -1070,9 +1026,7 @@
       "grammar": {
         "url": "https://github.com/tree-sitter/tree-sitter-typescript",
         "revision": "75b3874edb2dc714fb1fd77a32013d0f8699989f",
-        "folder": "typescript",
-        "files": ["src/parser.c", "src/scanner.c"],
-        "function": "tree_sitter_typescript"
+        "folder": "typescript"
       },
       "queries": {
         "highlights": [
@@ -1195,7 +1149,6 @@
         "line": "//",
         "block": ["/*", "*/"]
       },
-      "indent": 4,
       "pairs": ["()", "{}", "[]", "\"\"", "$$"],
       "prose": true,
       "icon": {
@@ -1205,9 +1158,7 @@
       },
       "grammar": {
         "url": "https://github.com/uben0/tree-sitter-typst",
-        "revision": "46cf4ded12ee974a70bf8457263b67ad7ee0379d",
-        "files": ["src/parser.c", "src/scanner.c"],
-        "function": "tree_sitter_typst"
+        "revision": "46cf4ded12ee974a70bf8457263b67ad7ee0379d"
       },
       "queries": {
         "highlights": [
@@ -1258,7 +1209,6 @@
       "comment": {
         "line": "#"
       },
-      "indent": 2,
       "pairs": ["()", "{}", "[]", "\"\"", "''", "``"],
       "icon": {
         "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/yaml/yaml-original.svg",
@@ -1266,9 +1216,7 @@
       },
       "grammar": {
         "url": "https://github.com/tree-sitter-grammars/tree-sitter-yaml",
-        "revision": "a1c4812a73ec5e089de8e441fdea3a921e8d5079",
-        "files": ["src/parser.c", "src/scanner.c"],
-        "function": "tree_sitter_yaml"
+        "revision": "a1c4812a73ec5e089de8e441fdea3a921e8d5079"
       },
       "queries": {
         "highlights": [

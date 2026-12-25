@@ -8,7 +8,6 @@ public struct Language {
     public var lineComment: String?, blockComment: (String, String)?
     /// Prose wraps, keeps trailing spaces where they mean something, and does not pair apostrophes.
     public var prose = false
-    public var tabs = false, indent = 4
     /// Characters that close themselves when typed.
     public var pairs = ""
     public var closesTags = false
@@ -23,22 +22,20 @@ public struct Language {
             (try? JSONSerialization.data(withJSONObject: s, options: [.sortedKeys, .withoutEscapingSlashes])) ?? .init()
         return SHA256.hash(data: d).prefix(6).map { String(format: "%02x", $0) }.joined()
     }
-    /// Whether the grammar comes without its parser, which the tree-sitter program then makes.
-    public var generates: Bool { parts.contains(where: \.generate) }
 }
 
 /// One grammar with the queries written for it.
 public struct Part {
     public let id: String
-    public var url = "", revision = "", folder = ".", files: [String] = [], function = "", generate = false
+    public var url = "", revision = "", folder = "."
     /// Addresses, and lines of queries that are written in the list itself.
     public var queries: [String: [String]] = [:]
     /// Text without mistakes, which a new grammar has to parse before it is used.
     public var example = ""
     public var source: [String: Any] {
         [
-            "id": id, "url": url, "revision": revision, "folder": folder, "files": files, "function": function,
-            "generate": generate, "queries": queries,
+            "id": id, "url": url, "revision": revision, "folder": folder,
+            "queries": queries,
         ]
     }
 }

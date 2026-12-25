@@ -31,10 +31,10 @@ extension AppTests {
             l[k] = o
         }
         XCTAssertEqual(try toml { _ in }, [])
-        for k in ["name", "extensions", "indent", "pairs", "icon", "grammar", "queries", "example"] {
+        for k in ["name", "extensions", "pairs", "icon", "grammar", "queries", "example"] {
             XCTAssertEqual(try toml { $0[k] = nil }, ["languages.toml.\(k) is missing"])
         }
-        for k in ["url", "revision", "files", "function"] {
+        for k in ["url", "revision"] {
             XCTAssertEqual(
                 try toml { inside(&$0, "grammar") { $0[k] = nil } }.first, "languages.toml.grammar.\(k) is missing")
         }
@@ -44,7 +44,7 @@ extension AppTests {
             try toml { $0["extensions"] = ["toml", "rs"] },
             ["languages.toml: the extension “rs” is already used by languages.rust"])
         for (k, bad) in [
-            ("url", "https://example.com/a/b"), ("revision", "main"), ("folder", "../a"), ("function", "a()"),
+            ("url", "https://example.com/a/b"), ("revision", "main"), ("folder", "../a"),
         ] {
             let m = try toml { inside(&$0, "grammar") { $0[k] = bad } }
             XCTAssertEqual(m.count, 1)
@@ -68,7 +68,7 @@ extension AppTests {
     }
 
     /// Stands in for GitHub: grammars made from the ones that were downloaded for the tests, served from disk.
-    private func publish(_ ids: [String], query: String = "", breaks: Bool = false) throws {
+    private func publish(_ ids: [String], query: String = "", breaks: Bool = false, parser: Bool = true) throws {
         let fm = FileManager.default
         let base = dir.appending(path: "github")
         try fm.createDirectory(at: base, withIntermediateDirectories: true)
@@ -80,15 +80,16 @@ extension AppTests {
                 let real = try XCTUnwrap(Grammars.folder(p)).resolvingSymlinksInPath()
                 let repo = base.appending(path: "g-\(p)")
                 var g = part["grammar"] as! [String: Any]
-                let name = g["function"] as! String
+                let name = "tree_sitter_\(p)"
                 try fm.createDirectory(at: repo.appending(path: "src"), withIntermediateDirectories: true)
                 try """
                 #include <dlfcn.h>
-                void *\(name)(void) {
+                typedef void TSLanguage;
+                const TSLanguage *\(name)(void) {
                   void *h = dlopen("\(real.path)/parser.dylib", RTLD_NOW);
                   return ((void *(*)(void))dlsym(h, "\(name)"))();
                 }
-                """.write(to: repo.appending(path: "src/parser.c"), atomically: true, encoding: .utf8)
+                """.write(to: repo.appending(path: parser ? "src/parser.c" : "src/other.c"), atomically: true, encoding: .utf8)
                 let archive = base.appending(path: "g-\(p)/archive/\(g["revision"]!).tar.gz")
                 try fm.createDirectory(at: archive.deletingLastPathComponent(), withIntermediateDirectories: true)
                 let t = try Process.run(
@@ -97,8 +98,6 @@ extension AppTests {
                 t.waitUntilExit()
                 g["url"] = "file://\(repo.path)"
                 g["folder"] = nil
-                g["generate"] = nil
-                g["files"] = ["src/parser.c"]
                 part["grammar"] = g
                 var q: [String: [String]] = [:]
                 for k in LanguageFile.queryKinds {
@@ -209,6 +208,48 @@ extension AppTests {
             XCTAssertNil(Grammars.offer(c.document))
         }
         XCTAssertNotNil(Language.named("css")!.grammar)
+    }
+
+    /// A grammar without its parser needs another program, which is asked about once that is known.
+    func testGeneratedGrammar() throws {
+        let box = Toolbox.shared
+        box.usePath("/usr/bin:/bin")
+        defer { box.usePath(Self.shellPath) }
+        try publish(["json"], parser: false)
+        try without(["json"]) {
+            XCTAssertNil(check())
+            try write("a.json", "{}\n")
+            let d = open("a.json").document
+            XCTAssertEqual(Grammars.verb(["grammar-json"]), "Download")
+            Grammars.install(["json"])
+            finishInstalling()
+            XCTAssertEqual(box.failures, [:])
+            XCTAssertEqual(Grammars.offer(d), .install(["grammar-json"]))
+            XCTAssertEqual(Grammars.verb(["grammar-json"]), "Install")
+            XCTAssertTrue(Grammars.question(["grammar-json"]).hasPrefix("Install tree-sitter too?"))
+            XCTAssertEqual(Grammars.state("json").text, "Needs tree-sitter")
+            Grammars.decline(["json"])
+            XCTAssertNil(Grammars.offer(d))
+        }
+        XCTAssertEqual(Grammars.needGenerator, [])
+    }
+    /// 4 spaces until a formatter wrote something else.
+    func testIndentationFollowsTheFormatter() throws {
+        try write("a.go", "package a\n")
+        let d = open("a.go").document
+        XCTAssertEqual(d.indentation, .init(tabs: false, width: 4))
+        d.apply([(.init(location: d.text.length, length: 0), "\nfunc a() {\n\tb()\n\tc()\n}\n")])
+        d.followIndentation()
+        XCTAssertEqual(d.indentation, .init(tabs: true, width: 4))
+        try write("a.yaml", "a:\n  b: 1\n")
+        let y = open("a.yaml").document
+        XCTAssertEqual(y.indentation.width, 2)
+        // A choice stays when there is nothing to see in the text.
+        try write("b.txt", "a\n")
+        let t = open("b.txt").document
+        t.indentation = .init(tabs: true, width: 8)
+        t.followIndentation()
+        XCTAssertEqual(t.indentation, .init(tabs: true, width: 8))
     }
 
     func testGrammarUpdates() throws {
