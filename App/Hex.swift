@@ -193,7 +193,7 @@ final class HexView: FillView, NSSearchFieldDelegate {
         }
         let f = file
         count.stringValue = "Searching…"
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let found = Self.find(needle, in: f, ignoringCase: !isBytes) { [weak self] in self?.generation == g }
             DispatchQueue.main.async { [weak self] in
                 guard let self, generation == g else { return }

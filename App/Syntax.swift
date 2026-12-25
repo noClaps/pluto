@@ -447,7 +447,7 @@ final class Syntax {
             parsingInner = true
             let start = edits
             let copy = text.copy() as! NSString
-            DispatchQueue.global(qos: .userInteractive).async {
+            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
                 let new = Self.parse(i.ranges, i.language, copy, lines)
                 DispatchQueue.main.async { [weak self] in
                     guard let new else {

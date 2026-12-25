@@ -340,7 +340,7 @@ final class AppTests: XCTestCase {
         type(a.textView, "// end")
         XCTAssertEqual(a.textView.string, "// top\n// " + start + "// end")
         XCTAssertEqual(a.textView.layoutManager.lineCount, b.textView.layoutManager.lineCount)
-        while b.document.undo.canUndo { b.textView.tryToPerform(Selector(("undo:")), with: nil) }
+        while b.document.undo.canUndo { b.textView.tryToPerform(NSSelectorFromString("undo:"), with: nil) }
         XCTAssertEqual(a.textView.string, start)
         XCTAssertEqual(b.textView.layoutManager.lineCount, a.document.lines.count)
         XCTAssertEqual(a.textView.layoutManager.lineCount, a.document.lines.count)
@@ -678,7 +678,7 @@ final class AppTests: XCTestCase {
         }
         h.textView.perform(#selector(NSText.copy(_:)), with: nil)
         XCTAssertEqual(p.string(forType: .string), "48 65")
-        h.textView.perform(Selector(("copyText:")), with: nil)
+        h.textView.perform(NSSelectorFromString("copyText:"), with: nil)
         XCTAssertEqual(p.string(forType: .string), "He")
         try Data([1, 2]).write(to: dir.appending(path: "x.bin"))
         XCTAssertTrue(spin { h.place.hasPrefix("2 ") }, "follows the disk")

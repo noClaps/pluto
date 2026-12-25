@@ -150,7 +150,7 @@ final class FindBar: FillView, NSSearchFieldDelegate {
         // Larger files take long enough to notice.
         let copy = String(text)
         let version = d.version
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let r = Core.search(text: copy, l, q)
             DispatchQueue.main.async { [weak self] in
                 if let self, !closed, g == generation, version == d.version, self.editor === editor { finish(r) }
@@ -392,7 +392,7 @@ final class SearchView: FillView, NSSearchFieldDelegate {
             }
         }
         let current = { [weak self] in self?.generation == g }
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let lock = NSLock()
             var files: [Core.FileMatches] = []
             var total = 0

@@ -236,7 +236,7 @@ final class Document {
         parsingLater = true
         let start = version
         let work = s.parsing(text.copy() as! NSString)
-        DispatchQueue.global(qos: .userInteractive).async {
+        DispatchQueue.global(qos: .userInteractive).async { [weak self] in
             let t = CACurrentMediaTime()
             let new = work()
             let took = CACurrentMediaTime() - t
@@ -281,7 +281,7 @@ final class Document {
             }
             let copy = text.copy() as! NSString
             let start = version
-            DispatchQueue.global(qos: .userInitiated).async {
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 new.parse(copy)
                 DispatchQueue.main.async { [weak self] in
                     guard let self, syntax === s else { return }

@@ -646,7 +646,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
             return
         }
         scanning = true
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let start = Date()
             let f = Core.Files(root: root)
             let paths = f.find("", limit: f.count).map(\.path)
@@ -675,7 +675,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
             return
         }
         gitBusy = true
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
             let s = Core.gitStatus(root)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }

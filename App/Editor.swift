@@ -258,7 +258,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         colouringLater = true
         let version = document.version
         let work = tree.colouring(todo, of: document.text.copy() as! NSString, lines: document.lines)
-        DispatchQueue.global(qos: .userInteractive).async {
+        DispatchQueue.global(qos: .userInteractive).async { [weak self] in
             let t = CACurrentMediaTime()
             let found = work()
             let took = CACurrentMediaTime() - t
@@ -377,7 +377,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
     // MARK: Git
     func loadBase() {
         guard excerpts == nil, let url = document.url, document.storage.length < 2_000_000 else { return }
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
             let b = Core.gitBase(url)
             DispatchQueue.main.async { [weak self] in
                 self?.base = b
@@ -445,7 +445,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         diffing = true
         let text = document.text.copy() as! String
         let version = document.version
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let h = Core.diff(base, text)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }

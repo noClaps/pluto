@@ -260,7 +260,7 @@ final class PaneView: NSView {
         let version = d.version
         let from = tree.tree
         let work = tree.listing(of: d.text.copy() as! NSString)
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let all = work()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
