@@ -1637,15 +1637,34 @@ final class AppTests: XCTestCase {
         XCTAssertNil(i.offer(open("src/main.rs").document).flatMap { if case .install = $0 { $0 } else { nil } })
         XCTAssertNil(ProjectWindow(root: nil).intelligence)
     }
+    func testEditorConfig() {
+        func hit(_ g: String, _ p: String) -> Bool { EditorConfig.matches(g, p) }
+        for (g, yes, no) in [
+            ("*.{js,ts}", "/a/x.ts", "/x.tsx"), ("{1..3}.txt", "/2.txt", "/4.txt"), ("{3..-1}.txt", "/-1.txt", "/-2.txt"),
+            ("a/**/b.c", "/a/b.c", "/ab.c"), ("a/**/b.c", "/a/x/y/b.c", "/a/xb.c"), ("lib/**.js", "/lib/x/y.js", "/x.js"),
+            ("{one}.md", "/{one}.md", "/one.md"), ("{a,{one}}.md", "/{one}.md", "/one.md"), ("{a.md", "/{a.md", "/a.md"),
+            ("{a,{b,c}}.md", "/c.md", "/{b.md"), ("[!a]b.y", "/bb.y", "/ab.y"), ("[!a]b", "/bb", "/b"), ("[ab.y", "/[ab.y", "/a.y"),
+            (#"a\*b.c"#, "/a*b.c", "/axb.c"), (#"\{a,b}"#, "/{a,b}", "/a"), ("/top.x", "/top.x", "/in/top.x"),
+            ("*/*", "/a/b", "/ab"), ("*/*", "/b/a", "/a"), ("Makefile", "/x/Makefile", "/x/Makefiles"),
+        ] {
+            XCTAssertTrue(hit(g, yes), "\(g) \(yes)")
+            XCTAssertFalse(hit(g, no), "\(g) \(no)")
+        }
+    }
     func testGlobs() {
         func hit(_ g: String, _ p: String) -> Bool {
-            Server.glob(g)!.firstMatch(in: p, range: .init(location: 0, length: p.utf16.count)) != nil
+            Core.Globs([g]).match(p)
         }
         XCTAssertTrue(hit("**/*.{go,mod}", "/a/b/x.go"))
         XCTAssertFalse(hit("**/*.go", "/a/x.gob"))
         XCTAssertTrue(hit("/a/**/Cargo.toml", "/a/Cargo.toml"))
         XCTAssertFalse(hit("/a/*.rs", "/a/b/c.rs"))
         XCTAssertTrue(hit("**/tsconfig.json", "/a/tsconfig.json"))
+        XCTAssertTrue(hit("src/*.py", "/a/src/x.py"))
+        XCTAssertTrue(hit("**/[!a]x.py", "/a/bx.py"))
+        XCTAssertFalse(hit("**/[!a]x.py", "/a/ax.py"))
+        XCTAssertTrue(hit("**/*.{ts,js}{,x}", "/a/b.tsx"))
+        XCTAssertFalse(hit("**/{a", "/a/{a"))
     }
 
     func testPictures() throws {

@@ -1,7 +1,7 @@
 //! Runs a language server and frames its messages.
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::process::CommandExt;
+use std::os::{fd::AsRawFd, unix::process::CommandExt};
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
@@ -19,12 +19,6 @@ pub struct Server {
     input: Option<Sender<Vec<u8>>>,
     _alive: ChildStdin,
 }
-
-unsafe extern "C" {
-    fn kill(pid: i32, signal: i32) -> i32;
-    fn fcntl(file: i32, command: i32, ...) -> i32;
-}
-const F_SETNOSIGPIPE: i32 = 73;
 
 /// The next message, or nothing once the stream ends or stops making sense.
 fn read(from: &mut impl BufRead) -> Option<Vec<u8>> {
@@ -68,7 +62,7 @@ impl Server {
             .map_err(|e| e.to_string())?;
         let (mut stdin, stdout) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
         // Writing to a server that has died is an error, and not a signal that ends Pluto.
-        unsafe { fcntl(std::os::fd::AsRawFd::as_raw_fd(&stdin), F_SETNOSIGPIPE, 1) };
+        unsafe { libc::fcntl(stdin.as_raw_fd(), libc::F_SETNOSIGPIPE, 1) };
         let (input, queue) = channel::<Vec<u8>>();
         std::thread::spawn(move || {
             for m in queue {
@@ -93,7 +87,7 @@ impl Server {
         {
             Ok(w) => w,
             Err(e) => {
-                unsafe { kill(-group, 9) };
+                unsafe { libc::kill(-group, libc::SIGKILL) };
                 let _ = child.wait();
                 return Err(e.to_string());
             }
@@ -106,7 +100,7 @@ impl Server {
             }
             let _ = watcher.kill();
             let _ = watcher.wait();
-            unsafe { kill(-group, 15) }; // before `wait`, while the number is certainly still its own
+            unsafe { libc::kill(-group, libc::SIGTERM) }; // before `wait`, while the number is certainly still its own
             let end = std::time::Instant::now() + Duration::from_secs(1);
             while std::time::Instant::now() < end {
                 if let Ok(Some(_)) = child.try_wait() {
@@ -115,7 +109,7 @@ impl Server {
                 std::thread::sleep(Duration::from_millis(20))
             }
             if let Ok(None) = child.try_wait() {
-                unsafe { kill(-group, 9) };
+                unsafe { libc::kill(-group, libc::SIGKILL) };
                 let _ = child.wait();
             }
             event(None);

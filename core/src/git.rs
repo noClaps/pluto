@@ -81,8 +81,8 @@ pub struct Hunk {
 }
 
 pub fn diff(before: &str, after: &str) -> Vec<Hunk> {
-    let input = imara_diff::InternedInput::new(before, after);
-    let mut diff = imara_diff::Diff::compute(imara_diff::Algorithm::Histogram, &input);
+    let input = gix::diff::blob::InternedInput::new(before, after);
+    let mut diff = gix::diff::blob::Diff::compute(gix::diff::blob::Algorithm::Histogram, &input);
     diff.postprocess_lines(&input);
     diff.hunks()
         .map(|h| Hunk {

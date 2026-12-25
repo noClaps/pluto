@@ -42,7 +42,7 @@ final class Server {
     private(set) var capabilities = JSON(nil)
     weak var owner: Intelligence?
     /// Files whose changes on disk the server asked about.
-    private(set) var watched: [String: [NSRegularExpression]] = [:]
+    private(set) var watched: [String: Core.Globs] = [:]
     /// What it is busy with: title, details, percentage.
     private(set) var progress: [(token: String, title: String, percent: Int?)] = []
     private var handle: OpaquePointer?, next = 0, follows: [ObjectIdentifier: Follower] = [:]
@@ -275,9 +275,10 @@ final class Server {
             if r.method.string == "workspace/didChangeWatchedFiles" {
                 watched[id] =
                     on
-                    ? r.registerOptions.watchers.list.compactMap { w in
-                        w.globPattern.string ?? w.globPattern.pattern.string
-                    }.compactMap(Self.glob) : nil
+                    ? .init(
+                        r.registerOptions.watchers.list.compactMap { w in
+                            w.globPattern.string ?? w.globPattern.pattern.string
+                        }) : nil
                 continue
             }
             let keys = [
@@ -297,51 +298,13 @@ final class Server {
             owner?.refreshAll()
         }
     }
-    static func glob(_ g: String) -> NSRegularExpression? {
-        var out = ""
-        var braces = 0
-        var i = g.startIndex
-        while i < g.endIndex {
-            let c = g[i]
-            i = g.index(after: i)
-            switch c {
-            case "*":
-                if i < g.endIndex, g[i] == "*" {
-                    i = g.index(after: i)
-                    if i < g.endIndex, g[i] == "/" {
-                        i = g.index(after: i)
-                        out += "(?:.*/)?"
-                    } else {
-                        out += ".*"
-                    }
-                } else {
-                    out += "[^/]*"
-                }
-            case "?": out += "[^/]"
-            case "{":
-                out += "(?:"
-                braces += 1
-            case "}":
-                out += braces > 0 ? ")" : "\\}"
-                braces = max(0, braces - 1)
-            case ",": out += braces > 0 ? "|" : ","
-            case "[", "]": out += String(c)
-            default: out += NSRegularExpression.escapedPattern(for: String(c))
-            }
-        }
-        // Relative patterns may match anywhere below the project.
-        return try? NSRegularExpression(pattern: (g.hasPrefix("/") ? "^" : "(?:^|/)") + out + "$")
-    }
     /// It was told about open files, or files on the disk changed.
     static let textSent = Notification.Name("PlutoServerTextSent"),
         filesSeen = Notification.Name("PlutoServerFilesSeen")
     func filesChanged(_ paths: [String]) {
         NotificationCenter.default.post(name: Self.filesSeen, object: self)
-        let tests = watched.values.flatMap { $0 }
-        guard phase == .ready, !tests.isEmpty else { return }
-        let hits = paths.filter { p in
-            tests.contains { $0.firstMatch(in: p, range: .init(location: 0, length: p.utf16.count)) != nil }
-        }
+        guard phase == .ready, !watched.isEmpty else { return }
+        let hits = paths.filter { p in watched.values.contains { $0.match(p) } }
         guard !hits.isEmpty else { return }
         notify(
             "workspace/didChangeWatchedFiles",

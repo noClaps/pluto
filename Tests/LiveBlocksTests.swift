@@ -517,6 +517,8 @@ extension AppTests {
         XCTAssertEqual(grid("<tr><td colspan=1000>a<tr><td>b<td>c"), [["0021", "0021"], ["1011", "1111"]])
         XCTAssertEqual(grid("<tr><td rowspan=9>a<td>b"), [["0011", "0111"]])
         XCTAssertEqual(HTMLTag.unescaped("&lt;&#65;&#x42;&nope;"), "<AB&nope;")
+        XCTAssertEqual(HTMLTag.unescaped("&alpha;&eacute;&frac12;&infin;"), "αé½∞")
+        XCTAssertEqual(HTMLTag("<a href=\"?a=1&copy=2&amp;b\">")?.attributes["href"], "?a=1&copy=2&b")
     }
     /// After any edits everything looks as it does in a file that was just opened.
     func testLiveLooksTheSameAfterEdits() throws {

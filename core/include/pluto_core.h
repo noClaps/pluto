@@ -11,6 +11,13 @@ uint32_t pluto_files_count(const PlutoFiles *files);
 char *pluto_files_folders(const PlutoFiles *files);
 /// Best matches first: [{"path", "hits": [character index]}]. `recent` is a JSON array of paths that rank higher.
 char *pluto_files_find(const PlutoFiles *files, const char *query, const char *recent, uint32_t limit);
+/// Patterns that language servers watch files with, from a JSON array. May be used from any thread.
+typedef struct PlutoGlobs PlutoGlobs;
+PlutoGlobs *pluto_globs_new(const char *patterns);
+bool pluto_globs_match(const PlutoGlobs *globs, const char *path);
+void pluto_globs_free(PlutoGlobs *globs);
+/// Text or an attribute's value from HTML with its entities replaced, as plain text.
+char *pluto_unescape(const char *html, bool attribute);
 /// Calls `found` once per matching file with {"path", "matches": [{"line", "start", "end", "endLine"?, "replacement"?}]}, from several threads.
 /// Lines count from 0 and columns are UTF-16. Return false to stop. The result is NULL or an error message.
 char *pluto_search(const char *root, const char *request, bool (*found)(void *, const char *), void *context);

@@ -14,28 +14,51 @@ struct Suggestion {
     var score = 0, hits: [Int] = []
 }
 
+/// A letter of a name. Bytes will do for most names and are much faster to go through.
+private protocol Letter: Equatable {
+    var isInWord: Bool { get }
+    var isCapital: Bool { get }
+    func isSame(as other: Self) -> Bool
+}
+extension Character: Letter {
+    var isInWord: Bool { isLetter || isNumber }
+    var isCapital: Bool { isUppercase }
+    func isSame(as other: Self) -> Bool { self == other || lowercased() == other.lowercased() }
+}
+extension UInt8: Letter {
+    private var small: UInt8 { isCapital ? self + 32 : self }
+    var isInWord: Bool { 48...57 ~= self || 97...122 ~= small }
+    var isCapital: Bool { 65...90 ~= self }
+    func isSame(as other: Self) -> Bool { small == other.small }
+}
+
 /// How well typed letters fit a name: exact starts first, then starts of words, then letters in order.
 enum Fuzzy {
     static func match(_ typed: String, _ name: String) -> (score: Int, hits: [Int])? {
         if typed.isEmpty { return (0, []) }
-        let t = Array(typed)
-        let n = Array(name)
+        // A return and a new line count as one letter.
+        func isPlain(_ s: String) -> Bool { s.utf8.allSatisfy { $0 < 128 && $0 != 13 } }
+        return isPlain(typed) && isPlain(name)
+            ? match(Array(typed.utf8), Array(name.utf8)) : match(Array(typed), Array(name))
+    }
+    private static func match<L: Letter>(_ t: [L], _ n: [L]) -> (score: Int, hits: [Int])? {
         guard t.count <= n.count else { return nil }
-        func same(_ a: Character, _ b: Character) -> Bool { a == b || a.lowercased() == b.lowercased() }
-        if zip(t, n).allSatisfy(same) {
+        if zip(t, n).allSatisfy({ $0.isSame(as: $1) }) {
             return (1000 + (zip(t, n).allSatisfy(==) ? 100 : 0) + (t.count == n.count ? 200 : 0), Array(0..<t.count))
         }
         func starts(_ i: Int) -> Bool {
-            i == 0 || !(n[i - 1].isLetter || n[i - 1].isNumber) || (n[i].isUppercase && !n[i - 1].isUppercase)
+            i == 0 || !n[i - 1].isInWord || (n[i].isCapital && !n[i - 1].isCapital)
         }
         var hits: [Int] = []
         var at = 0
         var score = 500
         for (k, c) in t.enumerated() {
             var found: Int?
-            if let l = hits.last, l + 1 < n.count, same(c, n[l + 1]) { found = l + 1 }
+            if let l = hits.last, l + 1 < n.count, c.isSame(as: n[l + 1]) { found = l + 1 }
             if found == nil {
-                found = (at..<n.count).first { same(c, n[$0]) && starts($0) } ?? (at..<n.count).first { same(c, n[$0]) }
+                found =
+                    (at..<n.count).first { c.isSame(as: n[$0]) && starts($0) }
+                    ?? (at..<n.count).first { c.isSame(as: n[$0]) }
             }
             guard let f = found else { return nil }
             // The first letter has to begin a word, or almost everything would match.

@@ -87,36 +87,74 @@ struct EditorConfig {
         finalNewline = Bool(values["insert_final_newline"] ?? "")
     }
     static func matches(_ pattern: String, _ path: String) -> Bool {
-        let glob = pattern.hasPrefix("/") ? String(pattern.dropFirst()) : pattern
+        let c = Array(pattern.hasPrefix("/") ? pattern.dropFirst() : pattern[...])
         var out = ""
-        var depth = 0
-        var i = glob.startIndex
-        while i < glob.endIndex {
-            let c = glob[i]
-            let n = glob.index(after: i)
-            switch c {
-            case "*":
-                if n < glob.endIndex, glob[n] == "*" {
-                    out += ".*"
-                    i = n
+        /// For each open brace, whether it holds alternatives. `{one}` stands for itself.
+        var open: [Bool] = []
+        var i = 0
+        func literal(_ x: Character) { out += NSRegularExpression.escapedPattern(for: String(x)) }
+        while i < c.count {
+            let x = c[i]
+            i += 1
+            switch x {
+            case "\\" where i < c.count:
+                literal(c[i])
+                i += 1
+            case "*" where i < c.count && c[i] == "*":
+                let isWhole = i < 2 || c[i - 2] == "/"
+                i += 1
+                // Any folders, or none.
+                if isWhole, i < c.count, c[i] == "/" {
+                    out += "(?:.*/)?"
+                    i += 1
                 } else {
-                    out += "[^/]*"
+                    out += ".*"
                 }
+            case "*": out += "[^/]*"
             case "?": out += "[^/]"
+            case "[" where c[i...].contains("]"):
+                out += "["
+                if c[i] == "!" {
+                    out += "^/"
+                    i += 1
+                }
+            case "]": out += "]"
             case "{":
-                depth += 1
-                out += "(?:"
-            case "}" where depth > 0:
-                depth -= 1
-                out += ")"
-            case "," where depth > 0: out += "|"
-            case "[", "]": out.append(c)
-            case "!" where out.hasSuffix("["): out += "^"
-            default: out += NSRegularExpression.escapedPattern(for: String(c))
+                let (end, isList) = brace(c[i...])
+                let numbers = end.flatMap { String(c[i..<$0]).wholeMatch(of: #/([+-]?\d{1,9})\.\.([+-]?\d{1,9})/#) }
+                if let end, let m = numbers, let a = Int(m.1), let b = Int(m.2) {
+                    // Many are too long to write out.
+                    let all = min(a, b)...max(a, b)
+                    out += all.count > 1000 ? #"[+-]?\d+"# : "(?:\(all.map(String.init).joined(separator: "|")))"
+                    i = end + 1
+                    continue
+                }
+                if end != nil { open.append(isList) }
+                out += isList ? "(?:" : #"\{"#
+            case "}": out += open.popLast() == true ? ")" : #"\}"#
+            case "," where open.last == true: out += "|"
+            default: literal(x)
             }
-            i = glob.index(after: i)
         }
-        let prefix = pattern.contains("/") ? "^/?" : "(?:^|/)"
+        let prefix = pattern.contains("/") ? "^/" : "(?:^|/)"
         return path.range(of: prefix + out + "$", options: .regularExpression) != nil
+    }
+    /// Where the brace that opened before this ends, and whether there is a comma of its own in it.
+    private static func brace(_ c: ArraySlice<Character>) -> (end: Int?, isList: Bool) {
+        var depth = 0
+        var isList = false
+        var i = c.startIndex
+        while i < c.endIndex {
+            switch c[i] {
+            case "\\": i += 1
+            case "{": depth += 1
+            case "}" where depth == 0: return (i, isList)
+            case "}": depth -= 1
+            case "," where depth == 0: isList = true
+            default: break
+            }
+            i += 1
+        }
+        return (nil, false)
     }
 }

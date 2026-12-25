@@ -1,5 +1,6 @@
 use std::{collections::HashMap, path::Path, sync::mpsc};
 
+use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use ignore::{WalkBuilder, WalkState};
 use nucleo_matcher::{
     Config, Matcher, Utf32Str,
@@ -106,4 +107,16 @@ impl Files {
             })
             .collect()
     }
+}
+
+/// Patterns as language servers write them. Relative ones may match anywhere, and those that make no sense nothing.
+pub fn globs(patterns: &[String]) -> GlobSet {
+    let mut all = GlobSetBuilder::new();
+    for p in patterns {
+        let whole = if p.starts_with('/') { p.clone() } else { format!("**/{p}") };
+        if let Ok(glob) = GlobBuilder::new(&whole).literal_separator(true).empty_alternates(true).build() {
+            all.add(glob);
+        }
+    }
+    all.build().unwrap_or_default()
 }

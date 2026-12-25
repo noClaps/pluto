@@ -18,7 +18,7 @@ struct HTMLTag {
         for a in Self.attribute.matches(in: t as String, range: m.range(at: 3)) {
             let value = (2...4).map { a.range(at: $0) }.first { $0.location != NSNotFound }
             all[t.substring(with: a.range(at: 1)).lowercased()] =
-                value.map { HTMLTag.unescaped(t.substring(with: $0)) } ?? ""
+                value.map { HTMLTag.unescaped(t.substring(with: $0), attribute: true) } ?? ""
         }
         attributes = all
     }
@@ -29,22 +29,8 @@ struct HTMLTag {
         else { return nil }
         self.init(m, in: t)
     }
-    private static let entities = [
-        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{A0}", "copy": "©", "reg": "®",
-        "trade": "™", "mdash": "—", "ndash": "–", "hellip": "…", "bull": "•", "middot": "·", "times": "×", "rarr": "→",
-        "larr": "←", "uarr": "↑", "darr": "↓", "laquo": "«", "raquo": "»", "ldquo": "“", "rdquo": "”", "lsquo": "‘",
-        "rsquo": "’", "ensp": "\u{2002}", "emsp": "\u{2003}", "check": "✓", "hearts": "♥", "deg": "°", "euro": "€",
-        "pound": "£",
-    ]
-    static func unescaped(_ s: String) -> String {
-        guard s.contains("&") else { return s }
-        return s.replacing(#/&(#[xX][0-9a-fA-F]{1,6}|#[0-9]{1,7}|[A-Za-z]+);/#) { m in
-            let e = String(m.1)
-            guard e.hasPrefix("#") else { return entities[e] ?? String(m.0) }
-            let hex = e.dropFirst().first.map { "xX".contains($0) } ?? false
-            return UInt32(e.dropFirst(hex ? 2 : 1), radix: hex ? 16 : 10).flatMap(Unicode.Scalar.init).map(String.init)
-                ?? String(m.0)
-        }
+    static func unescaped(_ s: String, attribute: Bool = false) -> String {
+        s.contains("&") ? Core.unescape(s, attribute: attribute) : s
     }
 }
 
