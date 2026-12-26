@@ -370,6 +370,39 @@ final class CodeTextView: TextView {
         }
         super.deleteBackward(sender)
     }
+    /// As in Zed: the whole line up to here, however it is wrapped, along with what is selected. At its start, the line
+    /// break before it.
+    override func deleteToBeginningOfLine(_ sender: Any?) {
+        deleteLinePart { r in
+            let start = doc.lines.start(doc.lines.line(at: r.location))
+            if r.isEmpty, r.location == start {
+                return start > 0 ? ns.rangeOfComposedCharacterSequence(at: start - 1) : r
+            }
+            return .init(location: start, length: r.upperBound - start)
+        }
+    }
+    /// The same to the end of the line. At its end, the line break after it.
+    override func deleteToEndOfLine(_ sender: Any?) {
+        deleteLinePart { r in
+            let end = doc.lines.content(doc.lines.line(at: r.upperBound), in: ns).upperBound
+            if r.isEmpty, r.location == end { return end < ns.length ? ns.rangeOfComposedCharacterSequence(at: end) : r }
+            return .init(location: r.location, length: max(end, r.upperBound) - r.location)
+        }
+    }
+    private func deleteLinePart(_ part: (NSRange) -> NSRange) {
+        var all: [NSRange] = []
+        for r in ranges {
+            var p = part(r)
+            if !(editor?.excerpts?.mayEdit(p) ?? true) { p = r }
+            // Several cursors in one line delete it once.
+            if let last = all.last, p.location < last.upperBound || p == last {
+                all[all.count - 1] = last.union(p)
+            } else {
+                all.append(p)
+            }
+        }
+        change(all.map { .init(range: $0, string: "") })
+    }
 
     // MARK: Line commands
     private func editLines(_ f: (Int, NSRange) -> (NSRange, String)?) {
@@ -709,7 +742,7 @@ final class CodeTextView: TextView {
             nextResponder?.tryToPerform(#selector(cancelOperation(_:)), with: sender)
         }
     }
-    /// ⌘← goes to the first character, then to the very start.
+    /// ⌘← goes to the start of the row in a wrapped line, then to the line's first character, then to the very start.
     override func moveToLeftEndOfLine(_ sender: Any?) { home(extend: false) }
     override func moveToLeftEndOfLineAndModifySelection(_ sender: Any?) { home(extend: true) }
     override func moveToBeginningOfLine(_ sender: Any?) { home(extend: false) }
@@ -719,12 +752,36 @@ final class CodeTextView: TextView {
             selectionManager.textSelections.map { s in
                 let r = doc.lines.content(doc.lines.line(at: s.head), in: ns)
                 let first = r.location + ns.substring(with: r).prefix { $0 == " " || $0 == "\t" }.utf16.count
-                let to = s.head == first ? r.location : first
-                guard extend else { return (.init(location: to, length: 0), nil) }
-                let p = s.pivot ?? s.range.location
-                return (.init(location: min(p, to), length: abs(p - to)), p)
+                let row = layoutManager.rowRange(at: s.head)?.location ?? 0
+                let to = row > first && row < s.head ? row : s.head == first ? r.location : first
+                return moved(s, to: to, extend: extend)
             })
         scrollSelectionToVisible()
+    }
+    /// ⌘→ goes to the end of the row in a wrapped line, then to the end of the line.
+    override func moveToRightEndOfLine(_ sender: Any?) { end(extend: false) }
+    override func moveToRightEndOfLineAndModifySelection(_ sender: Any?) { end(extend: true) }
+    private func end(extend: Bool) {
+        selectionManager.setSelections(
+            selectionManager.textSelections.map { s in
+                let from = extend ? s.head : s.range.upperBound
+                let stop = doc.lines.content(doc.lines.line(at: from), in: ns).upperBound
+                var to = stop
+                // The place after a row's last character is the start of the next row, so this is before it: a space.
+                if let row = layoutManager.rowRange(at: from), row.length > 0, row.upperBound < stop {
+                    let last = ns.rangeOfComposedCharacterSequence(at: row.upperBound - 1).location
+                    if last > from { to = last }
+                }
+                return moved(s, to: to, extend: extend)
+            })
+        scrollSelectionToVisible()
+    }
+    private func moved(
+        _ s: TextSelectionManager.TextSelection, to: Int, extend: Bool
+    ) -> (range: NSRange, pivot: Int?) {
+        guard extend else { return (.init(location: to, length: 0), nil) }
+        let p = s.pivot ?? s.range.location
+        return (.init(location: min(p, to), length: abs(p - to)), p)
     }
     @objc func selectLines(_ sender: Any?) {
         selectionManager.setSelections(
@@ -1012,7 +1069,7 @@ final class CodeTextView: TextView {
     private func drawDecor(_ v: NSRange, behind: Bool) {
         guard editor?.live.isOn ?? false else { return }
         let left = layoutManager.edgeInsets.left
-        let right = max(left + 120, (enclosingScrollView?.contentSize.width ?? frame.width) - 12)
+        let right = max(left + 120, (enclosingScrollView?.contentSize.width ?? frame.width) - Metrics.liveMargin)
         var y = visibleRect.minY
         while y < visibleRect.maxY, let l = layoutManager.textLineForPosition(y), l.height > 0 {
             if l.range.length > 0, l.range.location < ns.length,

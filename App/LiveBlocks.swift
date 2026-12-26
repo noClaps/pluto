@@ -300,7 +300,7 @@ final class LiveHTML: LiveMark {
 extension LiveMark {
     /// How wide something drawn across the text can be.
     static func room(_ v: NSView, _ inset: CGFloat) -> CGFloat {
-        max(120, (v.enclosingScrollView?.contentSize.width ?? 600) - 24 - inset)
+        max(120, (v.enclosingScrollView?.contentSize.width ?? 600) - Metrics.liveMargin - inset)
     }
     /// The address of the link at a point of some drawn text.
     static func link(in text: NSAttributedString, width: CGFloat, at q: NSPoint) -> String? {

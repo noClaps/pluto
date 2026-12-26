@@ -93,7 +93,7 @@ final class LiveBlock: LiveMark {
         super.init(k)
     }
     override var width: CGFloat {
-        max(80, min(Self.widest, (view.enclosingScrollView?.contentSize.width ?? 600) - 24 - inset))
+        max(80, min(Self.widest, (view.enclosingScrollView?.contentSize.width ?? 600) - Metrics.liveMargin - inset))
     }
     private var size: NSSize {
         let k = min(1, (width - 8) / natural.width, 600 / natural.height)
@@ -292,7 +292,7 @@ private final class LivePicture: LiveMark {
     }
     private var size: NSSize {
         let s = natural
-        let w = max(80, (view.enclosingScrollView?.contentSize.width ?? 600) - 24 - inset)
+        let w = max(80, (view.enclosingScrollView?.contentSize.width ?? 600) - Metrics.liveMargin - inset)
         let f = min(1, w / s.width, 600 / s.height)
         return .init(width: s.width * f, height: s.height * f)
     }
@@ -1402,9 +1402,7 @@ final class LiveMarkdown {
                     .lineIndent,
                     leading == 0
                         ? nil
-                        : LineIndent(
-                            0, prefix: 0, trailing: max(0, 24 - view.layoutManager.edgeInsets.horizontal),
-                            leading: leading, column: LiveBlock.widest), part)
+                        : LineIndent(0, prefix: 0, trailing: 0, leading: leading, column: LiveBlock.widest), part)
                 set(.liveDecor, nil as NSObject?, part)
                 tones.append((part, nil))
                 continue
@@ -1471,7 +1469,7 @@ final class LiveMarkdown {
                 at = note.upperBound
             }
             set(
-                .lineIndent, LineIndent(x, prefix: at - full.location, trailing: code == nil ? 0 : 12 + Boxes.code),
+                .lineIndent, LineIndent(x, prefix: at - full.location, trailing: code == nil ? 0 : Boxes.code),
                 part)
             set(.liveDecor, LiveDecor(bars: bars, code: code, isTop: isTop, isBottom: isBottom), part)
             tones.append((part, tone))

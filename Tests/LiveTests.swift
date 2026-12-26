@@ -623,6 +623,136 @@ extension AppTests {
 }
 extension AppTests {
     /// Words with punctuation in them, and next to hidden markers, stay whole at every width.
+    /// Nothing in live Markdown reaches the scroll bar. The plain source uses the whole width.
+    func testMarginAtTheRightEdge() throws {
+        let words = String(repeating: "many words in one line ", count: 30)
+        try write("m.md", "\(words)\n\n- \(words)\n\n> \(words)\n\n```\n\(words)\n```\n")
+        let e = open("m.md")
+        let v = e.textView
+        w.window!.layoutIfNeeded()
+        _ = spin(0.5) { false }
+        let layout = v.layoutManager!
+        func furthest() -> CGFloat {
+            layout.rectsFor(range: .init(location: 0, length: v.string.utf16.count)).map(\.maxX).max() ?? 0
+        }
+        let edge = e.scroll.contentSize.width - Metrics.liveMargin
+        XCTAssertEqual(layout.wrapLinesWidth, edge, accuracy: 0.5)
+        // Only the space after the last word may hang over.
+        XCTAssertLessThan(furthest(), edge + 6)
+        XCTAssertGreaterThan(furthest(), edge - 60)
+        w.toggleLive(nil)
+        XCTAssertEqual(layout.wrapLinesWidth, e.scroll.contentSize.width, accuracy: 0.5)
+    }
+    /// ⌘← and ⌘→ stop at the edges of a wrapped line's rows, and go to those of the whole line when pressed again.
+    func testLineEdgesInWrappedLines() throws {
+        let words = "  " + String(repeating: "many words in one line ", count: 30) + "end"
+        try write("rows.txt", "first\n\(words)\nlast")
+        let v = open("rows.txt").textView
+        if !v.wrapLines { v.toggleWrap(nil) }
+        w.window!.layoutIfNeeded()
+        _ = spin(0.2) { false }
+        let ns = v.string as NSString
+        let line = ns.range(of: words)
+        let rows = Array(v.layoutManager.textLineForOffset(line.location)!.data.lineFragments).map {
+            $0.range.translate(location: line.location)
+        }
+        XCTAssertGreaterThan(rows.count, 3)
+        func at(_ o: Int) { v.selectionManager.setSelectedRange(.init(location: o, length: 0)) }
+        var here: NSRange { v.selectionManager.textSelections[0].range }
+        func y(_ o: Int) -> CGFloat { v.layoutManager.rectForOffset(o)!.minY }
+
+        let row = rows[1]
+        let middle = row.location + row.length / 2
+        at(middle)
+        v.moveToRightEndOfLine(nil)
+        XCTAssertEqual(here.location, row.upperBound - 1, "before the space at the end of the row")
+        XCTAssertEqual(y(here.location), y(middle))
+        v.moveToRightEndOfLine(nil)
+        XCTAssertEqual(here.location, line.upperBound, "then to the end of the line")
+        v.moveToRightEndOfLine(nil)
+        XCTAssertEqual(here.location, line.upperBound)
+
+        at(middle)
+        v.moveToLeftEndOfLine(nil)
+        XCTAssertEqual(here.location, row.location)
+        XCTAssertEqual(y(here.location), y(middle))
+        v.moveToLeftEndOfLine(nil)
+        XCTAssertEqual(here.location, line.location + 2, "then to the first character")
+        v.moveToLeftEndOfLine(nil)
+        XCTAssertEqual(here.location, line.location, "then to the very start")
+
+        at(middle)
+        v.moveToRightEndOfLineAndModifySelection(nil)
+        XCTAssertEqual(here, .init(location: middle, length: row.upperBound - 1 - middle))
+        v.moveToLeftEndOfLineAndModifySelection(nil)
+        XCTAssertEqual(here, .init(location: row.location, length: middle - row.location), "from the same place")
+
+        // The last row, and the end of the file.
+        at(rows.last!.location + 1)
+        v.moveToRightEndOfLine(nil)
+        XCTAssertEqual(here.location, line.upperBound)
+        at(ns.length - 2)
+        v.moveToRightEndOfLine(nil)
+        XCTAssertEqual(here.location, ns.length)
+        v.moveToLeftEndOfLine(nil)
+        XCTAssertEqual(here.location, ns.length - 4)
+        // Without wrapping, a line is one row.
+        v.toggleWrap(nil)
+        w.window!.layoutIfNeeded()
+        _ = spin(0.1) { false }
+        at(middle)
+        v.moveToRightEndOfLine(nil)
+        XCTAssertEqual(here.location, line.upperBound)
+        v.moveToLeftEndOfLine(nil)
+        XCTAssertEqual(here.location, line.location + 2)
+    }
+    /// ⌘⌫ and ⌘⌦ do what they do in Zed.
+    func testDeletingToTheEdgesOfALine() throws {
+        try write("delete.txt", "")
+        let v = open("delete.txt").textView
+        // "|" is a cursor, and "[" and "]" are around a selection.
+        func check(_ before: String, start: String, end: String, _ line: UInt = #line) throws {
+            for (toStart, want) in [(true, start), (false, end)] {
+                var text = ""
+                var selections: [(range: NSRange, pivot: Int?)] = []
+                var from = 0
+                for c in before {
+                    let at = text.utf16.count
+                    switch c {
+                    case "|": selections.append((.init(location: at, length: 0), nil))
+                    case "[": from = at
+                    case "]": selections.append((.init(location: from, length: at - from), nil))
+                    default: text.append(c)
+                    }
+                }
+                v.selectAll(nil)
+                v.insertText(text, replacementRange: .init(location: NSNotFound, length: 0))
+                v.selectionManager.setSelections(selections)
+                if toStart { v.deleteToBeginningOfLine(nil) } else { v.deleteToEndOfLine(nil) }
+                let got = NSMutableString(string: v.string)
+                for s in v.selectionManager.textSelections.map({ $0.range }).reversed() {
+                    XCTAssertTrue(s.isEmpty, line: line)
+                    got.insert("|", at: s.location)
+                }
+                XCTAssertEqual(got as String, want, "to the \(toStart ? "start" : "end")", line: line)
+            }
+        }
+        try check("one two| three", start: "| three", end: "one two|")
+        try check("a\n    in|dented\nb", start: "a\n|dented\nb", end: "a\n    in|\nb")
+        try check("one [two three] four", start: "| four", end: "one |")
+        try check("one\n|two", start: "one|two", end: "one\n|")
+        try check("one|\ntwo", start: "|\ntwo", end: "one|two")
+        try check("|", start: "|", end: "|")
+        try check("a|b\nc|d", start: "|b\n|d", end: "a|\nc|")
+        try check("a|b|c", start: "|c", end: "a|")
+        try check("a[b\nc]d", start: "|d", end: "a|")
+        // However it is wrapped, and in one step for undo.
+        let long = String(repeating: "many words in one line ", count: 40)
+        if !v.wrapLines { v.toggleWrap(nil) }
+        try check("x\n\(long)|\(long)", start: "x\n|\(long)", end: "x\n\(long)|")
+        v.undoManager?.undo()
+        XCTAssertEqual(v.string, "x\n\(long)\(long)")
+    }
     func testWrappingWholeWords() throws {
         let p =
             "I don't think it's 3.14159, e.g. \"quoted words\" (and brackets) can't be split; it\u{2019}s 1,000 to 1 that they'd fit in **bold text** or `code` here "

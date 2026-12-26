@@ -217,6 +217,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             i.isHidden = true
             i.allowsKeyEquivalentWhenHidden = true
         }
+        // macOS only has one for deleting to the start of the line.
+        let toEnd = selection.addItem(
+            withTitle: "Delete to End of Line", action: #selector(NSResponder.deleteToEndOfLine(_:)),
+            keyEquivalent: key(NSDeleteFunctionKey))
+        toEnd.isHidden = true
+        toEnd.allowsKeyEquivalentWhenHidden = true
         menu(
             "View",
             [

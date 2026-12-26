@@ -110,6 +110,8 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
             .font: font, .askedFont: font, .foregroundColor: Theme.plain, .paragraphStyle: style,
         ]
         textView.layoutManager.isWaiting = true
+        let margin = live.isWanted ? Metrics.liveMargin : 0
+        if textView.textInsets.right != margin { textView.textInsets = .init(left: 0, right: margin) }
         document.storage.beginEditing()
         var all: [NSAttributedString.Key: Any] = [.font: font, .askedFont: font, .paragraphStyle: style]
         if document.editors.isEmpty { all[.foregroundColor] = Theme.plain }

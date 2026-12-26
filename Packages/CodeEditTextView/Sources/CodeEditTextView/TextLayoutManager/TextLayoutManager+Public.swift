@@ -161,6 +161,15 @@ extension TextLayoutManager {
         }
     }
 
+    /// The text of the row that an offset is in: its whole line, or a part of it when that is wrapped.
+    public func rowRange(at offset: Int) -> NSRange? {
+        guard let line = textLineForOffset(offset) else { return nil }
+        restore(line)
+        let rows = line.data.typesetter.lineFragments
+        guard let row = rows.getLine(atOffset: offset - line.range.location) ?? rows.last else { return nil }
+        return row.range.translate(location: line.range.location)
+    }
+
     // MARK: - Rect For Offset
 
     /// Find a position for the character at a given offset.

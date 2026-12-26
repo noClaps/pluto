@@ -12,6 +12,8 @@ enum Metrics {
     static let trafficLightWidth: CGFloat = 92, sidebarWidth: CGFloat = 240
     static let lineHeight: CGFloat = 19 / 13  // of the font size
     static let gutterWidth: CGFloat = 58, textTop: CGFloat = 6
+    /// Between live Markdown and the right edge, where the scroll bar is.
+    static let liveMargin: CGFloat = 24
     static let uiSize: CGFloat = 11.5
     /// Height of the panel, and its history in bytes: at least 10,000 lines of 200 columns.
     static let terminalHeight: CGFloat = 230, terminalHistory = 40_000_000
