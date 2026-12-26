@@ -51,7 +51,7 @@ For a `pluto` command in the terminal, choose Pluto > Install “pluto” Comman
 `scripts/test.sh` runs every test. It downloads every language once, and LaTeX and Swift need the `tree-sitter` program for that: `npm install --global tree-sitter-cli@0.27.3`. On GitHub:
 
 - Every push and pull request is tested.
-- Every Monday `scripts/update-languages.py` looks for newer commits of what `languages.json` names. Only what passes the tests is committed.
+- Every Monday `LanguageTool update` looks for newer commits of what `languages.json` names. Only what passes the tests is committed.
 
 When Pluto crashes, it leaves a log in `~/Library/Logs/Pluto`. `scripts/crash.sh` shows the newest one with the lines of the source it went through, as long as `build/symbols` still has that build (the last ten).
 

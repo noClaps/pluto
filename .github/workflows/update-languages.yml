@@ -31,7 +31,7 @@ jobs:
           swift build --build-tests
 
       - name: Update languages.json
-        run: scripts/update-languages.py
+        run: '"$(swift build --show-bin-path)/LanguageTool" update languages.json'
         env:
           PLUTO_WORKERS: 2
 

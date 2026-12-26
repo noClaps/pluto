@@ -2,8 +2,10 @@ import Foundation
 import LanguageList
 
 // Used while building:
-//   LanguageTool embed languages.json out.swift   checks the file and puts it into the app
-//   LanguageTool icons languages.json folder      downloads the icons it names
+//   LanguageTool embed languages.json out.swift       checks the file and puts it into the app
+//   LanguageTool icons languages.json folder          downloads the icons it names
+// Every week, or by hand after `swift build --build-tests`:
+//   LanguageTool update languages.json [--no-tests]   moves to newer commits that work
 func stop(_ s: String) -> Never {
     FileHandle.standardError.write(Data((s + "\n").utf8))
     exit(1)
@@ -33,7 +35,7 @@ func spacingArcs(_ svg: String) -> String {
     }
 }
 let a = CommandLine.arguments
-guard a.count == 4, let data = FileManager.default.contents(atPath: a[2]) else {
+guard a.count > 2, let data = FileManager.default.contents(atPath: a[2]) else {
     stop("error: cannot read languages.json")
 }
 let list: LanguageFile
@@ -42,10 +44,10 @@ do { list = try LanguageFile(data) } catch let m as LanguageFile.Mistakes {
 }
 
 switch a[1] {
-case "embed":
+case "embed" where a.count == 4:
     let text = String(decoding: data, as: UTF8.self)
     try "let languagesFile = ##\"\"\"\n\(text)\n\"\"\"##\n".write(toFile: a[3], atomically: true, encoding: .utf8)
-case "icons":
+case "icons" where a.count == 4:
     let folder = URL(filePath: a[3], directoryHint: .isDirectory)
     let record = folder.appending(path: "sources.json")
     let old = (try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: record))) ?? [:]
@@ -79,5 +81,9 @@ case "icons":
     }
     for n in old.keys where new[n] == nil { try? FileManager.default.removeItem(at: file(n)) }
     try JSONEncoder().encode(new).write(to: record)
-default: stop("error: unknown command \(a[1])")
+case "update" where a.count == 3 || a.count == 4 && a[3] == "--no-tests":
+    // Between what the tests print, also in a log.
+    setvbuf(stdout, nil, _IOLBF, 0)
+    do { try Update(a[2]).run(tests: a.count == 3) } catch { stop("error: \(error.localizedDescription)") }
+default: stop("error: unknown command \(a.dropFirst().joined(separator: " "))")
 }
