@@ -335,7 +335,7 @@ extension Syntax {
     /// What moves whole lines to the right: quotes, items of lists, and code. Outer ones come first.
     struct LiveBox {
         enum Kind {
-            case quote(LiveAlert?, title: NSRange)
+            case quote(LiveCallout?)
             case item(LiveItem)
             case code
         }
@@ -500,19 +500,16 @@ extension Syntax {
                 }
                 return
             case "block_quote":
-                var alert: LiveAlert?
-                var title = NSRange(location: r.location, length: 0)
+                var callout: LiveCallout?
                 if let p = kids.first(where: { $0.type != "block_quote_marker" && $0.type != "block_continuation" }),
                     p.type == "paragraph"
                 {
                     let l = lines.content(lines.line(at: p.range.location), in: text)
                     let t = trimmed(.init(location: p.range.location, length: max(0, l.upperBound - p.range.location)))
-                    if t.length < 14, text.substring(with: t).hasPrefix("[!") {
-                        alert = LiveAlert(rawValue: text.substring(with: t).dropFirst(2).dropLast().lowercased())
-                        title = t
-                    }
+                    callout = LiveCallout(text, t)
+                    if let title = callout?.title { out.append(.init(kind: .strong, range: title)) }
                 }
-                boxes.append(.init(kind: .quote(alert, title: title), lines: span(r.location, trimmed(r).upperBound)))
+                boxes.append(.init(kind: .quote(callout), lines: span(r.location, trimmed(r).upperBound)))
                 kids.forEach { block($0, depth, ends) }
             case "list":
                 let items = kids.filter { $0.type == "list_item" }
@@ -1361,16 +1358,17 @@ final class LiveMarkdown {
                 integersIn: doc.lines.line(at: x.location)...doc.lines.line(at: max(x.location, x.upperBound - 1)))
         }
         maths.forEach(fix)
-        var dimmed: [NSRange] = []
+        /// Parts of lines with another colour than the rest.
+        var parts: [(NSRange, LiveTone)] = []
         for i in items {
             switch i.kind {
             case .note(let l, isText: true) where doc.tree?.notes(text).numbers[l] != nil:
                 starts[doc.lines.line(at: i.range.location)] = i.range
-            case .definition, .comment: dimmed.append(i.range)
+            case .definition, .comment: parts.append((i.range, .dim))
             case .table where touches(lines(i.range)): fix(i.range)
             case .html:
                 fix(i.range)
-                if read(i.range, text)?.isComment ?? false { dimmed.append(i.range) }
+                if read(i.range, text)?.isComment ?? false { parts.append((i.range, .dim)) }
             default: break
             }
         }
@@ -1411,9 +1409,9 @@ final class LiveMarkdown {
             }
             for b in boxes {
                 switch b.kind {
-                case .quote(let alert, let title):
-                    bars.append(.init(x: x, colour: alert?.colour ?? Theme.quoteBar))
-                    tone = alert == nil ? .quote : nil
+                case .quote(let callout):
+                    bars.append(.init(x: x, colour: callout?.look.colour ?? Theme.quoteBar))
+                    tone = callout == nil ? .quote : nil
                     x += placed.bar
                     let n = blank(3)
                     if n < stop, text.character(at: n) == 62 {
@@ -1421,11 +1419,16 @@ final class LiveMarkdown {
                         if !isHere { add(.init(location: at, length: to - at), "hidden") { LiveMark("hidden") } }
                         at = to
                     }
-                    if let alert, !isHere, title.length > 0, doc.lines.line(at: title.location) == line {
-                        let key = "alert \(alert.rawValue) \(size)"
-                        add(title, key) {
-                            LiveText(key, alert.rawValue.capitalized, Self.font(size, bold: true), alert.colour)
+                    guard let callout, doc.lines.line(at: callout.mark.location) == line else { continue }
+                    if let title = callout.title { parts.append((title, callout.look.tone)) }
+                    if isHere { continue }
+                    if callout.title == nil {
+                        let key = "alert \(callout.name) \(size)"
+                        add(callout.mark, key) {
+                            LiveText(key, callout.name.capitalized, Self.font(size, bold: true), callout.look.colour)
                         }
+                    } else {
+                        add(callout.mark, "hidden") { LiveMark("hidden") }
                     }
                 case .item(let i):
                     let room = placed.room(i)
@@ -1463,14 +1466,14 @@ final class LiveMarkdown {
             tones.append((part, tone))
         }
         // Later ones win, piece by piece.
-        for d in dimmed {
+        for (d, tone) in parts {
             let d = NSIntersectionRange(d, r)
             guard d.length > 0 else { continue }
             tones = tones.flatMap { t -> [(NSRange, LiveTone?)] in
                 let both = NSIntersectionRange(t.0, d)
                 guard both.length > 0 else { return [t] }
                 return [
-                    (NSRange(location: t.0.location, length: both.location - t.0.location), t.1), (both, .dim),
+                    (NSRange(location: t.0.location, length: both.location - t.0.location), t.1), (both, tone),
                     (NSRange(location: both.upperBound, length: t.0.upperBound - both.upperBound), t.1),
                 ].filter { $0.0.length > 0 }
             }

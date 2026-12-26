@@ -103,9 +103,50 @@ extension AppTests {
         XCTAssertEqual(boxes(), [.box(false), .box(true), .box(true)])
         XCTAssertTrue(colour(e, "done") === Theme.plain)
     }
+    func testLiveCallouts() throws {
+        let e = try start(
+            "> [!note] Prerequisites\n>\n> This post\n\n> [!Danger]- Of *very* `high` $x$ volts\n> zap\n> > [!faq]+\n> > inner\n\n> [!own thing]\n> mine\n\n> [!note](a.md) link\n\n> [!cite|x] Who\n\n[!tip] none\n\nEND\n")
+        func bars(_ s: String) -> [NSColor] {
+            (e.document.storage.attribute(.liveDecor, at: at(e, s), effectiveRange: nil) as? LiveDecor)?.bars.map(
+                \.colour) ?? []
+        }
+        func isBold(_ s: String) -> Bool {
+            let f = e.document.storage.attribute(.font, at: at(e, s), effectiveRange: nil) as! NSFont
+            return f.fontDescriptor.symbolicTraits.contains(.bold)
+        }
+        XCTAssertEqual(keys(e, "alert"), ["[!faq]+", "[!own thing]"])
+        XCTAssertEqual(
+            hidden(e).filter { $0.hasPrefix("[!") }, ["[!note] ", "[!Danger]- ", "[!cite|x] "])
+        for (s, c) in [
+            ("Prerequisites", Theme.note), ("Of", Theme.caution), ("very", Theme.caution), ("volts", Theme.caution),
+            ("Who", Theme.quote),
+        ] {
+            XCTAssertTrue(colour(e, s) === c, s)
+            XCTAssertTrue(isBold(s), s)
+        }
+        XCTAssertEqual(keys(e, "math"), ["$x$"])
+        for s in ["This post", "zap", "inner", "mine"] {
+            XCTAssertTrue(colour(e, s) === Theme.plain, s)
+            XCTAssertFalse(isBold(s), s)
+        }
+        XCTAssertEqual(bars("inner"), [Theme.caution, Theme.warning])
+        XCTAssertEqual(bars("mine"), [Theme.note])
+        XCTAssertEqual(bars("link"), [Theme.quoteBar])
+        XCTAssertEqual(bars("none"), [])
+        // The cursor shows how it is written, and the title stays as it is.
+        put(e, "Prerequisites", 3)
+        XCTAssertFalse(hidden(e).contains("[!note] "))
+        XCTAssertTrue(colour(e, "Prerequisites") === Theme.note && isBold("Prerequisites"))
+        // Text typed into the title looks like it, and without its kind it is a quote.
+        type(e.textView, "new")
+        XCTAssertTrue(spin(5) { self.colour(e, "new") === Theme.note })
+        put(e, "[!note] P", 1)
+        e.textView.deleteForward(nil)
+        XCTAssertTrue(spin(5) { self.colour(e, "Prenew") === Theme.quote && !isBold("Prenew") })
+    }
     func testLiveQuotes() throws {
         let e = try start(
-            "> a quote\n> with `code`\n> > deeper\n\n> [!WARNING]\n> Careful\n\n> [!OTHER]\n> no\n\n---\n\nEND\n")
+            "> a quote\n> with `code`\n> > deeper\n\n> [!WARNING]\n> Careful\n\n> [OTHER]\n> no\n\n---\n\nEND\n")
         XCTAssertTrue(colour(e, "a quote") === Theme.quote)
         XCTAssertTrue(colour(e, "Careful") === Theme.plain)
         XCTAssertTrue(colour(e, "END") === Theme.plain)

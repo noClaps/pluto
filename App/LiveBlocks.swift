@@ -51,15 +51,27 @@ final class LiveDecor: NSObject {
 /// A colour in place of the plain one, or of all of them.
 final class LiveTone: NSObject {
     let colour: NSColor, isForAll: Bool
-    private init(_ c: NSColor, all: Bool) {
+    fileprivate init(_ c: NSColor, all: Bool) {
         colour = c
         isForAll = all
     }
     static let quote = LiveTone(Theme.quote, all: false), dim = LiveTone(Theme.symbol, all: true)
 }
-/// GitHub's five kinds of alert.
-enum LiveAlert: String, CaseIterable {
-    case note, tip, important, warning, caution
+/// How a callout looks: GitHub's five kinds of alert, and a grey one.
+enum LiveAlert: CaseIterable {
+    case note, tip, important, warning, caution, quote
+    /// By any of Obsidian's names. Others look like a note, as they do there.
+    init(_ name: String) {
+        self =
+            switch name {
+            case "tip", "hint", "success", "check", "done": .tip
+            case "important", "example": .important
+            case "warning", "attention", "question", "help", "faq": .warning
+            case "caution", "danger", "error", "failure", "fail", "missing", "bug": .caution
+            case "quote", "cite": .quote
+            default: .note
+            }
+    }
     var colour: NSColor {
         switch self {
         case .note: Theme.note
@@ -67,7 +79,29 @@ enum LiveAlert: String, CaseIterable {
         case .important: Theme.important
         case .warning: Theme.warning
         case .caution: Theme.caution
+        case .quote: Theme.quote
         }
+    }
+    private static let tones = Dictionary(
+        uniqueKeysWithValues: allCases.map { ($0, LiveTone($0.colour, all: false)) })
+    var tone: LiveTone { Self.tones[self]! }
+}
+/// The first line of a quote that is a callout: `[!note]`, or `[!note] Its own title`.
+struct LiveCallout {
+    /// The brackets, with the space before the title.
+    let mark: NSRange, name: String, title: NSRange?
+    var look: LiveAlert { .init(name) }
+    /// A sign that folds it in Obsidian and what stands behind `|` there are read over.
+    private static let start = try! NSRegularExpression(pattern: #"\[!([^\[\]|]+)(?:\|[^\[\]]*)?\][+-]?(?:[ \t]+|$)"#)
+    init?(_ text: NSString, _ line: NSRange) {
+        guard line.length > 3, text.character(at: line.location) == 91, text.character(at: line.location + 1) == 33,
+            let m = Self.start.firstMatch(in: text as String, options: .anchored, range: line)
+        else { return nil }
+        mark = m.range
+        name = text.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespaces).lowercased()
+        title =
+            mark.upperBound < line.upperBound
+            ? .init(location: mark.upperBound, length: line.upperBound - mark.upperBound) : nil
     }
 }
 
