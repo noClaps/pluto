@@ -23,6 +23,19 @@ extension NSString {
         }
         return out.sorted()
     }
+    /// Every place where some text stands, none overlapping.
+    func ranges(of s: String, in r: NSRange? = nil) -> [NSRange] {
+        let r = r ?? .init(location: 0, length: length)
+        var out: [NSRange] = []
+        var at = r.location
+        while at < r.upperBound {
+            let hit = range(of: s, options: .literal, range: .init(location: at, length: r.upperBound - at))
+            if hit.location == NSNotFound { break }
+            out.append(hit)
+            at = hit.upperBound
+        }
+        return out
+    }
     /// A range without the space around it.
     func tight(_ r: NSRange) -> NSRange {
         var r = r

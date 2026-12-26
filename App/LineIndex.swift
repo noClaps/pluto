@@ -15,9 +15,8 @@ struct LineIndex {
     private static func breaks(in s: NSString, offset: Int) -> [Int] {
         var out: [Int] = []
         var at = 0
-        var n = s.length
+        let n = s.length
         var buffer = [unichar](repeating: 0, count: min(n, 16384))
-        n = s.length
         while at < n {
             let count = min(buffer.count, n - at)
             s.getCharacters(&buffer, range: .init(location: at, length: count))
@@ -45,6 +44,11 @@ struct LineIndex {
         if b > a, s.character(at: b - 1) == 13 { b -= 1 }
         return .init(location: a, length: max(0, b - a))
     }
+    /// The text of some lines without the last one's line break.
+    func content(_ lines: ClosedRange<Int>, in s: NSString) -> NSRange {
+        let a = start(lines.lowerBound)
+        return .init(location: a, length: content(lines.upperBound, in: s).upperBound - a)
+    }
     func full(_ line: Int) -> NSRange {
         let a = start(line)
         return .init(location: a, length: (line + 1 < starts.count ? self[line + 1] : length) - a)
@@ -69,5 +73,18 @@ struct LineIndex {
         bend = first + added.count
         if first != last || !added.isEmpty { starts.replaceSubrange(first..<last, with: added) }
         length += delta
+    }
+}
+
+extension RandomAccessCollection where Index == Int {
+    /// Where the elements begin that pass a test, in a list where they all come last. Its end if none does.
+    func firstSorted(_ test: (Element) -> Bool) -> Int {
+        var lo = startIndex
+        var hi = endIndex
+        while lo < hi {
+            let m = (lo + hi) / 2
+            if test(self[m]) { hi = m } else { lo = m + 1 }
+        }
+        return lo
     }
 }

@@ -333,23 +333,13 @@ struct LiveNotes {
     /// Looks only at the few places where one can be, since this runs for every letter that is typed.
     init(_ t: NSString, _ root: TSNode?) {
         func each(_ s: String, _ f: (Int) -> Void) {
-            var at = 0
-            while at < t.length {
-                let r = t.range(of: s, options: .literal, range: .init(location: at, length: t.length - at))
-                if r.location == NSNotFound { return }
-                f(r.location)
-                at = r.upperBound
-            }
+            t.ranges(of: s).forEach { f($0.location) }
         }
         func isCode(_ i: Int) -> Bool {
             guard let root else { return false }
-            var n = ts_node_descendant_for_byte_range(root, UInt32(i * 2), UInt32((i + 1) * 2))
-            while !n.isNull {
-                if ["fenced_code_block", "indented_code_block", "html_block"].contains(n.type) { return true }
-                guard let p = n.parent else { return false }
-                n = p
-            }
-            return false
+            return ts_node_descendant_for_byte_range(root, UInt32(i * 2), UInt32((i + 1) * 2)).isInside([
+                "fenced_code_block", "indented_code_block", "html_block",
+            ])
         }
         func blank(_ c: unichar) -> Bool { c == 32 || c == 9 }
         each("]:") { i in

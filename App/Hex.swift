@@ -368,15 +368,10 @@ private final class HexBytes: NSView, NSMenuItemValidation {
                 ).fill()
             }
         }
-        var lo = 0
-        var hi = matches.count
-        while lo < hi {
-            let m = (lo + hi) / 2
-            if matches[m].upperBound <= from { lo = m + 1 } else { hi = m }
-        }
-        while lo < matches.count, matches[lo].lowerBound < to {
-            mark(matches[lo], Theme.match)
-            lo += 1
+        var i = matches.firstSorted { $0.upperBound > from }
+        while i < matches.count, matches[i].lowerBound < to {
+            mark(matches[i], Theme.match)
+            i += 1
         }
         if let s = selection {
             mark(
@@ -499,8 +494,7 @@ private final class HexBytes: NSView, NSMenuItemValidation {
             NSSound.beep()
             return
         }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(f(file.read(s.lowerBound, s.count)), forType: .string)
+        NSPasteboard.general.put(f(file.read(s.lowerBound, s.count)))
     }
     @objc func copyHex(_ s: Any?) {
         put { b in

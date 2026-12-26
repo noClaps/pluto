@@ -6,6 +6,8 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
     let document: Document, textView = CodeTextView(), scroll = NSScrollView(), gutter = Gutter()
     /// Set when this shows excerpts of other files.
     let excerpts: Excerpts?
+    /// Whether this shows a Markdown file, and not parts of some.
+    var isMarkdown: Bool { document.language?.id == "markdown" && excerpts == nil }
     /// Made when first needed, so that showing a file doesn't wait for its panels.
     private(set) var madeAssist: Assist?
     var assist: Assist {
@@ -465,9 +467,8 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         var range: NSRange
         var string = old
         if h.count > 0 {
-            let a = l.start(h.start)
             let last = h.start + h.count - 1
-            range = .init(location: a, length: l.content(last, in: document.text).upperBound - a)
+            range = l.content(h.start...last, in: document.text)
             if h.oldCount == 0 {  // added lines go, together with one line break
                 range = l.full(h.start).union(l.full(last))
                 if last == l.count - 1, h.start > 0 {
@@ -518,7 +519,6 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
     }
 }
 
-/// Git bar, line number, then a fold arrow while the pointer is over it.
 /// Draws line numbers from the shapes of the ten digits, which are all equally wide. Laying each number out as text
 /// took a sixth of the time that scrolling takes, for the same pixels.
 struct Digits {
@@ -553,6 +553,7 @@ struct Digits {
     }
 }
 
+/// Git bar, line number, then a fold arrow while the pointer is over it.
 final class Gutter: NSView {
     weak var editor: EditorView?
     private var hover = false { didSet { if hover != oldValue { needsDisplay = true } } }

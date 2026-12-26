@@ -16,7 +16,7 @@ pub struct Launch {
 }
 
 pub struct Server {
-    input: Option<Sender<Vec<u8>>>,
+    input: Sender<Vec<u8>>,
     _alive: ChildStdin,
 }
 
@@ -115,14 +115,12 @@ impl Server {
             event(None);
         });
         Ok(Server {
-            input: Some(input),
+            input,
             _alive: alive,
         })
     }
     pub fn send(&self, message: Vec<u8>) {
-        if let Some(i) = &self.input {
-            let _ = i.send(message);
-        }
+        let _ = self.input.send(message);
     }
 }
 

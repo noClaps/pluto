@@ -130,9 +130,7 @@ final class PaneView: NSView {
     }
     /// Opens a file here, reusing the temporary tab unless asked to keep it.
     @discardableResult func open(_ url: URL, keep: Bool, focus: Bool = true) -> Tab? {
-        if let i = tabs.firstIndex(where: {
-            $0.url == url.standardizedFileURL.resolvingSymlinksInPath() || $0.url == url
-        }) {
+        if let i = tabs.firstIndex(where: { $0.url == url.real || $0.url == url }) {
             if keep { tabs[i].temporary = false }
             select(i, focus: focus)
             refresh()
@@ -167,8 +165,7 @@ final class PaneView: NSView {
             madeFindBar?.attach(tabs[i].editor)
         }
         refresh()
-        if focus { window_.focus(self) }
-        window_.tabChanged(self)
+        if focus { window_.focus(self) } else { window_.tabChanged(self) }
     }
     /// Views can outlive their window for a moment, so nothing may still call back into it.
     func shutDown() {
@@ -185,6 +182,8 @@ final class PaneView: NSView {
     }
     /// 1 to 8 pick that tab, 9 picks the last.
     func shortcut(_ n: Int) { select(n == 9 ? tabs.count - 1 : n - 1) }
+    /// To the next tab, or the one before with -1, and around at the ends.
+    func step(_ n: Int) { if !tabs.isEmpty { select((active + n + tabs.count) % tabs.count) } }
     func close(_ i: Int) {
         guard tabs.indices.contains(i) else { return }
         let t = tabs[i]
@@ -430,9 +429,12 @@ final class PaneView: NSView {
     private var offeredGrammars: [String] {
         switch offered {
         case .install(let ids)?, .failed(let ids, _)?:
-            ids.filter { $0.hasPrefix(Grammars.prefix) }.map { String($0.dropFirst(Grammars.prefix.count)) }
+            ids.filter { $0.hasPrefix(Grammars.prefix) }.map(Grammars.id(of:))
         default: []
         }
+    }
+    private func missing(_ ids: [String]) -> [String] {
+        ids.filter { $0 != "bun" && ServerKind.named($0).map { Toolbox.shared.availability($0) == .missing } ?? false }
     }
     @objc private func installOffer() {
         if !offeredGrammars.isEmpty {
@@ -445,9 +447,7 @@ final class PaneView: NSView {
             let k = ids.filter { Toolbox.shared.failures[$0] != nil && $0 != "bun" }
             let all =
                 k.isEmpty
-                ? ids.filter {
-                    $0 != "bun" && ServerKind.named($0).map { Toolbox.shared.availability($0) == .missing } ?? false
-                } : k
+                ? missing(ids) : k
             Toolbox.shared.forget(failure: ids)
             Toolbox.shared.install(all.compactMap(ServerKind.named))
         default: break
@@ -462,10 +462,7 @@ final class PaneView: NSView {
         switch offered {
         case .install(let ids)?: State.shared.decline(ids)
         case .failed(let ids, _)?:
-            State.shared.decline(
-                ids.filter {
-                    $0 != "bun" && ServerKind.named($0).map { Toolbox.shared.availability($0) == .missing } ?? false
-                })
+            State.shared.decline(missing(ids))
             Toolbox.shared.forget(failure: ids)
         case .advice?:
             if let l = tab?.document?.language {

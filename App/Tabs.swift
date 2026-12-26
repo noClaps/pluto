@@ -30,7 +30,7 @@ final class Tab {
         view = p
     }
     init(other u: URL) {
-        let v = OtherFileView(u.standardizedFileURL.resolvingSymlinksInPath())
+        let v = OtherFileView(u.real)
         kind = .other(v)
         view = v
     }
@@ -43,6 +43,13 @@ final class Tab {
         case .search, .list, .preview: nil
         }
     }
+    var excerpts: Excerpts? {
+        switch kind {
+        case .search(let s): s.excerpts
+        case .list(let l): l.excerpts
+        case .file, .other, .preview: nil
+        }
+    }
     var name: String {
         switch kind {
         case .file(let d): d.name
@@ -52,14 +59,7 @@ final class Tab {
         case .preview(let p): p.title
         }
     }
-    var isDirty: Bool {
-        switch kind {
-        case .file(let d): d.isDirty
-        case .search(let s): s.excerpts.isDirty
-        case .list(let l): l.excerpts.isDirty
-        case .other, .preview: false
-        }
-    }
+    var isDirty: Bool { document?.isDirty ?? excerpts?.isDirty ?? false }
     var isDeleted: Bool { if case .other(let o) = kind { o.isDeleted } else { document?.conflict == .deleted } }
     var icon: NSImage {
         if case .search = kind {
@@ -413,7 +413,7 @@ final class OtherFileView: FillView {
         url = u
         super.init(Theme.background)
         translatesAutoresizingMaskIntoConstraints = true
-        seen = changed()
+        seen = url.modified
         let type = UTType(filenameExtension: url.pathExtension)
         if type?.conforms(to: .pdf) ?? false, let d = PDFDocument(url: url), d.pageCount > 0 {
             let v = PDFView()
@@ -437,12 +437,9 @@ final class OtherFileView: FillView {
         }
     }
     required init?(coder: NSCoder) { fatalError() }
-    private func changed() -> Date? {
-        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
-    }
     /// Shows the file as it is now. True when its tab looks different.
     func checkDisk() -> Bool {
-        let now = changed()
+        let now = url.modified
         let was = isDeleted
         isDeleted = now == nil
         guard let now, now != seen else { return was != isDeleted }

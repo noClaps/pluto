@@ -290,12 +290,7 @@ struct HTMLPage {
             isDrawn = true
             switch g.name {
             case "br": pieces.append(.lineBreak)
-            case "img" where g.attributes["src"] != nil:
-                pieces.append(
-                    .picture(
-                        .init(
-                            source: g.attributes["src"]!, alt: g.attributes["alt"] ?? "", width: g.attributes["width"],
-                            height: g.attributes["height"]), style))
+            case "img" where g.attributes["src"] != nil: pieces.append(.picture(.init(g)!, style))
             case "hr" where rows == nil:
                 flush()
                 blocks.append(.init(kind: .rule, inside: open))
@@ -415,5 +410,13 @@ struct HTMLPage {
                 })
         }
         return out
+    }
+}
+extension HTMLPage.Picture {
+    /// Nil for anything but a picture's tag.
+    init?(_ t: HTMLTag) {
+        guard t.name == "img", let s = t.attributes["src"] else { return nil }
+        self.init(
+            source: s, alt: t.attributes["alt"] ?? "", width: t.attributes["width"], height: t.attributes["height"])
     }
 }

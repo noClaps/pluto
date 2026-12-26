@@ -35,10 +35,6 @@ public extension TextSelectionManager {
             self.view = view
         }
 
-        var isCursor: Bool {
-            range.length == 0
-        }
-
         public func hash(into hasher: inout Hasher) {
             hasher.combine(range)
         }
@@ -46,14 +42,5 @@ public extension TextSelectionManager {
         public static func == (lhs: TextSelection, rhs: TextSelection) -> Bool {
             lhs.range == rhs.range
         }
-    }
-}
-
-private extension TextSelectionManager.TextSelection {
-    func didInsertText(length: Int, retainLength: Bool = false) {
-        if !retainLength {
-            range.length = 0
-        }
-        range.location += length
     }
 }

@@ -45,9 +45,7 @@ final class CodeTextView: TextView {
     static func isWord(_ s: String) -> Bool {
         s == "_" || s.unicodeScalars.first.map(CharacterSet.alphanumerics.contains) ?? false
     }
-    private func isWord(_ s: String) -> Bool {
-        s == "_" || s.unicodeScalars.first.map(CharacterSet.alphanumerics.contains) ?? false
-    }
+    private func isWord(_ s: String) -> Bool { Self.isWord(s) }
 
     // MARK: Editing helpers
     /// A replacement, and where the cursor or selection ends up inside it.
@@ -453,9 +451,7 @@ final class CodeTextView: TextView {
     private func editBlocks(_ open: String, _ close: String) {
         var edits: [(range: NSRange, string: String)] = []
         for b in selectedLines() {
-            let a = doc.lines.content(b.lowerBound, in: ns)
-            let z = doc.lines.content(b.upperBound, in: ns)
-            let r = NSRange(location: a.location, length: z.upperBound - a.location)
+            let r = doc.lines.content(b, in: ns)
             let s = ns.substring(with: r)
             let t = s.trimmingCharacters(in: .whitespaces)
             let lead = (s.prefix { $0 == " " || $0 == "\t" }).utf16.count
@@ -493,9 +489,7 @@ final class CodeTextView: TextView {
         // The copy goes above, so the cursor stays on the lower one.
         apply(
             selectedLines().map { b in
-                let r = NSRange(
-                    location: doc.lines.start(b.lowerBound),
-                    length: doc.lines.content(b.upperBound, in: ns).upperBound - doc.lines.start(b.lowerBound))
+                let r = doc.lines.content(b, in: ns)
                 return (.init(location: r.location, length: 0), ns.substring(with: r) + newline)
             },
             selections: { () -> [(range: NSRange, pivot: Int?)] in
@@ -505,9 +499,7 @@ final class CodeTextView: TextView {
                 for s in selectionManager.textSelections {
                     let l = doc.lines.line(at: s.range.location)
                     while let b = blocks.first, b.lowerBound <= l {
-                        delta +=
-                            doc.lines.content(b.upperBound, in: ns).upperBound - doc.lines.start(b.lowerBound)
-                            + newline.utf16.count
+                        delta += doc.lines.content(b, in: ns).length + newline.utf16.count
                         blocks.removeFirst()
                     }
                     out.append(
@@ -529,9 +521,7 @@ final class CodeTextView: TextView {
         var after: [(range: NSRange, pivot: Int?)] = []
         for b in blocks {
             let other = d < 0 ? b.lowerBound - 1 : b.upperBound + 1
-            let mine = NSRange(
-                location: doc.lines.start(b.lowerBound),
-                length: doc.lines.content(b.upperBound, in: ns).upperBound - doc.lines.start(b.lowerBound))
+            let mine = doc.lines.content(b, in: ns)
             let theirs = doc.lines.content(other, in: ns)
             let a = min(mine.location, theirs.location)
             let z = max(mine.upperBound, theirs.upperBound)
@@ -646,14 +636,7 @@ final class CodeTextView: TextView {
         guard let first = ranges.last.flatMap({ $0.isEmpty ? wordRange(at: $0.location) : $0 }) else { return }
         let whole = ranges.last!.isEmpty || wholeWord
         let word = ns.substring(with: first)
-        var at = 0
-        var out: [NSRange] = []
-        while at < ns.length {
-            let r = ns.range(of: word, options: .literal, range: .init(location: at, length: ns.length - at))
-            if r.location == NSNotFound { break }
-            if !whole || wordRange(at: r.location) == r { out.append(r) }
-            at = r.upperBound
-        }
+        let out = ns.ranges(of: word).filter { !whole || wordRange(at: $0.location) == $0 }
         selectionManager.setSelections(out.map { ($0, $0.location) })
     }
     /// What was selected before each expansion, to shrink back to, and what it became.
@@ -1003,10 +986,10 @@ final class CodeTextView: TextView {
         link = r
     }
     override func mouseDown(with e: NSEvent) {
-        if e.modifierFlags.intersection([.command, .shift, .option, .control]) == .command, e.clickCount == 1,
-            let o = layoutManager.textOffsetAtPoint(convert(e.locationInWindow, from: nil))
-        {
-            if let l = editor?.live.drawnLink(at: convert(e.locationInWindow, from: nil)) {
+        let keys = e.modifierFlags.intersection([.command, .shift, .option, .control])
+        let p = convert(e.locationInWindow, from: nil)
+        if keys == .command, e.clickCount == 1, let o = layoutManager.textOffsetAtPoint(p) {
+            if let l = editor?.live.drawnLink(at: p) {
                 link = nil
                 (window?.delegate as? ProjectWindow)?.open(link: l, from: doc)
                 return
@@ -1030,15 +1013,11 @@ final class CodeTextView: TextView {
             return
         }
         editor?.assist.dismissCompletion()
-        if e.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty,
-            editor?.live.click(at: convert(e.locationInWindow, from: nil)) ?? false
-        {
+        if keys.isEmpty, editor?.live.click(at: p) ?? false {
             window?.makeFirstResponder(self)
             return
         }
-        if e.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty, e.clickCount == 1,
-            let o = editor?.live.cell(at: convert(e.locationInWindow, from: nil))
-        {
+        if keys.isEmpty, e.clickCount == 1, let o = editor?.live.cell(at: p) {
             window?.makeFirstResponder(self)
             selectionManager.setSelectedRange(.init(location: o, length: 0))
             return
@@ -1181,14 +1160,7 @@ final class CodeTextView: TextView {
                 return []
             }
         }
-        var at = visible.location
-        var out: [NSRange] = []
-        while at < visible.upperBound {
-            let r = ns.range(of: word, options: .literal, range: .init(location: at, length: visible.upperBound - at))
-            if r.location == NSNotFound { break }
-            if wordRange(at: r.location) == r, r != s { out.append(r) }
-            at = r.upperBound
-        }
+        let out = ns.ranges(of: word, in: visible).filter { wordRange(at: $0.location) == $0 && $0 != s }
         return out.count > 1 || !s.isEmpty ? out : []
     }
     override func draw(_ dirty: NSRect) {
@@ -1213,16 +1185,11 @@ final class CodeTextView: TextView {
             ?? (ranges.first?.isEmpty ?? false && editor?.assist.hasUses ?? false ? [] : occurrences(in: visible))
         where r.intersection(visible) != nil { fill(r, Theme.occurrence) }
         if !matches.isEmpty {
-            var lo = 0
-            var hi = matches.count
-            while lo < hi {
-                let m = (lo + hi) / 2
-                if matches[m].upperBound <= visible.location { lo = m + 1 } else { hi = m }
-            }
+            var i = matches.firstSorted { $0.upperBound > visible.location }
             let selected = Set(ranges)
-            while lo < matches.count, matches[lo].location < visible.upperBound {
-                if !selected.contains(matches[lo]) { fill(matches[lo], Theme.match) }
-                lo += 1
+            while i < matches.count, matches[i].location < visible.upperBound {
+                if !selected.contains(matches[i]) { fill(matches[i], Theme.match) }
+                i += 1
             }
         }
         for r in bracket where r.upperBound <= ns.length {
@@ -1287,7 +1254,7 @@ final class CodeTextView: TextView {
             }
             var x = 0
             while x < d {
-                if x > 0 || d > 0 { NSRect(x: CGFloat(x) * cw, y: line.textY, width: 1, height: line.textHeight).fill() }
+                NSRect(x: CGFloat(x) * cw, y: line.textY, width: 1, height: line.textHeight).fill()
                 x += w
             }
         }

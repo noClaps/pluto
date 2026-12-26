@@ -296,14 +296,14 @@ extension ProjectWindow {
     }
 }
 extension Server {
-    func command(_ c: String, _ arguments: [Any], then: @escaping (JSON?) -> Void) {
+    func command(_ c: String, _ arguments: Any, then: @escaping (JSON?) -> Void) {
         ask("workspace/executeCommand", ["command": c, "arguments": arguments], then: then)
     }
 }
 extension Intelligence {
     func pinTypst() {
         if let s = servers["tinymist"], s.phase == .ready {
-            s.command("tinymist.pinMain", [State.shared.typstMain(root)?.path ?? NSNull()]) { _ in }
+            s.command("tinymist.pinMain", [State.shared.typstMain(root)?.path as Any? ?? NSNull()]) { _ in }
         }
     }
 }

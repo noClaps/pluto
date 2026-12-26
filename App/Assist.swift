@@ -192,12 +192,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
         let here = i?.place(editor)
         let server = here.flatMap { i!.server($0.d, "completionProvider") }
         if let (d, _) = here, let v = i!.server(d, "signatureHelpProvider") {
-            let p = v.capabilities.signatureHelpProvider
-            if p.triggerCharacters.strings.contains(s)
-                || (signature.isVisible && p.retriggerCharacters.strings.contains(s))
-            {
-                askSignature()
-            } else if signature.isVisible {
+            if signature.isVisible || v.capabilities.signatureHelpProvider.triggerCharacters.strings.contains(s) {
                 askSignature()
             }
         }
@@ -207,7 +202,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
             if !completion.isOpen { return }
         }
         if word || server?.capabilities.completionProvider.triggerCharacters.strings.contains(s) ?? false
-            || ["html", "css", "scss", "tsx", "javascript"].contains(language ?? "") && ".#>+*]})!".contains(s)
+            || Emmet.languages.contains(language ?? "") && ".#>+*]})!".contains(s)
         {
             complete(trigger: word ? nil : s)
         } else {
@@ -267,7 +262,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
         return (
             (j.array ?? j.items.list).compactMap { i in
                 guard let label = i.label.string else { return nil }
-                let e = i.textEdit.exists ? i.textEdit : JSON(nil)
+                let e = i.textEdit
                 let r =
                     e.range.exists
                     ? e.range : e.insert.exists ? e.insert : d.editRange.start.exists ? d.editRange : d.editRange.insert
@@ -304,14 +299,12 @@ final class Assist: NSObject, NSTextFieldDelegate {
         let before = ns.substring(with: .init(location: line, length: at - line))
         let typed = ns.substring(with: .init(location: start, length: at - start))
         var out = ranges.count == 1 ? [Emmet.suggest(d, at: at)].compactMap { $0 } : []
-        for u in snippets()
-        where !u.auto && u.regex.isEmpty && u.fits(d.tree?.language(at: at, d.text, d.lines).id ?? d.language?.id, m) {
+        lazy var id = d.tree?.language(at: at, d.text, d.lines).id ?? d.language?.id
+        lazy var low = before.lowercased()
+        for u in snippets() where !u.auto && u.regex.isEmpty && u.fits(id, m) {
             for p in u.prefixes {
                 // Prefixes with punctuation still match on the part typed so far.
-                let n =
-                    (1...max(1, p.utf16.count)).reversed().first {
-                        before.lowercased().hasSuffix(p.prefix($0).lowercased())
-                    } ?? 0
+                let n = (1...max(1, p.utf16.count)).reversed().first { low.hasSuffix(p.prefix($0).lowercased()) } ?? 0
                 let k = max(n, typed.isEmpty ? 0 : at - start)
                 guard k > 0, !prose || n >= 2 else { continue }
                 out.append(
@@ -329,7 +322,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
             let a = max(0, r.location - n)
             return NSRange(location: a, length: min(ns.length, r.upperBound + s.after) - a)
         }
-        guard !s.isSnippet ? rs.contains(where: { ns.substring(with: $0) != s.text }) || hasImports(s) : true else {
+        guard s.isSnippet || rs.contains(where: { ns.substring(with: $0) != s.text }) || hasImports(s) else {
             return false
         }
         let line = editor.document.lines.line(at: rs[0].location)
@@ -365,9 +358,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
             }
             if let c = j.command.command.string, server.capabilities.executeCommandProvider.commands.strings.contains(c)
             {
-                server.ask("workspace/executeCommand", ["command": c, "arguments": j.command.arguments.raw ?? []]) {
-                    _ in
-                }
+                server.command(c, j.command.arguments.raw ?? []) { _ in }
             }
         }
         return true
@@ -880,7 +871,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
         let near = d.problems.list().filter { $0.range.location <= r.upperBound && r.location <= $0.range.upperBound }
         for (k, s) in all.enumerated() {
             // Problems go back with the positions they have now.
-            let mine = near.filter { $0.value.by.hasPrefix(s.kind.id) }.map { p -> [String: Any] in
+            let mine = near.filter { $0.value.by.server == s.kind.id }.map { p -> [String: Any] in
                 var x = p.value.raw.raw as? [String: Any] ?? [:]
                 x["range"] = d.json(p.range)
                 return x
@@ -943,7 +934,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
             if j.edit.exists, i?.apply(j.edit) != true { return NSSound.beep() }
             let c = j.command.string != nil ? j : j.command
             if let n = c.command.string {
-                a.server.ask("workspace/executeCommand", ["command": n, "arguments": c.arguments.raw ?? []]) { _ in }
+                a.server.command(n, c.arguments.raw ?? []) { _ in }
             }
         }
         if !a.item.edit.exists, a.item.command.string == nil,

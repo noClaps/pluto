@@ -361,7 +361,8 @@ impl<'a> Finder<'a> {
         let mut places = Places {
             text,
             line: 0,
-            start: 0,
+            column: 0,
+            seen: 0,
         };
         found
             .into_iter()
@@ -454,22 +455,27 @@ impl<'a> Finder<'a> {
 struct Places<'a> {
     text: &'a str,
     line: u64,
-    start: usize,
+    column: usize,
+    /// How far these were counted.
+    seen: usize,
 }
 impl Places<'_> {
     fn at(&mut self, offset: usize) -> (u64, usize) {
-        let passed = &self.text[self.start..offset];
-        self.line += passed.bytes().filter(|b| *b == b'\n').count() as u64;
+        let mut passed = &self.text[self.seen..offset];
         if let Some(i) = passed.rfind('\n') {
-            self.start += i + 1
+            self.line += passed.bytes().filter(|b| *b == b'\n').count() as u64;
+            self.column = 0;
+            passed = &passed[i + 1..];
         }
-        (self.line, self.text[self.start..offset].encode_utf16().count())
+        self.column += passed.encode_utf16().count();
+        self.seen = offset;
+        (self.line, self.column)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{fits, interpreter};
+    use super::{Places, fits, interpreter};
     use std::path::Path;
     #[test]
     fn names_with_folders() {
@@ -487,6 +493,23 @@ mod tests {
         ] {
             assert_eq!(fits(pattern, Path::new(path)), is, "{pattern} {path}");
         }
+    }
+    #[test]
+    fn places() {
+        let text = "aé𝄞b\n\nça va\r\nx";
+        let mut p = Places {
+            text,
+            line: 0,
+            column: 0,
+            seen: 0,
+        };
+        let found: Vec<_> = text.char_indices().map(|(i, _)| p.at(i)).collect();
+        let slow = |i: usize| {
+            let start = text[..i].rfind('\n').map_or(0, |n| n + 1);
+            (text[..i].matches('\n').count() as u64, text[start..i].encode_utf16().count())
+        };
+        assert_eq!(found, text.char_indices().map(|(i, _)| slow(i)).collect::<Vec<_>>());
+        assert_eq!(p.at(text.len()), slow(text.len()));
     }
     #[test]
     fn interpreters() {

@@ -131,13 +131,13 @@ final class Document {
     var problems = Marks<Problem>(), tokens = Marks<NSColor>()
 
     static func at(_ url: URL) throws -> Document {
-        let url = url.standardizedFileURL.resolvingSymlinksInPath()
+        let url = url.real
         if let d = open[url]?.document { return d }
         let d = try Document(url: url)
         open[url] = Weak(document: d)
         return d
     }
-    static func loaded(_ url: URL) -> Document? { open[url.standardizedFileURL.resolvingSymlinksInPath()]?.document }
+    static func loaded(_ url: URL) -> Document? { open[url.real]?.document }
     static var all: [Document] { open.values.compactMap(\.document) }
 
     private init(url: URL) throws {
@@ -154,7 +154,7 @@ final class Document {
         lines = LineIndex(text as NSString)
         if saved.length <= Self.plainTextLimit {
             let id = State.shared.language(url)
-            let picked = Language.all.first { $0.id == id }
+            let picked = Language.with(id: id)
             languageChosen = id == "" || picked != nil
             language = languageChosen ? picked : Language.of(url, saved)
         }
@@ -213,7 +213,9 @@ final class Document {
 
     /// Follows what a formatter made of the text, so that typing goes on in its style.
     func followIndentation() {
-        let new = Indentation.detect(text, url: url, language: language, before: indentation).0
+        indent(with: Indentation.detect(text, url: url, language: language, before: indentation).0)
+    }
+    func indent(with new: Indentation) {
         guard new != indentation else { return }
         indentation = new
         editors.forEach { $0.applyFont() }
@@ -224,11 +226,7 @@ final class Document {
     /// Records a replacement that is already in the storage.
     func replaced(_ range: NSRange, with string: String, from source: AnyObject?) {
         let new = string as NSString
-        func at(_ o: Int) -> Place {
-            let l = lines.line(at: o)
-            return .init(line: l, column: o - lines.start(l))
-        }
-        edited = (at(range.location), at(range.upperBound))
+        edited = (place(range.location), place(range.upperBound))
         version += 1
         // Not while the line is still being typed, when `sh` may become anything.
         if edited.start.line == 0, new.rangeOfCharacter(from: .newlines).location != NSNotFound {
@@ -238,7 +236,7 @@ final class Document {
         problems.edit(range, new)
         tokens.edit(range, new)
         syntax?.edit(
-            range, newLength: new.length, from: edited.start, to: edited.end, now: at(range.location + new.length))
+            range, newLength: new.length, from: edited.start, to: edited.end, now: place(range.location + new.length))
         all.forEach { $0.document(self, replaced: range, with: new, from: source) }
     }
     /// Changes the text from outside its own editor. Call `finish()` once all changes are made.
@@ -368,17 +366,9 @@ final class Document {
         }
         return edits
     }
-    func save(tidy: Bool = true) throws {
+    func save() throws {
         guard let url else { return }
-        if tidy, storage.length <= Self.plainTextLimit {
-            let edits = tidying()
-            if let e = editors.first {
-                if !edits.isEmpty { e.textView.apply(edits) }
-            } else if !edits.isEmpty {
-                for e in edits.reversed() { replace(e.range, with: e.string, from: nil) }
-                finish()
-            }
-        }
+        if storage.length <= Self.plainTextLimit { apply(tidying()) }
         let snapshot = text.copy() as! NSString
         guard
             let data = Self.bytes(snapshot, encoding) ?? (snapshot as String).data(using: encoding)
@@ -407,13 +397,16 @@ final class Document {
         }
         return done && rest.length == 0 ? d.prefix(used) : nil
     }
-    func save(as new: URL) throws {
-        let new = new.standardizedFileURL.resolvingSymlinksInPath()
+    private func rename(to new: URL) {
         if let url { Self.open[url] = nil }
         languageChosen = languageChosen && Language.isKept(from: url, to: new)
         url = new
         name = new.lastPathComponent
         Self.open[new] = Weak(document: self)
+    }
+    func save(as new: URL) throws {
+        let new = new.real
+        rename(to: new)
         language = languageChosen ? language : Language.of(new, text)
         rememberLanguage()
         (indentation, config) = Indentation.detect(text, url: new, language: language)
@@ -422,15 +415,8 @@ final class Document {
     }
     /// The file moved, for example by being renamed in the file tree.
     func moved(to new: URL) {
-        let new = new.standardizedFileURL.resolvingSymlinksInPath()
-        languageChosen = languageChosen && Language.isKept(from: url, to: new)
-        if let url {
-            Self.open[url] = nil
-            State.shared.setLanguage(url, nil)
-        }
-        url = new
-        name = new.lastPathComponent
-        Self.open[new] = Weak(document: self)
+        if let url { State.shared.setLanguage(url, nil) }
+        rename(to: new.real)
         detectLanguage()
         rememberLanguage()
         conflict = .none
@@ -485,19 +471,14 @@ final class Document {
             if conflict == .deleted { conflict = .none }
             return
         }
-        if let w = written, let d = try? Data(contentsOf: url), d == w {
+        func unchanged() {
             written = nil
             seen = now
             if conflict == .deleted { conflict = .none }
-            return
         }
+        if let w = written, let d = try? Data(contentsOf: url), d == w { return unchanged() }
         guard let (disk, _) = try? Self.read(url) else { return }
-        if saved.isEqual(to: disk) {
-            written = nil
-            seen = now
-            if conflict == .deleted { conflict = .none }
-            return
-        }
+        if saved.isEqual(to: disk) { return unchanged() }
         if text.isEqual(to: disk) {
             saved = disk as NSString
             isDirty = false

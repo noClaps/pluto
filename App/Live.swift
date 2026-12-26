@@ -14,8 +14,7 @@ final class LivePictures {
         return URLSession(configuration: c)
     }()
     func picture(_ u: URL) -> NSImage? {
-        let date =
-            u.isFileURL ? (try? FileManager.default.attributesOfItem(atPath: u.path))?[.modificationDate] as? Date : nil
+        let date = u.isFileURL ? u.modified : nil
         if let e = all[u], e.loading || e.date == date { return e.image }
         if u.isFileURL, date == nil { return nil }
         all[u] = .init(image: all[u]?.image, date: date, loading: true)
@@ -279,7 +278,6 @@ final class LiveTable: LiveMark {
         }
     }
 }
-extension CGFloat { fileprivate func clamped(_ least: CGFloat) -> CGFloat { Swift.max(self, least) } }
 /// A picture between words.
 private final class LivePicture: LiveMark {
     let image: NSImage, natural: NSSize
@@ -699,12 +697,8 @@ extension Syntax {
                 }
                 if t.name == "br" {
                     add(.lineBreak, r)
-                } else if t.name == "img", let u = t.attributes["src"] {
-                    add(
-                        .picture(
-                            .init(
-                                source: u, alt: t.attributes["alt"] ?? "", width: t.attributes["width"],
-                                height: t.attributes["height"])), r)
+                } else if let p = HTMLPage.Picture(t) {
+                    add(.picture(p), r)
                 } else if !t.isClosing {
                     open.append((t, r))
                 } else if let i = open.lastIndex(where: { $0.tag.name == t.name }),
@@ -752,9 +746,9 @@ final class LiveMarkdown {
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
     private var doc: Document { editor.document }
     private var view: CodeTextView { editor.textView }
-    var isWanted: Bool { doc.isLive && doc.language?.id == "markdown" && editor.excerpts == nil }
+    var isWanted: Bool { doc.isLive && editor.isMarkdown }
     var isOn: Bool { isWanted && doc.tree != nil }
-    private var dark: Bool { editor.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+    private var dark: Bool { editor.effectiveAppearance.isDark }
 
     // MARK: When
     /// The document was opened, or how it is shown changed.
@@ -883,11 +877,8 @@ final class LiveMarkdown {
         cursors.contains { $0.location >= r.location && $0.location <= r.upperBound }
     }
     private func lines(_ r: NSRange) -> NSRange {
-        let a = doc.lines.start(doc.lines.line(at: r.location))
-        return .init(
-            location: a,
-            length: doc.lines.content(doc.lines.line(at: max(r.location, r.upperBound - 1)), in: doc.text).upperBound
-                - a)
+        doc.lines.content(
+            doc.lines.line(at: r.location)...doc.lines.line(at: max(r.location, r.upperBound - 1)), in: doc.text)
     }
 
     /// What was brought up to date since the last edit, so that scrolling through a long paragraph doesn't parse it again.
@@ -1067,7 +1058,7 @@ final class LiveMarkdown {
                     continue
                 }
                 let parts = html(page, at: i.range)
-                if parts.isEmpty {
+                if parts.all.isEmpty {
                     add(i.range, "hidden") { LiveMark("hidden") }
                 } else {
                     let key =
@@ -1160,12 +1151,7 @@ final class LiveMarkdown {
             }
     }
     private func isTable(_ l: NSRange, _ t: Syntax) -> Bool {
-        var n = t.node(at: l.location)
-        while let x = n {
-            if x.type == "pipe_table" { return true }
-            n = x.parent
-        }
-        return false
+        t.node(at: l.location)?.isInside(["pipe_table"]) ?? false
     }
     private func apply(_ want: [(range: NSRange, key: String, make: () -> LiveMark)], in r: NSRange) {
         let all = view.layoutManager.attachments
@@ -1537,9 +1523,7 @@ final class LiveMarkdown {
         var out: [(NSRange, NSRange)] = []
         for (k, b) in blocks.enumerated() {
             let head = b
-            guard let page = read(head, text), let first = page.open.first,
-                page.open.contains(where: { closed.contains(head.location + $0) })
-                    || closed.contains(head.location + first)
+            guard let page = read(head, text), page.open.contains(where: { closed.contains(head.location + $0) })
             else { continue }
             var depth = page.open.count
             for c in blocks[(k + 1)...] {
@@ -1628,11 +1612,7 @@ final class LiveMarkdown {
     /// The tags around a place that began in HTML above it and decide which side it is on.
     private func sides(at o: Int, _ text: NSString) -> [HTMLSide] {
         if turns.version != doc.version { turns = (doc.version, findTurns(text)) }
-        var (a, b) = (0, turns.all.count)
-        while a < b {
-            let m = (a + b) / 2
-            if turns.all[m].at <= o { a = m + 1 } else { b = m }
-        }
+        let a = turns.all.firstSorted { $0.at > o }
         return a == 0 ? [] : turns.all[a - 1].sides
     }
     /// Every place where that changes.
@@ -1642,11 +1622,7 @@ final class LiveMarkdown {
         let hits = text.places(of: ["lign", "LIGN", "<center", "<CENTER"])
         if hits.isEmpty { return [] }
         func hit(from o: Int) -> Int? {
-            var (a, b) = (0, hits.count)
-            while a < b {
-                let m = (a + b) / 2
-                if hits[m] < o { a = m + 1 } else { b = m }
-            }
+            let a = hits.firstSorted { $0 >= o }
             return a < hits.count ? hits[a] : nil
         }
         var out: [(Int, [HTMLSide])] = []
@@ -1808,7 +1784,7 @@ final class LiveMarkdown {
             return all[LiveNotes.label(String(name))].map { "[\(m.1)](<\($0)>)" } ?? String(m.0)
         }
     }
-    private func html(_ page: HTMLPage, at r: NSRange) -> (all: [LiveHTML.Part], key: String, isEmpty: Bool) {
+    private func html(_ page: HTMLPage, at r: NSRange) -> (all: [LiveHTML.Part], key: String) {
         let size = Settings.fontSize
         let parts = splits(doc.text).first { $0.range == r }?.parts ?? [:]
         var key = ""
@@ -1877,7 +1853,7 @@ final class LiveMarkdown {
                             }, in: view), b.side))
             }
         }
-        return (all, key, all.isEmpty)
+        return (all, key)
     }
 
     // MARK: Clicks
@@ -1975,7 +1951,7 @@ final class LiveMarkdown {
             ? owner!.root!.appending(path: String(p.dropFirst())) : URL(filePath: p, relativeTo: base))
             .standardizedFileURL
     }
-    private func captionMath(_ s: String, _ size: CGFloat = Settings.fontSize - 1) -> [(MathRange, MathPictures.Key)] {
+    private func captionMath(_ s: String, _ size: CGFloat) -> [(MathRange, MathPictures.Key)] {
         let t = s as NSString
         return MathScan.ranges(t, latex: false).filter { !$0.display && $0.range.upperBound < t.length }.map {
             ($0, .init(tex: t.substring(with: $0.range), display: false, size: size, dark: dark))
@@ -2036,12 +2012,7 @@ final class LiveMarkdown {
                         continue
                     }
                     if tags.take(g) { continue }
-                    if g.name == "img", let u = g.attributes["src"] {
-                        let p = HTMLPage.Picture(
-                            source: u, alt: g.attributes["alt"] ?? "", width: g.attributes["width"],
-                            height: g.attributes["height"])
-                        if picture(p) { continue }
-                    }
+                    if let p = HTMLPage.Picture(g), picture(p) { continue }
                 }
                 var f =
                     i.contains(.code)
@@ -2106,7 +2077,7 @@ final class LiveMarkdown {
     }
     /// The address of the link at a position.
     func link(at o: Int) -> (range: NSRange, to: String)? {
-        guard doc.language?.id == "markdown", editor.excerpts == nil, let t = doc.tree else { return nil }
+        guard editor.isMarkdown, let t = doc.tree else { return nil }
         let l = doc.lines.full(doc.lines.line(at: min(o, doc.storage.length)))
         for i in t.live(in: l, doc.text, doc.lines).items {
             if case .link(let to) = i.kind, o >= i.range.location, o < i.range.upperBound {

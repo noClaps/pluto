@@ -19,18 +19,19 @@ extension Document {
     func offset(_ p: Place) -> Int {
         p.line >= lines.count ? lines.length : lines.offset(line: p.line, column: p.column, in: text)
     }
-    func range(_ j: JSON) -> NSRange {
-        let a = offset(j.start.place)
-        let b = offset(j.end.place)
-        return .init(location: min(a, b), length: abs(b - a))
+    func range(_ a: Place, _ b: Place) -> NSRange {
+        let x = offset(a)
+        let y = offset(b)
+        return .init(location: min(x, y), length: abs(y - x))
     }
+    func range(_ j: JSON) -> NSRange { range(j.start.place, j.end.place) }
     func json(_ r: NSRange) -> [String: Any] { ["start": place(r.location).json, "end": place(r.upperBound).json] }
 }
 extension URL {
     var uri: String { absoluteString }
     init?(uri: String) {
         guard let u = URL(string: uri), u.isFileURL else { return nil }
-        self = u.standardizedFileURL.resolvingSymlinksInPath()
+        self = u.real
     }
 }
 
@@ -117,13 +118,17 @@ final class Server {
         CrashLog.step("server ended", kind.id)
         progress = []
         free()
+        giveUp()
+        owner?.serverEnded(self)
+    }
+    /// Nothing that was asked will be answered any more.
+    private func giveUp() {
         let w = lock.withLock {
             let w = waiting
             waiting = [:]
             return w
         }
         w.values.forEach { $0(nil) }
-        owner?.serverEnded(self)
     }
     private func free() {
         lock.withLock {
@@ -140,12 +145,7 @@ final class Server {
         send(["method": "exit"])
         free()
         follows = [:]
-        let w = lock.withLock {
-            let w = waiting
-            waiting = [:]
-            return w
-        }
-        w.values.forEach { $0(nil) }
+        giveUp()
     }
 
     // MARK: Messages
@@ -204,7 +204,7 @@ final class Server {
     /// Whether an edit was made for the text there is now, as far as it says.
     func fits(_ edit: JSON) -> Bool {
         (edit.documentChanges.array ?? []).allSatisfy { s in
-            guard let v = s.textDocument.version.int, let u = s.textDocument.uri.string.flatMap({ URL(uri: $0) }),
+            guard let v = s.textDocument.version.int, let u = s.textDocument.uri.file,
                 let f = follows.values.first(where: { $0.url == u })
             else { return true }
             return f.version == v && f.changes.isEmpty
@@ -291,14 +291,14 @@ final class Server {
         guard phase != .gone else { return }
         switch method {
         case "textDocument/publishDiagnostics":
-            guard let u = p.uri.string.flatMap({ URL(uri: $0) }) else { return }
+            guard let u = p.uri.file else { return }
             // Problems found in an older version would land in the wrong places. Newer ones are on their way.
             if let v = p.version.int, let f = follows.values.first(where: { $0.url == u }),
                 v < f.version || !f.changes.isEmpty
             {
                 return
             }
-            owner?.found(p.diagnostics.list, in: u, by: kind.id)
+            owner?.found(p.diagnostics.list, in: u, by: .init(server: kind.id))
         case "$/progress":
             let t = "\(p.token.raw ?? "")"
             let v = p.value

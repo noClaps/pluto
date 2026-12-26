@@ -1098,7 +1098,7 @@ final class AppTests: XCTestCase {
         let j = JSON([
             "range": ["start": ["line": 0, "character": 0], "end": ["line": 0, "character": 3]], "message": "Wrong",
         ])
-        e.document.problems = Marks([(.init(location: 0, length: 3), Problem(j, by: "test"))])
+        e.document.problems = Marks([(.init(location: 0, length: 3), Problem(j, by: .init(server: "test")))])
         func point(_ o: Int, _ dy: CGFloat = 0) -> NSPoint {
             let r = v.layoutManager.rectForOffset(o)!
             return .init(x: r.midX, y: r.midY + dy)
@@ -1966,7 +1966,7 @@ final class AppTests: XCTestCase {
             XCTAssertTrue(
                 spin(12) {
                     d.problems.list().contains {
-                        $0.value.by.hasPrefix(p.by) && (p.says.isEmpty || $0.value.message.contains(p.says))
+                        $0.value.by.server.hasPrefix(p.by) && (p.says.isEmpty || $0.value.message.contains(p.says))
                     }
                 }, "\(p) in \(d.problems.list().map { ($0.value.by, $0.value.message) })")
         }

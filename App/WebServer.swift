@@ -396,8 +396,7 @@ extension ProjectWindow {
     }
     @objc private func copyServed(_ i: NSMenuItem) {
         guard let s = (i.representedObject as? [WebServer])?.first else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(s.address.absoluteString, forType: .string)
+        NSPasteboard.general.put(s.address.absoluteString)
     }
     @objc private func stopServed(_ i: NSMenuItem) { stopServing(i.representedObject as? [WebServer] ?? []) }
 }

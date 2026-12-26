@@ -67,8 +67,7 @@ final class Changes {
     func isOpen(_ h: Core.Hunk) -> Bool { open.contains(h) }
     func oldRange(_ h: Core.Hunk) -> NSRange {
         guard let old, h.oldCount > 0 else { return .init(location: 0, length: 0) }
-        let a = old.lines.start(h.oldStart)
-        return .init(location: a, length: old.lines.content(h.oldStart + h.oldCount - 1, in: old.text).upperBound - a)
+        return old.lines.content(h.oldStart...h.oldStart + h.oldCount - 1, in: old.text)
     }
 
     // MARK: Opening and closing
@@ -155,9 +154,7 @@ final class Changes {
         let count = lines.count
         words = [:]
         for h in open where h.count == h.oldCount && h.count <= 5 && h.start + h.count <= count {
-            let a = lines.start(h.start)
-            let end = lines.content(h.start + h.count - 1, in: editor.document.text).upperBound
-            let new = NSRange(location: a, length: end - a)
+            let new = lines.content(h.start...h.start + h.count - 1, in: editor.document.text)
             guard new.length < 5000, oldRange(h).length < 5000 else { continue }
             let d = Self.differences(editor.oldText(h), editor.document.text.substring(with: new))
             words[h.start] = d.new

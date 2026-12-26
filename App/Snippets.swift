@@ -355,7 +355,7 @@ struct UserSnippet {
         return nil
     }
 
-    private static var cache: [URL: (Date, [UserSnippet], String?)] = [:]
+    private static var cache: [URL: (Date, [UserSnippet])] = [:]
     /// The project's snippets. Without a project, those of the nearest folder that has some.
     static func all(for file: URL?, project: URL?) -> [UserSnippet] {
         let part = ".pluto/snippets.json"
@@ -369,20 +369,18 @@ struct UserSnippet {
         return []
     }
     private static func load(_ u: URL) -> [UserSnippet] {
-        guard let d = (try? FileManager.default.attributesOfItem(atPath: u.path))?[.modificationDate] as? Date else {
-            return []
-        }
+        guard let d = u.modified else { return [] }
         if let c = cache[u], c.0 == d { return c.1 }
         let j = (try? Data(contentsOf: u)).map(JSON.init(data:)) ?? JSON(nil)
         // While the file is half-typed, the last working snippets stay.
         guard j.raw is [String: Any] else {
-            cache[u] = (d, cache[u]?.1 ?? [], nil)
+            cache[u] = (d, cache[u]?.1 ?? [])
             return cache[u]!.1
         }
         let s = j.object.compactMap { UserSnippet($0.key, $0.value) }.sorted {
             ($0.priority, $0.prefixes[0].count, $1.name) > ($1.priority, $1.prefixes[0].count, $0.name)
         }
-        cache[u] = (d, s, nil)
+        cache[u] = (d, s)
         return s
     }
 }

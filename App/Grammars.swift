@@ -8,12 +8,13 @@ import TreeSitter
 /// again about a language that changed.
 enum Grammars {
     static let languages = Language.all.filter { !$0.name.isEmpty }.map(\.id), prefix = "grammar-"
+    static func id(of kind: String) -> String { String(kind.dropFirst(prefix.count)) }
     static func kind(_ id: String) -> ServerKind { .init(id: prefix + id, own: ["parser"]) }
     static func installed(_ id: String) -> URL? { Toolbox.shared.installed(kind(id)) }
-    private static func title(_ id: String) -> String { Language.all.first { $0.id == id }?.name ?? id }
+    private static func title(_ id: String) -> String { Language.with(id: id)?.name ?? id }
     /// How the status bar calls it.
     static func name(_ kind: String) -> String? {
-        kind.hasPrefix(prefix) ? "highlighting for " + title(String(kind.dropFirst(prefix.count))) : nil
+        kind.hasPrefix(prefix) ? "highlighting for " + title(id(of: kind)) : nil
     }
 
     // MARK: Using
@@ -41,7 +42,7 @@ enum Grammars {
     static func folder(_ id: String) -> URL? { lock.withLock { folders[id] } }
     /// All of a language's grammars or none. Never replaces one, because open files hold on to it.
     @discardableResult private static func use(_ id: String, _ f: URL) -> Bool {
-        let ids = (Language.all.first { $0.id == id }?.parts ?? []).map(\.id)
+        let ids = (Language.with(id: id)?.parts ?? []).map(\.id)
         let g = ids.compactMap { p in grammar(p) == nil ? load(f, p).map { (p, $0) } : nil }
         guard !ids.isEmpty, g.count == ids.count else { return false }
         lock.withLock {
@@ -90,7 +91,7 @@ enum Grammars {
     /// For tests.
     static func forget(_ id: String) {
         lock.withLock {
-            for p in Language.all.first(where: { $0.id == id })?.parts ?? [] {
+            for p in Language.with(id: id)?.parts ?? [] {
                 grammars[p.id] = nil
                 folders[p.id] = nil
             }
@@ -125,7 +126,7 @@ enum Grammars {
         return .init(l.map { ($0.id, $0) }) { a, _ in a }
     }
     /// What to download for a language now.
-    static func wanted(_ id: String) -> Language? { newest[id] ?? Language.all.first { $0.id == id } }
+    static func wanted(_ id: String) -> Language? { newest[id] ?? Language.with(id: id) }
     /// Whether the list has something else than what was downloaded.
     static func hasUpdate(_ id: String) -> Bool {
         guard let now = installed(id), let w = wanted(id) else { return false }
@@ -202,17 +203,17 @@ enum Grammars {
         guard kind.hasPrefix(prefix), error == Installer.needsGenerator,
             Toolbox.shared.availability(.treeSitter) == .missing
         else { return false }
-        needGenerator.insert(String(kind.dropFirst(prefix.count)))
+        needGenerator.insert(id(of: kind))
         return true
     }
     /// What the button of a question says.
     static func verb(_ kinds: [String]) -> String {
-        kinds.contains { needGenerator.contains(String($0.dropFirst(prefix.count))) }
+        kinds.contains { needGenerator.contains(id(of: $0)) }
             ? "Install" : isUpdate(kinds[0]) ? "Update" : "Download"
     }
-    static func isUpdate(_ kind: String) -> Bool { installed(String(kind.dropFirst(prefix.count))) != nil }
+    static func isUpdate(_ kind: String) -> Bool { installed(id(of: kind)) != nil }
     static func question(_ kinds: [String]) -> String {
-        let ids = kinds.map { String($0.dropFirst(prefix.count)) }
+        let ids = kinds.map(id(of:))
         if ids.contains(where: needGenerator.contains) {
             let all = ids.map(title).formatted(.list(type: .and).locale(.init(identifier: "en_GB")))
             return "Install tree-sitter too? The grammar for \(all) comes without its parser, which tree-sitter makes."
@@ -240,7 +241,7 @@ enum Grammars {
     static func source(_ l: Language) -> InstallSource {
         // What Pluto was built with is known to work with it.
         .grammars(
-            version: l.version, parts: l.parts, compare: l.version != Language.all.first { $0.id == l.id }?.version,
+            version: l.version, parts: l.parts, compare: l.version != Language.with(id: l.id)?.version,
             checker: checker?.path ?? "/nonexistent")
     }
     static func decline(_ ids: [String]) {
@@ -250,7 +251,7 @@ enum Grammars {
     /// A first download is used at once. An update waits for the next start.
     static func updated(_ kind: String) {
         guard kind.hasPrefix(prefix) else { return }
-        let id = String(kind.dropFirst(prefix.count))
+        let id = Self.id(of: kind)
         needGenerator.remove(id)
         guard !setAside else { return }
         if grammar(id) == nil, let f = installed(id), use(id, f) { arrived() }

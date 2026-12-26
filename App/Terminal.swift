@@ -91,8 +91,7 @@ final class Ghostty {
                 else { return }
                 let s = String(decoding: UnsafeRawBufferPointer(start: c.data, count: c.len), as: UTF8.self)
                 DispatchQueue.main.async {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(s, forType: .string)
+                    NSPasteboard.general.put(s)
                 }
             },
             close_surface_cb: { p, _ in
@@ -483,17 +482,11 @@ final class TerminalView: NSView, NSTextInputClient {
     func file(_ s: String) -> (URL, (Int, Int)?)? {
         var s = s.hasPrefix("file:") ? URL(string: s)?.path ?? s : s
         while !s.isEmpty {  // the text may run on after the name
-            let parts = s.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-            var name = parts
-            var numbers: [Int] = []
-            while name.count > 1, numbers.count < 2, let last = name.last, last.isEmpty || Int(last) != nil {
-                if let n = Int(last) { numbers.insert(n, at: 0) }
-                name.removeLast()
-            }
+            let (name, numbers) = Command.split(s)
             for (n, at) in [
                 (s, nil),
                 (
-                    name.joined(separator: ":"),
+                    name,
                     numbers.first.map { (max(0, $0 - 1), max(0, (numbers.count > 1 ? numbers[1] : 1) - 1)) }
                 ),
             ] as [(String, (Int, Int)?)] where !n.isEmpty {
@@ -602,7 +595,7 @@ final class TerminalView: NSView, NSTextInputClient {
             return ghostty_surface_key_is_binding(surface, k, nil)
         }
     }
-    /// Everything without ⌘ belongs to the terminal, even where a menu has the same key. Only the panel's own two keys pass.
+    /// Everything without ⌘ belongs to the terminal, even where a menu has the same key. Only the key that shows the panel passes.
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
         guard e.type == .keyDown, window?.firstResponder === self, surface != nil else { return false }
         let f = e.modifierFlags.intersection([.command, .control, .option, .shift])
@@ -614,7 +607,7 @@ final class TerminalView: NSView, NSTextInputClient {
             }
             return false
         }
-        if f == .control && c == "`" || f == .shift && c == "\u{1b}" { return false }
+        if f == .control, c == "`" { return false }
         guard !f.isDisjoint(with: [.control, .option]) || 0xF700...0xF8FF ~= c.unicodeScalars.first?.value ?? 0 else {
             return false
         }

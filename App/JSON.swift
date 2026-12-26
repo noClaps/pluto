@@ -14,6 +14,8 @@ struct JSON {
         let a = raw as? [Any] ?? []
         return JSON(a.indices.contains(i) ? a[i] : nil)
     }
+    /// The file that an address names.
+    var file: URL? { string.flatMap { URL(uri: $0) } }
     var exists: Bool { raw != nil }
     var string: String? { raw as? String }
     var int: Int? { (raw as? NSNumber)?.intValue }
@@ -84,17 +86,8 @@ struct Marks<T> {
     /// Those touching a range. Only for marks that do not overlap much, like words.
     mutating func within(_ r: NSRange) -> ArraySlice<(range: NSRange, value: T)> {
         settle()
-        func first(_ test: ((range: NSRange, value: T)) -> Bool) -> Int {
-            var lo = 0
-            var hi = all.count
-            while lo < hi {
-                let m = (lo + hi) / 2
-                if test(all[m]) { hi = m } else { lo = m + 1 }
-            }
-            return lo
-        }
-        let a = first { $0.range.upperBound >= r.location }
-        let b = first { $0.range.location > r.upperBound }
+        let a = all.firstSorted { $0.range.upperBound >= r.location }
+        let b = all.firstSorted { $0.range.location > r.upperBound }
         return a < b ? all[a..<b] : []
     }
 }

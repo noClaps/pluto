@@ -44,6 +44,15 @@ extension TSNode {
     }
     var type: String { String(cString: ts_node_type(self)) }
     var isNull: Bool { ts_node_is_null(self) }
+    /// Whether this or something around it is one of these.
+    func isInside(_ types: [String]) -> Bool {
+        var n = self
+        while !n.isNull {
+            if types.contains(n.type) { return true }
+            n = ts_node_parent(n)
+        }
+        return false
+    }
     var parent: TSNode? {
         let p = ts_node_parent(self)
         return p.isNull ? nil : p
@@ -429,17 +438,22 @@ final class Syntax {
     private var inners: [Inner] = [], old: [OpaquePointer] = []
     /// Lets go of what is no longer needed. Not while a tree is being walked.
     func tidy() {
-        if !old.isEmpty || inners.count > 300 { emphases = [:] }
-        old.forEach { ts_tree_delete($0) }
-        old = []
         if inners.count > 300 {
-            inners.prefix(inners.count - 200).forEach { ts_tree_delete($0.tree) }
+            old += inners.prefix(inners.count - 200).map(\.tree)
             inners.removeFirst(inners.count - 200)
         }
+        for t in old {
+            emphases[t] = nil
+            ts_tree_delete(t)
+        }
+        old = []
+    }
+    private func place(of i: Injection) -> Int? {
+        inners.lastIndex { $0.ranges[0].location == i.ranges[0].location && $0.language.id == i.language.id }
     }
     /// The tree of some embedded code. It stays valid until the next call of `colours` or `live`.
     func inner(_ i: Injection, _ text: NSString, _ lines: LineIndex) -> OpaquePointer? {
-        let k = inners.lastIndex { $0.language.id == i.language.id && $0.ranges[0].location == i.ranges[0].location }
+        let k = place(of: i)
         if let k, !inners[k].isStale, inners[k].ranges == i.ranges { return inners[k].tree }
         // Until a long paragraph is parsed again, what was known of it moves along with the edits.
         // One that was just opened shows plain for a moment instead.
@@ -463,11 +477,7 @@ final class Syntax {
                         return
                     }
                     parsingInner = false
-                    if edits == start,
-                        let k = inners.lastIndex(where: {
-                            $0.language.id == i.language.id && $0.ranges[0].location == i.ranges[0].location
-                        })
-                    {
+                    if edits == start, let k = place(of: i) {
                         old.append(inners[k].tree)
                         inners[k] = .init(language: i.language, ranges: i.ranges, tree: new)
                     } else if edits == start {
@@ -510,10 +520,15 @@ final class Syntax {
         tree = new
     }
 
+    /// Its own copy of the tree, for another thread.
+    private func twin() -> Syntax {
+        let t = Syntax(language)!
+        t.tree = tree.flatMap { ts_tree_copy($0) }
+        return t
+    }
     /// Finds the colours for some ranges on any thread, from copies of the tree and the text.
     func colouring(_ ranges: [NSRange], of copy: NSString, lines: LineIndex) -> () -> [[(NSRange, NSColor)]] {
-        let twin = Syntax(language)!
-        twin.tree = tree.flatMap { ts_tree_copy($0) }
+        let twin = twin()
         twin.missing = missing
         twin.inners = inners.map {
             var i = $0
@@ -690,16 +705,9 @@ final class Syntax {
         r = NSIntersectionRange(root.range, text.paragraphRange(for: r))
         guard text.range(of: "<", options: .literal, range: r).location != NSNotFound else { return [] }
         return HTMLTag.pattern.matches(in: text as String, range: r).map(\.range).filter { t in
-            var n = ts_node_descendant_for_byte_range(
-                root, UInt32(t.location * 2), UInt32((t.location + 1) * 2))
-            while !n.isNull {
-                if ["html_tag", "code_span", "latex_block", "uri_autolink", "backslash_escape"].contains(n.type) {
-                    return false
-                }
-                guard let p = n.parent else { break }
-                n = p
-            }
-            return true
+            !ts_node_descendant_for_byte_range(root, UInt32(t.location * 2), UInt32((t.location + 1) * 2)).isInside([
+                "html_tag", "code_span", "latex_block", "uri_autolink", "backslash_escape",
+            ])
         }
     }
     static func parse(
@@ -813,7 +821,7 @@ final class Syntax {
     /// The bracket that belongs to the one at `offset`.
     func partner(of offset: Int) -> Int? {
         let pairs = ["(": ")", "[": "]", "{": "}"]
-        let back = ["": "", ")": "(", "]": "[", "}": "{"]
+        let back = [")": "(", "]": "[", "}": "{"]
         guard let n = node(at: offset, length: 1), n.range.length == 1, let p = n.parent else { return nil }
         // From the end where it should be, since a list can have a hundred thousand items.
         let t = n.type
@@ -829,7 +837,7 @@ final class Syntax {
                 if k.type == close { return r.length == 1 ? r.location : nil }
             }
         }
-        if let open = back[t], !open.isEmpty {
+        if let open = back[t] {
             var i: UInt32 = 0
             while i < count {
                 let k = child(i)
@@ -864,13 +872,12 @@ final class Syntax {
         ("type_alias", "t"), ("type_item", "t"), ("type_spec", "t"), ("const_item", "k"), ("static_item", "k"),
         ("macro_definition", "m"), ("section", "h"),
     ]
-    /// Named declarations, outermost first.
     /// Lists the symbols on any thread, from copies of the tree and the text.
     func listing(of copy: NSString) -> () -> [Symbol] {
-        let twin = Syntax(language)!
-        twin.tree = tree.flatMap { ts_tree_copy($0) }
+        let twin = twin()
         return { twin.symbols(in: copy) }
     }
+    /// Named declarations, outermost first.
     func symbols(in text: NSString) -> [Symbol] {
         guard let root else { return [] }
         var out: [Symbol] = []

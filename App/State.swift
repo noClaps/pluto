@@ -77,13 +77,16 @@ final class State {
     }
     /// A file or folder moved, and the languages picked for what is in it go along.
     func moved(_ from: URL, to: URL) {
-        let from = from.standardizedFileURL.resolvingSymlinksInPath()
-        let to = to.standardizedFileURL.resolvingSymlinksInPath().path
-        for (p, id) in file.languages ?? [:] where p == from.path || p.hasPrefix(from.path + "/") {
-            let old = URL(filePath: p), new = URL(filePath: to + p.dropFirst(from.path.count))
-            setLanguage(old, nil)
-            if Language.isKept(from: old, to: new) { setLanguage(new, id) }
+        let from = from.real
+        let to = to.real.path
+        let gone = (file.languages ?? [:]).filter { $0.key == from.path || $0.key.hasPrefix(from.path + "/") }
+        guard !gone.isEmpty else { return }
+        for p in gone.keys { file.languages![p] = nil }
+        for (p, id) in gone {
+            let new = URL(filePath: to + p.dropFirst(from.path.count))
+            if Language.isKept(from: URL(filePath: p), to: new) { file.languages![new.path] = id }
         }
+        save()
     }
     /// Language servers the user did not want.
     func declined(_ id: String) -> Bool { file.declined?.contains(id) ?? false }

@@ -96,18 +96,4 @@ extension TextView {
             .sorted(by: { $0.range.max > $1.range.max }) // Get the lowest one.
             .first
     }
-
-    /// Returns the offset that isn't the pivot of the selection.
-    /// - Parameter selection: The selection to use.
-    /// - Returns: The offset suitable for scrolling to.
-    private func offsetNotPivot(_ selection: TextSelection) -> Int {
-        guard let pivot = selection.pivot else {
-            return selection.range.location
-        }
-        if selection.range.location == pivot {
-            return selection.range.max
-        } else {
-            return selection.range.location
-        }
-    }
 }

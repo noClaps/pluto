@@ -141,7 +141,7 @@ extension AppTests {
             ])
         // It follows a rename.
         try FileManager.default.moveItem(at: site, to: w.root!.appending(path: "web"))
-        w.moved(site.path, to: w.root!.appending(path: "web").path)
+        w.moved(site, to: w.root!.appending(path: "web"))
         check(try get("/LICENSE"), "200 OK")
         // Stopped, and started again on the same port.
         w.toggleServing(w.root!.appending(path: "web"))

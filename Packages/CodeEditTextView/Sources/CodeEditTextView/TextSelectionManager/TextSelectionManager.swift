@@ -29,7 +29,6 @@ public class TextSelectionManager: NSObject {
             textSelections.compactMap({ $0.view as? CursorView }).forEach { $0.color = insertionPointColor }
         }
     }
-    public var highlightSelectedLine: Bool = true
     public var selectedLineBackgroundColor: NSColor = NSColor.selectedTextBackgroundColor.withSystemEffect(.disabled)
     public var selectionBackgroundColor: NSColor = NSColor.selectedTextBackgroundColor
     public var useSystemCursor: Bool = false
@@ -111,33 +110,6 @@ public class TextSelectionManager: NSObject {
         }
     }
 
-    /// Append a new selected range to the existing ones.
-    /// - Parameter range: The new range to add.
-    public func addSelectedRange(_ range: NSRange) {
-        let newTextSelection = TextSelection(range: range)
-        var didHandle = false
-        for textSelection in textSelections {
-            if textSelection.range == newTextSelection.range {
-                // Duplicate range, ignore
-                return
-            } else if (range.length > 0 && textSelection.range.intersection(range) != nil)
-                        || textSelection.range.max == range.location {
-                // Range intersects existing range, modify this range to be the union of both and don't add the new
-                // selection
-                textSelection.range = textSelection.range.union(range)
-                didHandle = true
-            }
-        }
-        if !didHandle {
-            textSelections.append(newTextSelection)
-            textSelections.sort(by: { $0.range.location < $1.range.location })
-        }
-
-        updateSelectionViews()
-        NotificationCenter.default.post(Notification(name: Self.selectionChangedNotification, object: self))
-        delegate?.setNeedsDisplay()
-    }
-
     // MARK: - Selection Views
 
     /// Update all selection cursors. Placing them in the correct position for each text selection and
@@ -184,22 +156,6 @@ public class TextSelectionManager: NSObject {
         for case let cursor as CursorView in textSelections.map(\.view) {
             if let point, textSelections.count == 1 { cursor.hold(at: point) } else { cursor.release() }
         }
-    }
-
-    /// Get the height for a cursor placed at the beginning of the given range.
-    /// - Parameter range: The range the cursor is at.
-    /// - Returns: The height the cursor should be to match the text at that location.
-    fileprivate func heightForCursorAt(_ range: NSRange) -> CGFloat? {
-        guard let selectedLine = layoutManager?.textLineForOffset(range.location) else {
-            return layoutManager?.estimateLineHeight()
-        }
-        layoutManager?.restore(selectedLine)
-        return selectedLine
-            .data
-            .lineFragments
-            .getLine(atOffset: range.location - (selectedLine.range.location))?
-            .height
-        ?? layoutManager?.estimateLineHeight()
     }
 
     /// Removes all cursor views and stops the cursor blink timer.

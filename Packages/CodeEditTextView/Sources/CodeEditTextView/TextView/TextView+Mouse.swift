@@ -120,7 +120,7 @@ extension TextView {
     }
 
     open override func mouseDragged(with event: NSEvent) {
-        guard !(inputContext?.handleEvent(event) ?? false) && isSelectable && !isDragging else {
+        guard !(inputContext?.handleEvent(event) ?? false) && isSelectable else {
             return
         }
 

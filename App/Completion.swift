@@ -115,7 +115,7 @@ final class Completion: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         all = s
         origin = o
         incomplete = i
-        filter(keep: false)
+        filter()
     }
     func close() {
         docs?.cancel()
@@ -128,7 +128,7 @@ final class Completion: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         side.hide()
     }
     /// Follows what was typed since.
-    func filter(keep: Bool = true) {
+    func filter() {
         guard !all.isEmpty else {
             close()
             return
@@ -137,7 +137,6 @@ final class Completion: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         let at = e.cursor
         let moved = at - origin
         let text = e.document.text
-        let was = keep ? selected?.label : nil
         guard at >= origin - (all.map(\.before).max() ?? 0), moved < 200 else {
             close()
             return
@@ -173,8 +172,7 @@ final class Completion: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             side.hide()
             return
         }
-        let i = was.flatMap { w in shown.prefix(1).contains { $0.label == w } ? 0 : nil } ?? 0
-        table.selectRowIndexes([i], byExtendingSelection: false)
+        table.selectRowIndexes([0], byExtendingSelection: false)
         table.scrollRowToVisible(0)
         place()
         document()
@@ -190,7 +188,7 @@ final class Completion: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         size = .init(
             width: min(560, max(240, wide + 70)), height: CGFloat(min(Self.rows, shown.count)) * Self.rowHeight + 8)
         // Lined up so the names sit under what is being typed.
-        var r = assist.rect(max(0, assist.editor.cursor - s.before - (assist.editor.cursor - origin)))
+        var r = assist.rect(max(0, origin - s.before))
         r.origin.x -= 31
         panel.show(scroll, size: size, at: r, in: w)
         table.tableColumns[0].width = size.width
@@ -383,13 +381,14 @@ enum Emmet {
         c.evaluateScript(s)
         return c
     }()
+    static let languages = ["html", "css", "scss", "tsx", "javascript"]
     private static let tags = Set(
         "a abbr address area article aside audio b base blockquote body br btn button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark math menu meta meter nav noscript object ol optgroup option output p picture pre progress q rp rt ruby s samp script search section select slot small source span strong style sub summary sup svg table tbody td template textarea tfoot th thead time title tr track u ul var video wbr"
             .split(separator: " ").map(String.init))
     /// The expansion of the abbreviation before the cursor, where one makes sense.
     static func suggest(_ d: Document, at: Int) -> Suggestion? {
         guard let l = d.tree?.language(at: at, d.text, d.lines) ?? d.language,
-            ["html", "css", "scss", "tsx", "javascript"].contains(l.id)
+            languages.contains(l.id)
         else { return nil }
         let css = ["css", "scss"].contains(l.id)
         let a = d.lines.start(d.lines.line(at: at))
@@ -436,13 +435,8 @@ enum Emmet {
             label: abbr, detail: "Emmet", kind: 15, filter: abbr, sort: "", text: out, isSnippet: true,
             before: at - start, after: 0, origin: .emmet, deprecated: false)
     }
-    private static func inside(_ d: Document, _ at: Int, _ types: Set<String>) -> Bool {
-        var n = d.tree?.node(at: at, length: 1)
-        while let x = n {
-            if types.contains(x.type) { return true }
-            n = x.parent
-        }
-        return false
+    private static func inside(_ d: Document, _ at: Int, _ types: [String]) -> Bool {
+        d.tree?.node(at: at, length: 1)?.isInside(types) ?? false
     }
     private static func betweenTags(_ d: Document, _ at: Int) -> Bool {
         var n = d.tree?.node(at: at, length: 1)

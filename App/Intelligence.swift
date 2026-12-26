@@ -1,10 +1,16 @@
 import AppKit
 import CodeEditTextView
 
+/// Which server found something. What it says by itself and what it answers replace each other separately.
+struct Finder: Hashable, Comparable {
+    var server: String, asked = false
+    static func < (a: Finder, b: Finder) -> Bool { a.server != b.server ? a.server < b.server : !a.asked && b.asked }
+}
+
 /// Something a server found wrong. Severity 1 is an error, 2 a warning, 3 information, 4 a hint.
 struct Problem {
-    let start: Place, end: Place, severity: Int, message: String, source: String?, code: String?, by: String, raw: JSON
-    init(_ j: JSON, by b: String) {
+    let start: Place, end: Place, severity: Int, message: String, source: String?, code: String?, by: Finder, raw: JSON
+    init(_ j: JSON, by b: Finder) {
         start = j.range.start.place
         end = j.range.end.place
         severity = j.severity.int ?? 1
@@ -23,7 +29,7 @@ struct Location {
     static func all(_ j: JSON?) -> [Location] {
         guard let j else { return [] }
         return (j.array ?? [j]).compactMap { l in
-            guard let u = (l.uri.string ?? l.targetUri.string).flatMap({ URL(uri: $0) }) else { return nil }
+            guard let u = l.uri.file ?? l.targetUri.file else { return nil }
             let r = l.range.exists ? l.range : l.targetSelectionRange
             return .init(url: u, start: r.start.place, end: r.end.place)
         }
@@ -37,8 +43,10 @@ final class Intelligence {
     private(set) var servers: [String: Server] = [:]
     /// The helpers each server was started with.
     private var helpers: [String: Set<String>] = [:]
-    private var crashes: [String: [Date]] = [:], store: [URL: [String: [Problem]]] = [:], observers: [Any] = [],
-        settings = Settings.values
+    private var crashes: [String: [Date]] = [:], observers: [Any] = [], settings = Settings.values
+    private var store: [URL: [Finder: [Problem]]] = [:] { didSet { listed = nil } }
+    /// The problems to list, worked out when they are first asked for. The status bar asks each time the cursor moves.
+    private var listed: [URL: [Problem]]?
     init(_ w: ProjectWindow, root r: URL) {
         window = w
         root = r
@@ -95,7 +103,7 @@ final class Intelligence {
         helpers[id] = nil
         crashes[id] = nil
         for (u, all) in store {
-            store[u] = all.filter { $0.key != id && $0.key != id + "#" }
+            store[u] = all.filter { $0.key.server != id }
             Document.loaded(u).map(attach)
         }
         for d in documents {
@@ -161,8 +169,8 @@ final class Intelligence {
         }
         // Problems that were asked for belong to open files only.
         let open = Set((docs + excerpts).compactMap(\.url))
-        for (u, all) in store where !open.contains(u) && all.keys.contains(where: { $0.hasSuffix("#") }) {
-            store[u] = all.filter { !$0.key.hasSuffix("#") }
+        for (u, all) in store where !open.contains(u) && all.keys.contains(where: \.asked) {
+            store[u] = all.filter { !$0.key.asked }
             problemsChanged()
         }
     }
@@ -180,7 +188,7 @@ final class Intelligence {
         servers[s.kind.id] = nil
         crashes[s.kind.id, default: []].append(Date())
         for (u, all) in store {
-            store[u] = all.filter { !$0.key.hasPrefix(s.kind.id) }
+            store[u] = all.filter { $0.key.server != s.kind.id }
             Document.loaded(u).map(attach)
         }
         problemsChanged()
@@ -190,12 +198,10 @@ final class Intelligence {
     }
     /// Servers that kept stopping, so were given up on.
     var broken: [String] { crashes.keys.filter { servers[$0] == nil && recentCrashes($0) >= 4 }.sorted() }
-    func statusChanged() { window.serversChanged() }
+    func statusChanged() { window.refreshStatus() }
     /// The first server that can do something for a document.
     func server(_ d: Document, _ ability: String) -> Server? {
-        ServerKind.all(for: d.language?.id ?? "").lazy.compactMap { self.servers[$0.id] }.first {
-            $0.phase == .ready && $0.capabilities[ability].isOn
-        }
+        all(d, ability).first
     }
     func all(_ d: Document, _ ability: String) -> [Server] {
         ServerKind.all(for: d.language?.id ?? "").compactMap { servers[$0.id] }.filter {
@@ -254,7 +260,7 @@ final class Intelligence {
         for s in all(d, "diagnosticProvider") {
             let v = d.version
             let u = d.url!
-            let key = s.kind.id + "#"
+            let key = Finder(server: s.kind.id, asked: true)
             var p = s.about(d)
             p["identifier"] = s.capabilities.diagnosticProvider.identifier.raw
             s.ask("textDocument/diagnostic", p) { [weak self, weak d] j in
@@ -330,13 +336,13 @@ final class Intelligence {
     }
 
     // MARK: Problems
-    func found(_ list: [JSON], in u: URL, by key: String) {
+    func found(_ list: [JSON], in u: URL, by key: Finder) {
         let p = list.map { Problem($0, by: key) }
         if p.isEmpty, store[u]?[key]?.isEmpty ?? true { return }
         store[u, default: [:]][key] = p
         if store[u]!.values.allSatisfy(\.isEmpty) { store[u] = nil }
         if let d = Document.loaded(u) {
-            for (k, p) in Self.unique(store[u] ?? [:]) where k == key || k.hasPrefix(key) || key.hasPrefix(k) {
+            for (k, p) in Self.unique(store[u] ?? [:]) where k.server == key.server {
                 d.set(problems: p, by: k)
             }
             if store[u]?[key] == nil { d.set(problems: [], by: key) }
@@ -344,9 +350,9 @@ final class Intelligence {
         problemsChanged()
     }
     /// Rust's compiler and its language server often report the same mistake. One is enough.
-    private static func unique(_ all: [String: [Problem]]) -> [String: [Problem]] {
+    private static func unique(_ all: [Finder: [Problem]]) -> [Finder: [Problem]] {
         var seen: Set<String> = []
-        var out: [String: [Problem]] = [:]
+        var out: [Finder: [Problem]] = [:]
         for (k, p) in all.sorted(by: { $0.key < $1.key }) {
             out[k] = p.filter {
                 $0.code == nil || seen.insert("\($0.start.line):\($0.start.column) \($0.severity) \($0.code!)").inserted
@@ -373,9 +379,12 @@ final class Intelligence {
         }
     }
     var problems: [URL: [Problem]] {
-        store.filter { $0.key.path.hasPrefix(root.path + "/") }.mapValues {
+        if let listed { return listed }
+        let all = store.filter { $0.key.path.hasPrefix(root.path + "/") }.mapValues {
             Self.unique($0).values.flatMap { $0 }.filter { $0.severity <= 2 }.sorted { $0.start < $1.start }
         }.filter { !$0.value.isEmpty }
+        listed = all
+        return all
     }
     var counts: (errors: Int, warnings: Int) {
         let all = problems.values.joined()
@@ -429,7 +438,7 @@ final class Intelligence {
         guard !steps.isEmpty else { return false }
         // A file that another program changed is read first. The edit was made for what was there before.
         for s in steps {
-            guard let u = s.textDocument.uri.string.flatMap({ URL(uri: $0) }), let d = Document.loaded(u), !d.isDirty
+            guard let u = s.textDocument.uri.file, let d = Document.loaded(u), !d.isDirty
             else { continue }
             let v = d.version
             d.checkDisk()
@@ -441,23 +450,22 @@ final class Intelligence {
             for s in steps {
                 switch s.kind.string {
                 case "create":
-                    if let u = s.uri.string.flatMap({ URL(uri: $0) }), !fm.fileExists(atPath: u.path) {
+                    if let u = s.uri.file, !fm.fileExists(atPath: u.path) {
                         try fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
                         try Data().write(to: u)
                     }
                 case "rename":
-                    if let a = s.oldUri.string.flatMap({ URL(uri: $0) }),
-                        let b = s.newUri.string.flatMap({ URL(uri: $0) })
+                    if let a = s.oldUri.file,
+                        let b = s.newUri.file
                     {
                         try fm.createDirectory(at: b.deletingLastPathComponent(), withIntermediateDirectories: true)
                         try fm.moveItem(at: a, to: b)
-                        State.shared.moved(a, to: b)
-                        Document.loaded(a)?.moved(to: b)
+                        window.moved(a, to: b)
                     }
                 case "delete":
-                    if let u = s.uri.string.flatMap({ URL(uri: $0) }) { try fm.trashItem(at: u, resultingItemURL: nil) }
+                    if let u = s.uri.file { try fm.trashItem(at: u, resultingItemURL: nil) }
                 default:
-                    guard let u = s.textDocument.uri.string.flatMap({ URL(uri: $0) }) else { continue }
+                    guard let u = s.textDocument.uri.file else { continue }
                     let d = try Document.at(u)
                     d.apply(s.edits.list.map { (d.range($0.range), $0.newText.string ?? "") })
                     if !touched.contains(where: { $0 === d }) { touched.append(d) }
@@ -567,15 +575,10 @@ final class Intelligence {
 
 extension NSAttributedString.Key { static let hint = NSAttributedString.Key("PlutoHint") }
 extension Document {
-    func set(problems p: [Problem], by key: String) {
+    func set(problems p: [Problem], by key: Finder) {
         // Those of other servers stay on the text they were found in.
         problems = Marks(problems.list().filter { $0.value.by != key } + p.map { (range($0.start, $0.end), $0) })
         marksChanged(colours: false)
-    }
-    private func range(_ a: Place, _ b: Place) -> NSRange {
-        let x = offset(a)
-        let y = offset(b)
-        return .init(location: min(x, y), length: abs(y - x))
     }
     func clearProblems() { problems = Marks() }
     func clearMarks() {

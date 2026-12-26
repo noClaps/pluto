@@ -12,31 +12,34 @@ final class Excerpts: DocumentObserver {
     private var touched: Set<ObjectIdentifier> = [], observed: [ObjectIdentifier: Document] = [:], busy = false
     /// Text for an excerpt's header line, given what it was made for.
     var note: ((Document, [NSRange]) -> String?)?
-    weak var context: Intelligence?
     init(name: String, root r: URL?) {
         document = Document(name: name)
         root = r
     }
 
-    /// Shows these lines of each file, joining ones that touch. Lines count from 0.
-    func set(_ files: [(Document, [Core.Match])], context: Int = 2) {
+    private typealias Group = (lines: ClosedRange<Int>, hits: [NSRange])
+    /// Adds lines to a file's groups, joined to the last one if they touch it.
+    private static func add(_ l: ClosedRange<Int>, _ hits: [NSRange], to groups: inout [Group]) {
+        if let g = groups.last, l.lowerBound <= g.lines.upperBound + 1 {
+            groups[groups.count - 1] = (g.lines.lowerBound...max(g.lines.upperBound, l.upperBound), g.hits + hits)
+        } else {
+            groups.append((l, hits))
+        }
+    }
+    /// Shows these lines of each file and two on either side. Lines count from 0.
+    func set(_ files: [(Document, [Core.Match])]) {
         build(
             files.map { d, matches in
-                var groups: [(ClosedRange<Int>, [NSRange])] = []
+                var groups: [Group] = []
                 let last = d.lines.count - 1
                 for m in matches where m.line <= last {
-                    let l = max(0, m.line - context)...min(last, (m.endLine ?? m.line) + context)
-                    let hit = m.range(d.lines)
-                    if let g = groups.last, l.lowerBound <= g.0.upperBound + 1 {
-                        groups[groups.count - 1] = (g.0.lowerBound...max(g.0.upperBound, l.upperBound), g.1 + [hit])
-                    } else {
-                        groups.append((l, [hit]))
-                    }
+                    let l = max(0, m.line - 2)...min(last, (m.endLine ?? m.line) + 2)
+                    Self.add(l, [m.range(d.lines)], to: &groups)
                 }
                 return (d, groups)
             })
     }
-    private func build(_ files: [(Document, [(ClosedRange<Int>, [NSRange])])]) {
+    private func build(_ files: [(Document, [Group])]) {
         observed.values.forEach { $0.unobserve(self) }
         observed = [:]
         parts = []
@@ -49,8 +52,7 @@ final class Excerpts: DocumentObserver {
                 let header = NSRange(location: out.length, length: 0)
                 out.append(
                     (i == 0 ? title(d) : "⋯") + (note?(d, g.1).map { $0.isEmpty ? "" : "   " + $0 } ?? "") + "\n")
-                let a = d.lines.start(g.0.lowerBound)
-                let range = NSRange(location: a, length: d.lines.content(g.0.upperBound, in: text).upperBound - a)
+                let range = d.lines.content(g.0, in: text)
                 let at = out.length
                 out.append(text.substring(with: range))
                 out.append("\n")
@@ -58,7 +60,7 @@ final class Excerpts: DocumentObserver {
                     .init(
                         source: d, range: range, buffer: .init(location: at, length: range.length),
                         header: .init(location: header.location, length: at - header.location),
-                        matches: g.1.map { .init(location: $0.location - a + at, length: $0.length) }))
+                        matches: g.1.map { .init(location: $0.location - range.location + at, length: $0.length) }))
             }
         }
         busy = true
@@ -85,7 +87,7 @@ final class Excerpts: DocumentObserver {
         return true
     }
     private func expand(above: Int?, below: Int?) {
-        var files: [(Document, [(ClosedRange<Int>, [NSRange])])] = []
+        var files: [(Document, [Group])] = []
         for (i, p) in parts.enumerated() {
             let d = p.source
             let last = d.lines.count - 1
@@ -95,17 +97,8 @@ final class Excerpts: DocumentObserver {
             let hits = p.matches.map {
                 NSRange(location: $0.location - p.buffer.location + p.range.location, length: $0.length)
             }
-            if files.last?.0 !== d {
-                files.append((d, [(l, hits)]))
-                continue
-            }
-            let k = files.count - 1
-            let g = files[k].1.last!
-            if l.lowerBound <= g.0.upperBound + 1 {
-                files[k].1[files[k].1.count - 1] = (g.0.lowerBound...max(g.0.upperBound, l.upperBound), g.1 + hits)
-            } else {
-                files[k].1.append((l, hits))
-            }
+            if files.last?.0 !== d { files.append((d, [])) }
+            Self.add(l, hits, to: &files[files.count - 1].1)
         }
         build(files)
     }
@@ -116,13 +109,8 @@ final class Excerpts: DocumentObserver {
 
     /// The part whose text contains all of `r`.
     private func part(_ r: NSRange) -> Int? {
-        var lo = 0
-        var hi = parts.count
-        while lo < hi {
-            let m = (lo + hi) / 2
-            if parts[m].buffer.location <= r.location { lo = m + 1 } else { hi = m }
-        }
-        return lo > 0 && r.upperBound <= parts[lo - 1].buffer.upperBound ? lo - 1 : nil
+        let i = parts.firstSorted { $0.buffer.location > r.location } - 1
+        return i >= 0 && r.upperBound <= parts[i].buffer.upperBound ? i : nil
     }
     func mayEdit(_ r: NSRange) -> Bool { busy || part(r) != nil }
     func isHeader(_ line: Int) -> Bool {

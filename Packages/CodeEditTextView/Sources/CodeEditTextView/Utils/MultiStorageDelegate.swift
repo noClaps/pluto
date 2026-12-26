@@ -14,10 +14,6 @@ public class MultiStorageDelegate: NSObject, NSTextStorageDelegate {
         delegates.add(delegate)
     }
 
-    public func removeDelegate(_ delegate: NSTextStorageDelegate) {
-        delegates.remove(delegate)
-    }
-
     public func textStorage(
         _ textStorage: NSTextStorage,
         didProcessEditing editedMask: NSTextStorageEditActions,

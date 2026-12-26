@@ -58,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationSupportsSecureRestorableState(_ a: NSApplication) -> Bool { true }
 
     func open(_ urls: [URL]) {
-        for u in urls.map({ $0.standardizedFileURL.resolvingSymlinksInPath() }) {
+        for u in urls.map({ $0.real }) {
             var folder: ObjCBool = false
             guard FileManager.default.fileExists(atPath: u.path, isDirectory: &folder) else { continue }
             if folder.boolValue {
@@ -82,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     /// Brings an open project forward, otherwise opens it in a new window.
     func open(folder u: URL) {
-        let u = u.standardizedFileURL.resolvingSymlinksInPath()
+        let u = u.real
         if let w = windows.first(where: { $0.root?.path == u.path }) {
             w.window?.makeKeyAndOrderFront(nil)
             return

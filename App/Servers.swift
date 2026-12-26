@@ -101,7 +101,7 @@ struct ServerKind {
     static func named(_ id: String) -> ServerKind? { installable.first { $0.id == id } }
     /// In the order the language lists them, since the first one that can do something is asked.
     static func all(for language: String) -> [ServerKind] {
-        (Language.all.first { $0.id == language }?.servers ?? []).compactMap { named($0.name) }.filter {
+        (Language.with(id: language)?.servers ?? []).compactMap { named($0.name) }.filter {
             Settings.server($0.id).enabled
         }
     }
@@ -160,21 +160,28 @@ final class Toolbox {
             }
         }
     }
-    private static func shellPath() -> String? {
+    /// What a program writes, or nil if it can't be run. One that waits for something must not hold everything up.
+    private static func output(_ program: String, _ arguments: [String], path: String? = nil, limit seconds: Double)
+        -> String?
+    {
         let p = Process()
         let out = Pipe()
-        let mark = "__pluto__"
-        p.executableURL = URL(filePath: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh")
-        p.arguments = ["-l", "-i", "-c", "printf '\(mark)%s\(mark)' \"$PATH\""]
+        p.executableURL = URL(filePath: program)
+        p.arguments = arguments
+        if let path { p.environment = ProcessInfo.processInfo.environment.merging(["PATH": path]) { $1 } }
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
         p.standardInput = FileHandle.nullDevice
         do { try p.run() } catch { return nil }
-        // A shell set-up that waits for something must not hold everything up.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 8) { if p.isRunning { p.terminate() } }
-        let s = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).components(
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { if p.isRunning { p.terminate() } }
+        return String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    }
+    private static func shellPath() -> String? {
+        let mark = "__pluto__"
+        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+        let s = output(shell, ["-l", "-i", "-c", "printf '\(mark)%s\(mark)' \"$PATH\""], limit: 8)?.components(
             separatedBy: mark)
-        return s.count >= 3 && !s[1].isEmpty ? s[1] : nil
+        return s.flatMap { $0.count >= 3 && !$0[1].isEmpty ? $0[1] : nil }
     }
     func find(_ program: String) -> String? {
         guard let path else { return nil }
@@ -204,7 +211,7 @@ final class Toolbox {
     /// The major version a program says it has, or 0 when it says none. Nil until it answered. Asked again when the program changes.
     private func version(_ program: String) -> Int? {
         let real = URL(filePath: program).resolvingSymlinksInPath()
-        let date = (try? FileManager.default.attributesOfItem(atPath: real.path))?[.modificationDate] as? Date
+        let date = real.modified
         let key = "\(real.path) \(date?.timeIntervalSince1970 ?? 0)"
         if let v = versions[key] { return v }
         guard asking.insert(key).inserted, let path else { return nil }
@@ -220,18 +227,7 @@ final class Toolbox {
         return nil
     }
     private static func askVersion(_ program: String, _ path: String) -> Int {
-        let p = Process()
-        let out = Pipe()
-        p.executableURL = URL(filePath: program)
-        p.arguments = ["--version"]
-        p.environment = ProcessInfo.processInfo.environment.merging(["PATH": path]) { $1 }
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        p.standardInput = FileHandle.nullDevice
-        do { try p.run() } catch { return 0 }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 10) { if p.isRunning { p.terminate() } }
-        let s = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        return s.firstMatch(of: #/(\d+)\.\d/#).flatMap { Int($0.1) } ?? 0
+        output(program, ["--version"], path: path, limit: 10)?.firstMatch(of: #/(\d+)\.\d/#).flatMap { Int($0.1) } ?? 0
     }
     private func look(_ k: ServerKind) -> Availability {
         if let p = Settings.server(k.id).path {

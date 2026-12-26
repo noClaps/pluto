@@ -25,7 +25,7 @@ func dyn(_ light: Int, _ dark: Int) -> NSColor {
             srgbRed: CGFloat(h >> 16 & 255) / 255, green: CGFloat(h >> 8 & 255) / 255, blue: CGFloat(h & 255) / 255,
             alpha: 1)
     }
-    return NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c(dark) : c(light) }
+    return NSColor(name: nil) { $0.isDark ? c(dark) : c(light) }
 }
 
 /// Xcode's default light and dark themes.
@@ -104,6 +104,15 @@ enum Theme {
         }
         cache[capture] = found
         return found
+    }
+}
+
+extension NSAppearance { var isDark: Bool { bestMatch(from: [.aqua, .darkAqua]) == .darkAqua } }
+extension NSPasteboard {
+    /// Replaces what was copied.
+    func put(_ s: String) {
+        clearContents()
+        setString(s, forType: .string)
     }
 }
 
@@ -264,8 +273,7 @@ enum FileIcon {
                         in: .init(
                             x: room.midX - size.width / 2, y: room.midY - size.height / 2, width: size.width,
                             height: size.height))
-                    let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                    if let c = isDark ? logo.dark : logo.light {
+                    if let c = NSAppearance.currentDrawing().isDark ? logo.dark : logo.light {
                         colour(c).set()
                         r.fill(using: .sourceAtop)
                     }

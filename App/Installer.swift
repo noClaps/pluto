@@ -30,7 +30,7 @@ struct Tool {
     /// Gives back what it wrote.
     @discardableResult func run() throws -> Data {
         let out = Pipe()
-        let (ok, said) = try start(out) { ended in
+        let (ok, said) = try start(out) { ended, _ in
             let d = out.fileHandleForReading.readDataToEndOfFile()
             ended.wait()
             return d
@@ -65,9 +65,6 @@ struct Tool {
 
     private static func lines(_ s: String) -> [String] {
         s.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    }
-    private func start<T>(_ out: Any, _ wait: (DispatchSemaphore) -> T) throws -> (T?, String) {
-        try start(out) { ended, _ in wait(ended) }
     }
     /// What `wait` gave if the program succeeded, and what it said about its mistakes.
     private func start<T>(_ out: Any, _ wait: (DispatchSemaphore, Process) -> T) throws -> (T?, String) {
@@ -107,6 +104,9 @@ struct Tool {
 }
 
 extension URL {
+    /// The same for every way to write it, with links followed.
+    var real: URL { standardizedFileURL.resolvingSymlinksInPath() }
+    var modified: Date? { (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date }
     /// Follows links.
     var isFile: Bool {
         var d: ObjCBool = false

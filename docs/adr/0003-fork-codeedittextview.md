@@ -17,4 +17,4 @@ The fork is needed, not optional. Unpatched, undo loses all but one cursor, only
 ## Consequences
 
 - We maintain the fork. The fixes could be offered upstream.
-- Text must be loaded with `setText`. Passing it to the initialiser lays out every line and hangs on large files.
+- Text must be loaded with `setTextStorage`. Passing it to the initialiser lays out every line and hangs on large files.

@@ -25,8 +25,7 @@ final class Node: NSObject {
             (try? FileManager.default.contentsOfDirectory(
                 at: url.resolvingSymlinksInPath(), includingPropertiesForKeys: nil)) ?? []
         loaded = all.filter { ![".git", ".DS_Store"].contains($0.lastPathComponent) }.map { u in
-            var there: ObjCBool = false
-            let folder = FileManager.default.fileExists(atPath: u.path, isDirectory: &there) && there.boolValue
+            let folder = u.isFolder
             if let n = old[u.lastPathComponent], n.isFolder == folder { return n }
             let n = Node(
                 url.appending(path: u.lastPathComponent, directoryHint: .notDirectory), folder: folder, parent: self)
@@ -154,7 +153,6 @@ final class SidebarVC: NSViewController, NSOutlineViewDataSource, NSOutlineViewD
         gitFolders = Self.folders(of: git.keys)
         refreshRows()
     }
-    /// Everything git does not ignore; the rest is dimmed.
     private var errors: Set<String> = []
     func update(errors e: Set<String>) {
         if e != errors {
@@ -162,6 +160,7 @@ final class SidebarVC: NSViewController, NSOutlineViewDataSource, NSOutlineViewD
             refreshRows()
         }
     }
+    /// Everything git does not ignore; the rest is dimmed.
     func update(notIgnored: Set<String>, at start: Date) {
         known = notIgnored
         scanned = start
@@ -417,17 +416,7 @@ final class SidebarVC: NSViewController, NSOutlineViewDataSource, NSOutlineViewD
     private func move(_ from: URL, to: URL) throws {
         guard !to.lastPathComponent.contains("/") else { throw CocoaError(.fileWriteInvalidFileName) }
         try FileManager.default.moveItem(at: from, to: to)
-        let a = from.resolvingSymlinksInPath().path
-        let old = from.standardizedFileURL.path
-        for b in Set([a, old]) { owner.moved(b, to: to.path) }
-        State.shared.moved(from, to: to)
-        for d in Document.all {
-            guard let p = d.url?.path else { continue }
-            for b in Set([a, old]) where p == b || p.hasPrefix(b + "/") {
-                d.moved(to: URL(filePath: to.path + p.dropFirst(b.count)))
-                break
-            }
-        }
+        owner.moved(from, to: to)
     }
     @objc private func duplicate() {
         let n = target
@@ -442,8 +431,7 @@ final class SidebarVC: NSViewController, NSOutlineViewDataSource, NSOutlineViewD
         }
     }
     @objc private func copyPath() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(target.url.path, forType: .string)
+        NSPasteboard.general.put(target.url.path)
     }
     @objc private func reveal() { NSWorkspace.shared.activateFileViewerSelecting([target.url]) }
     @objc private func trash() {

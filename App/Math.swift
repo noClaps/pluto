@@ -11,13 +11,7 @@ enum MathScan {
             separator: "\n"
         ).map(String.init)
     private static func first(_ p: String) -> Int {
-        var a = 0
-        var b = commands.count
-        while a < b {
-            let m = (a + b) / 2
-            if commands[m].utf8.lexicographicallyPrecedes(p.utf8) { a = m + 1 } else { b = m }
-        }
-        return a
+        commands.firstSorted { !$0.utf8.lexicographicallyPrecedes(p.utf8) }
     }
     /// The command being typed before `at`, as `name`: whether it can still become a known one, and whether it was one until its last letter.
     static func command(_ s: NSString, at: Int) -> (name: String, grows: Bool, overshot: Bool)? {
@@ -47,8 +41,12 @@ enum MathScan {
         var lineStart = true
         var fence: (unichar, Int)?
         func has(_ t: String, _ i: Int) -> Bool {
-            let u = Array(t.utf16)
-            return i + u.count <= n && zip(u, c[i..<(i + u.count)]).allSatisfy(==)
+            var j = i
+            for u in t.utf16 {
+                guard j < n, c[j] == u else { return false }
+                j += 1
+            }
+            return true
         }
         func name(_ i: Int) -> String {
             var j = i
@@ -85,10 +83,7 @@ enum MathScan {
                 var j = i + 1
                 while j < n, c[j] == space || c[j] == 9 || c[j] == 13 { j += 1 }
                 // A blank line ends inline math that was never closed.
-                if j >= n || c[j] == 10, let o = open, o.close == "$" {
-                    open = nil
-                    _ = o
-                }
+                if j >= n || c[j] == 10, open?.close == "$" { open = nil }
                 i += 1
                 continue
             }
@@ -307,7 +302,7 @@ final class MathPreview {
         wanted = (
             .init(
                 tex: tex, display: display, size: Settings.fontSize + 3,
-                dark: a.window?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua), r
+                dark: a.window?.effectiveAppearance.isDark ?? false), r
         )
         draw()
     }
@@ -333,7 +328,7 @@ final class MathPreview {
         guard isShown, let d = picture.image?.tiffRepresentation, let b = NSBitmapImageRep(data: d) else {
             return false
         }
-        let light = panel.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua
+        let light = !panel.effectiveAppearance.isDark
         return (0..<b.pixelsHigh).contains { y in
             (0..<b.pixelsWide).contains { x in
                 b.colorAt(x: x, y: y)?.usingColorSpace(.sRGB).map {

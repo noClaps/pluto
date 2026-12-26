@@ -20,6 +20,16 @@ enum Command {
     }()
 
     private static func say(_ s: String) { FileHandle.standardError.write(Data((s + "\n").utf8)) }
+    /// Takes the line and the column off `file:22:5`.
+    static func split(_ s: String) -> (name: String, numbers: [Int]) {
+        var parts = s.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        var n: [Int] = []
+        while parts.count > 1, n.count < 2, let last = parts.last, last.isEmpty || Int(last) != nil {
+            if let i = Int(last) { n.insert(i, at: 0) }
+            parts.removeLast()
+        }
+        return (parts.joined(separator: ":"), n)
+    }
     /// `file:22:5` names a place in a file, unless a file is really called that.
     static func item(_ s: String, in folder: String = FileManager.default.currentDirectoryPath) -> Item? {
         func at(_ p: String) -> String? {
@@ -27,13 +37,8 @@ enum Command {
             return FileManager.default.fileExists(atPath: u.path) ? u.path : nil
         }
         if let p = at(s) { return .init(path: p, line: nil, column: nil) }
-        var parts = s.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-        var n: [Int] = []
-        while parts.count > 1, n.count < 2, let last = parts.last, last.isEmpty || Int(last) != nil {
-            if let i = Int(last) { n.insert(i, at: 0) }
-            parts.removeLast()
-        }
-        return at(parts.joined(separator: ":")).map { .init(path: $0, line: n.first, column: n.count > 1 ? n[1] : nil) }
+        let (name, n) = split(s)
+        return at(name).map { .init(path: $0, line: n.first, column: n.count > 1 ? n[1] : nil) }
     }
     /// Runs the command and returns its exit code.
     static func run(_ arguments: [String]) -> Int32 {
@@ -69,15 +74,11 @@ enum Command {
             p.waitUntilExit()
         }
         var s = connect()
-        if s < 0 {
-            open()
-            let end = Date() + 15
-            while isApp, s < 0, Date() < end {
-                usleep(50_000)
-                s = connect()
-            }
-        } else {
-            open()
+        open()
+        let end = Date() + 15
+        while isApp, s < 0, Date() < end {
+            usleep(50_000)
+            s = connect()
         }
         guard s >= 0 else {
             say("pluto: Pluto did not start.")
@@ -189,7 +190,7 @@ final class CommandServer {
             return
         }
         waiting.append(
-            (c, Set(r.items.map { URL(filePath: $0.path).standardizedFileURL.resolvingSymlinksInPath().path })))
+            (c, Set(r.items.map { URL(filePath: $0.path).real.path })))
         if timer == nil {
             timer = .scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.check() }
         }
@@ -285,8 +286,7 @@ extension AppDelegate {
             a.addButton(withTitle: "Copy Line and Open \(name)")
             a.addButton(withTitle: "Not Now")
             guard a.runModal() == .alertFirstButtonReturn else { return }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(line, forType: .string)
+            NSPasteboard.general.put(line)
             if !FileManager.default.fileExists(atPath: file.path) {
                 try? FileManager.default.createDirectory(
                     at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

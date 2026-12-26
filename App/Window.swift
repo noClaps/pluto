@@ -126,7 +126,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     var webServers: [WebServer] = []
 
     init(root r: URL?, state: State.WindowState? = nil) {
-        root = r?.standardizedFileURL.resolvingSymlinksInPath()
+        root = r?.real
         super.init()
         CrashLog.step("window", root?.path ?? "without a folder")
         recentPaths = state?.recent ?? []
@@ -325,14 +325,12 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
             p.strip.tall = top
             p.strip.startInset.constant = top && left ? max(6, clearance) : 6
         }
-        if content.panes.isHidden {
-            terminal.strip.tall = true
-            terminal.strip.startInset.constant = max(6, clearance)
-        } else if hasTerminal {
-            terminal.strip.tall = false
-            terminal.strip.startInset.constant = 6
+        if hasTerminal {
+            let expanded = content.panes.isHidden
+            terminal.strip.tall = expanded
+            terminal.strip.startInset.constant = expanded ? max(6, clearance) : 6
+            terminal.isExpanded = expanded
         }
-        if hasTerminal { terminal.isExpanded = content.panes.isHidden }
     }
     func split(_ pane: PaneView, _ edge: CGRectEdge) -> PaneView {
         let new = PaneView(self)
@@ -415,7 +413,6 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         window?.representedURL = nil
         window?.title = [p.tab?.name, root?.lastPathComponent].compactMap { $0 }.joined(separator: " – ")
         intelligence?.update()
-        refreshStatus()
         record()
         stateChanged()
     }
@@ -504,7 +501,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
             n > 1 ? "\(n) cursors" : "\(p.line + 1):\(p.column + 1)" + (chosen > 0 ? " (\(chosen) selected)" : "")
         let isFile = e != nil && e?.excerpts == nil
         let indent =
-            d.map { $0.indentation.tabs ? "Tabs: \($0.indentation.width)" : "Spaces: \($0.indentation.width)" } ?? ""
+            d?.indentation.title ?? ""
         let hexPlace = activePane.hex?.place
         let count = intelligence?.counts ?? (errors: 0, warnings: 0)
         let running = !(intelligence?.servers.isEmpty ?? true)
@@ -612,12 +609,11 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         let m = NSMenu()
         for tabs in [false, true] {
             for w in [2, 4, 8] {
-                let i = m.addItem(
-                    withTitle: "\(tabs ? "Tabs" : "Spaces"): \(w)", action: #selector(setIndentation(_:)),
-                    keyEquivalent: "")
+                let new = Indentation(tabs: tabs, width: w)
+                let i = m.addItem(withTitle: new.title, action: #selector(setIndentation(_:)), keyEquivalent: "")
                 i.target = self
                 i.tag = tabs ? -w : w
-                i.state = d.indentation.tabs == tabs && d.indentation.width == w ? .on : .off
+                i.state = d.indentation == new ? .on : .off
             }
             if !tabs { m.addItem(.separator()) }
         }
@@ -625,9 +621,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     }
     @objc private func setIndentation(_ i: NSMenuItem) {
         guard let d = activePane.tab?.document else { return }
-        d.indentation.tabs = i.tag < 0
-        d.indentation.width = abs(i.tag)
-        d.editors.forEach { $0.applyFont() }
+        d.indent(with: .init(tabs: i.tag < 0, width: abs(i.tag)))
         refreshStatus()
     }
     private func pickLanguage() {
@@ -745,19 +739,25 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     private func checkOthers() {
         for p in allPanes { for t in p.tabs { if case .other(let o) = t.kind, o.checkDisk() { p.refresh() } } }
     }
-    /// Tabs of files that are not text, and folders that are served, go along when something is moved.
-    func moved(_ a: String, to b: String) {
-        for s in webServers where s.folder.path == a || s.folder.path.hasPrefix(a + "/") {
-            s.folder = URL(filePath: b + s.folder.path.dropFirst(a.count))
+    /// Open tabs, folders that are served and languages that were picked go along when something is moved.
+    func moved(_ from: URL, to: URL) {
+        let all = Set([from.resolvingSymlinksInPath().path, from.standardizedFileURL.path])
+        func new(_ u: URL) -> URL? {
+            all.first { u.path == $0 || u.path.hasPrefix($0 + "/") }.map {
+                URL(filePath: to.path + u.path.dropFirst($0.count))
+            }
         }
+        for s in webServers { if let u = new(s.folder) { s.folder = u } }
         for p in allPanes {
             for t in p.tabs {
-                if case .other(let o) = t.kind, o.url.path == a || o.url.path.hasPrefix(a + "/") {
-                    o.url = URL(filePath: b + o.url.path.dropFirst(a.count))
+                if case .other(let o) = t.kind, let u = new(o.url) {
+                    o.url = u
                     p.refresh()
                 }
             }
         }
+        State.shared.moved(from, to: to)
+        for d in Document.all { if let u = d.url.flatMap(new) { d.moved(to: u) } }
     }
 
     // MARK: Saving
@@ -767,12 +767,8 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     func autosave(_ t: Tab) {
         guard ready else { return }
         do {
-            switch t.kind {
-            case .file(let d): try autosave(d)
-            case .search(let s): try s.excerpts.sources.forEach(autosave)
-            case .list(let l): try l.excerpts.sources.forEach(autosave)
-            case .other, .preview: break
-            }
+            if let d = t.document { try autosave(d) }
+            try t.excerpts?.sources.forEach(autosave)
         } catch { report(error) }
     }
     /// Formats on the way, then saves if nothing else has happened to the file.
@@ -789,12 +785,8 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     func autosaveAll() { allPanes.flatMap(\.tabs).forEach(autosave) }
     /// Makes sure nothing unsaved is lost when `t` closes. False means stay open.
     func settle(_ t: Tab) -> Bool {
-        switch t.kind {
-        case .file(let d): settle(d)
-        case .search(let s): settle(s.excerpts)
-        case .list(let l): settle(l.excerpts)
-        case .other, .preview: true
-        }
+        if let d = t.document { return settle(d) }
+        return t.excerpts.map(settle) ?? true
     }
     private func settle(_ x: Excerpts) -> Bool {
         x.sources.allSatisfy { d in !d.isDirty || Document.isShown(d, besides: x) || settle(d) }
@@ -920,31 +912,13 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         tab.editor?.reveal(.init(location: t.cursor, length: 0))
     }
     @objc func pickTab(_ i: NSMenuItem) {
-        if inTerminal {
-            terminal.shortcut(i.tag)
-            return
-        }
-        activePane.shortcut(i.tag)
+        inTerminal ? terminal.shortcut(i.tag) : activePane.shortcut(i.tag)
     }
-    @objc func nextTab(_ s: Any?) {
-        if inTerminal {
-            terminal.step(1)
-            return
-        }
-        let n = activePane.tabs.count
-        if n > 0 { activePane.select((activePane.active + 1) % n) }
-    }
-    @objc func previousTab(_ s: Any?) {
-        if inTerminal {
-            terminal.step(-1)
-            return
-        }
-        let n = activePane.tabs.count
-        if n > 0 { activePane.select((activePane.active + n - 1) % n) }
-    }
+    @objc func nextTab(_ s: Any?) { inTerminal ? terminal.step(1) : activePane.step(1) }
+    @objc func previousTab(_ s: Any?) { inTerminal ? terminal.step(-1) : activePane.step(-1) }
     func opened(_ u: URL) {
         guard let root else { return }
-        let p = u.standardizedFileURL.resolvingSymlinksInPath().path(relativeTo: root)
+        let p = u.real.path(relativeTo: root)
         guard !p.hasPrefix("/") else { return }
         recentPaths.removeAll { $0 == p }
         recentPaths.insert(p, at: 0)
@@ -1034,7 +1008,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         case #selector(toggleLive(_:)):
             {
                 let d = activePane.editor?.document
-                let md = d?.language?.id == "markdown" && activePane.editor?.excerpts == nil
+                let md = activePane.editor?.isMarkdown ?? false
                 i.state = md && d!.isLive ? .on : .off
                 return md
             }()

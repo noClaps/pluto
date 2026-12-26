@@ -250,9 +250,6 @@ open class TextView: NSView, NSTextContent {
     /// The selection manager for the text view.
     package(set) public var selectionManager: TextSelectionManager!
 
-    /// Manages emphasized text ranges in the text view
-    public var emphasisManager: EmphasisManager?
-
     // MARK: - Private Properties
 
     var isFirstResponder: Bool = false
@@ -264,11 +261,6 @@ open class TextView: NSView, NSTextContent {
     var mouseDragAnchor: CGPoint?
     var mouseDragTimer: Timer?
     var cursorSelectionMode: CursorSelectionMode = .character
-
-    /// When we receive a drag operation we add a temporary cursor view not managed by the selection manager.
-    /// This is the reference to that view, it is cleaned up when a drag ends.
-    var draggingCursorView: NSView?
-    var isDragging: Bool = false
 
     var isOptionPressed: Bool = false
 
@@ -322,7 +314,6 @@ open class TextView: NSView, NSTextContent {
 
         super.init(frame: .zero)
 
-        self.emphasisManager = EmphasisManager(textView: self)
         if let storageDelegate = textStorage.delegate as? MultiStorageDelegate {
             self.storageDelegate = storageDelegate
         } else {
@@ -333,7 +324,6 @@ open class TextView: NSView, NSTextContent {
         postsFrameChangedNotifications = true
         postsBoundsChangedNotifications = true
         autoresizingMask = [.width, .height]
-        registerForDraggedTypes([.string, .fileContents, .html, .multipleTextSelection, .tabularText, .rtf])
 
         self.typingAttributes = [
             .font: font,

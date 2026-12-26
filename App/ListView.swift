@@ -33,7 +33,6 @@ final class ListView: FillView {
             editor.topAnchor.constraint(equalTo: top.bottomAnchor),
             editor.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
-        excerpts.context = w.intelligence
         if let places {
             fill(Dictionary(grouping: places, by: \.url).mapValues { $0.map { ($0.start, $0.end) } })
             let n = excerpts.parts.reduce(0) { $0 + $1.matches.count }

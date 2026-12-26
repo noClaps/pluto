@@ -29,7 +29,6 @@ extension TextView {
         if isSelectable {
             selectionManager.drawSelections(in: dirtyRect)
         }
-        emphasisManager?.updateLayerBackgrounds()
     }
 
     override open var isFlipped: Bool {

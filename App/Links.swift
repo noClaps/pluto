@@ -17,7 +17,7 @@ extension ProjectWindow {
         let u =
             (path.hasPrefix("/") && root != nil
             ? root!.appending(path: String(path.dropFirst())) : URL(filePath: path, relativeTo: base))
-            .standardizedFileURL.resolvingSymlinksInPath()
+            .real
         return FileManager.default.fileExists(atPath: u.path)
             && root.map { u.path == $0.path || u.path.hasPrefix($0.path + "/") } ?? true ? u : nil
     }
