@@ -187,6 +187,31 @@ enum MathScan {
         }
         return out
     }
+    /// What stands before the text of a line in a Markdown quote, such as `> > `. Empty outside of quotes.
+    static func quote(_ s: NSString, at o: Int) -> String {
+        var i = s.lineRange(for: .init(location: o, length: 0)).location
+        let start = i
+        while i < s.length, [9, 32, 62].contains(s.character(at: i)) { i += 1 }
+        let lead = s.substring(with: .init(location: start, length: i - start))
+        return lead.contains(">") ? lead : ""
+    }
+    /// A formula in Markdown without the `>` that its lines start with in a quote.
+    static func tex(_ s: NSString, _ r: NSRange) -> String {
+        let all = s.substring(with: r)
+        let depth = quote(s, at: r.location).count { $0 == ">" }
+        guard depth > 0 else { return all }
+        let lines = all.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        return lines.enumerated().map { n, line in
+            var line = line
+            for _ in 0..<(n == 0 ? 0 : depth) {
+                let t = line.drop { $0 == " " || $0 == "\t" }
+                guard t.first == ">" else { break }
+                line = t.dropFirst()
+                if line.first == " " { line = line.dropFirst() }
+            }
+            return line
+        }.joined(separator: "\n")
+    }
     /// The math around a position, unless it is inside \text{…}.
     static func find(_ all: [MathRange], _ at: Int, _ s: NSString) -> MathRange? {
         guard let m = all.first(where: { $0.range.location <= at && at <= $0.range.upperBound }) else { return nil }

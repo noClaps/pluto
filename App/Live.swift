@@ -994,12 +994,12 @@ final class LiveMarkdown {
             let line = lines(m.range)
             let alone =
                 m.display
-                && text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines).utf16.count
-                    == m.range.length
+                && text.substring(with: line).dropFirst(MathScan.quote(text, at: line.location).count)
+                    .trimmingCharacters(in: .whitespacesAndNewlines).utf16.count == m.range.length
             if touches(alone ? line : m.range) { continue }
             if !m.display && text.substring(with: line).contains("|") && isTable(line, tree) { continue }
             let k = m.display ? 2 : 1
-            let tex = text.substring(with: .init(location: m.range.location + k, length: m.range.length - 2 * k))
+            let tex = MathScan.tex(text, .init(location: m.range.location + k, length: m.range.length - 2 * k))
             let key = MathPictures.Key(tex: tex, display: m.display, size: Settings.fontSize, dark: dark)
             guard let p = MathPictures.shared.picture(key) else { continue }
             let name = "math \(key.hashValue)"

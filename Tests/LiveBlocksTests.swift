@@ -144,6 +144,30 @@ extension AppTests {
         e.textView.deleteForward(nil)
         XCTAssertTrue(spin(5) { self.colour(e, "Prenew") === Theme.quote && !isBold("Prenew") })
     }
+    func testMathInQuotes() throws {
+        let tex = "\n\\begin{aligned}\na = b \\\\\n> c = 1\n\\end{aligned}\n"
+        func quoted(_ by: String) -> String { ("$$" + tex + "$$").split(separator: "\n").map { by + $0 }.joined(separator: "\n") }
+        for (s, by) in [("$$" + tex + "$$", ""), (quoted("> "), "> "), (quoted("> > "), "> > "), (quoted(">"), ">")] {
+            let t = s as NSString
+            let m = MathScan.ranges(t, latex: false)[0].range
+            XCTAssertEqual(MathScan.tex(t, m), tex, by)
+            XCTAssertEqual(MathScan.quote(t, at: m.location), by)
+        }
+        let crlf = "> $$\r\n> a\r\n> $$" as NSString
+        XCTAssertEqual(MathScan.tex(crlf, MathScan.ranges(crlf, latex: false)[0].range), "\na\n")
+        // Drawn on its own like one that isn't in a quote, beside the bar.
+        let e = try start("$$\na\n$$\n\n> $$\n> a\n> $$\n\n> [!tip] T\n> x $b\n> + c$ y\n\nEND\n", "q.md")
+        XCTAssertEqual(keys(e, "math"), ["$$\na\n$$", "$$\n> a\n> $$", "$b\n> + c$"])
+        let blocks = marks(e).filter { $0.mark.key.hasPrefix("math") && $0.mark is LiveBlock }.map(\.mark)
+        XCTAssertEqual(blocks.count, 2)
+        XCTAssertEqual(blocks.map(\.inset), [0, Settings.fontSize + 3])
+        XCTAssertTrue(e.document.storage.attribute(.liveDecor, at: at(e, "$$\n> a"), effectiveRange: nil) is LiveDecor)
+        // Return in a matrix goes on in the quote.
+        let v = try start("> $$\n> \\begin{pmatrix}\n> a\n> \\end{pmatrix}\n> $$\n\nEND\n", "r.md")
+        put(v, "a\n> \\end", 1)
+        v.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        XCTAssertTrue(v.document.storage.string.contains("> a \\\\\n> \n> \\end"), v.document.storage.string)
+    }
     func testLiveQuotes() throws {
         let e = try start(
             "> a quote\n> with `code`\n> > deeper\n\n> [!WARNING]\n> Careful\n\n> [OTHER]\n> no\n\n---\n\nEND\n")

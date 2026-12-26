@@ -556,7 +556,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
                         editor.document.lines.content(editor.document.lines.line(at: m.range.location), in: ns)
                             .upperBound - m.range.location)))
         r.size.width = max(1, end.minX - r.minX)
-        var tex = ns.substring(with: m.range)
+        var tex = language == "markdown" ? MathScan.tex(ns, m.range) : ns.substring(with: m.range)
         let open = ns.substring(to: m.range.location) as NSString
         let b = open.range(of: "\\begin{", options: .backwards)
         if b.location != NSNotFound, open.length - b.location < 30, open.hasSuffix("}") {
@@ -590,7 +590,8 @@ final class Assist: NSObject, NSTextFieldDelegate {
             return true
         }
         let l = editor.document.lines.content(editor.document.lines.line(at: at), in: ns)
-        let lead = String(ns.substring(with: l).prefix { $0 == " " || $0 == "\t" })
+        let quote = language == "markdown" ? MathScan.quote(ns, at: at) : ""
+        let lead = quote.isEmpty ? String(ns.substring(with: l).prefix { $0 == " " || $0 == "\t" }) : quote
         let s = " \\\\" + (m.display ? text.layoutManager.detectedLineEnding.rawValue + lead : " ")
         text.apply(
             [(.init(location: at, length: 0), s)], selections: [(.init(location: at + s.utf16.count, length: 0), nil)])
