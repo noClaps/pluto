@@ -540,9 +540,9 @@ extension AppTests {
     }
     func testLiveHeadingLinks() throws {
         let e = try start("[a](#some-title) [b](#some-title-1)\n\n# Some *Title*!\n\n## Some title\n\nEND\n")
-        XCTAssertEqual(e.live.heading("#some-title"), at(e, "Some *"))
-        XCTAssertEqual(e.live.heading("#some-title-1"), at(e, "Some title"))
-        XCTAssertNil(e.live.heading("#other"))
+        XCTAssertEqual(e.live.target("#some-title"), at(e, "Some *"))
+        XCTAssertEqual(e.live.target("#some-title-1"), at(e, "Some title"))
+        XCTAssertNil(e.live.target("#other"))
     }
     func testHTMLPages() throws {
         func blocks(_ s: String) -> Int? { HTMLPage.read(s)?.blocks.count }
@@ -661,5 +661,50 @@ extension AppTests {
             }
             open("edits.md")
         }
+    }
+    func testNamedBlocks() throws {
+        let e = try start(
+            """
+            top
+
+            Text here
+            goes on ^end-of-text
+
+            | a | b |
+            |---|---|
+            | 1 | 2 |
+
+            ^Table-1
+
+            > quoted
+            > words
+
+            ^quote
+
+            - one
+            - two ^item
+
+            $$
+            x
+            $$
+
+            ^math
+
+            2 ^ 3 and a^b
+
+            [go](#^table-1)
+            """)
+        for (n, s) in [
+            ("end-of-text", "Text"), ("table-1", "| a"), ("quote", "> quoted"), ("item", "two"), ("math", "$$"),
+        ] { XCTAssertEqual(e.live.target("#^" + n), at(e, s), n) }
+        XCTAssertNil(e.live.target("#^b"))
+        XCTAssertNil(e.live.target("#^other"))
+        XCTAssertEqual(e.live.link(at: at(e, "go]"))?.to, "#^table-1")
+        let t = e.document.tree!
+        let named = t.live(in: .init(location: 0, length: e.document.text.length), e.document.text, e.document.lines)
+            .items.compactMap { i -> String? in
+                if case .definition = i.kind { e.document.text.substring(with: i.range) } else { nil }
+            }
+        XCTAssertEqual(named, ["^end-of-text", "^Table-1", "^quote", "^item", "^math"])
     }
 }

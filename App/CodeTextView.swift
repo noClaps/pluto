@@ -985,13 +985,21 @@ final class CodeTextView: TextView {
         }
         link = r
     }
+    /// Goes to a place in this file, or opens what the link names.
+    private func follow(_ link: String) {
+        if let o = editor?.live.target(link) {
+            editor?.reveal(.init(location: o, length: 0))
+        } else {
+            (window?.delegate as? ProjectWindow)?.open(link: link, from: doc)
+        }
+    }
     override func mouseDown(with e: NSEvent) {
         let keys = e.modifierFlags.intersection([.command, .shift, .option, .control])
         let p = convert(e.locationInWindow, from: nil)
         if keys == .command, e.clickCount == 1, let o = layoutManager.textOffsetAtPoint(p) {
             if let l = editor?.live.drawnLink(at: p) {
                 link = nil
-                (window?.delegate as? ProjectWindow)?.open(link: l, from: doc)
+                follow(l)
                 return
             }
             window?.makeFirstResponder(self)
@@ -1002,11 +1010,7 @@ final class CodeTextView: TextView {
                 return
             }
             if let l = editor?.live.link(at: o) {
-                if l.to.hasPrefix("#"), let h = editor?.live.heading(l.to) {
-                    editor?.reveal(.init(location: h, length: 0))
-                    return
-                }
-                (window?.delegate as? ProjectWindow)?.open(link: l.to, from: doc)
+                follow(l.to)
                 return
             }
             editor?.assist.definition(at: o)

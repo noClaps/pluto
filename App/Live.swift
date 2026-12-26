@@ -306,6 +306,49 @@ private final class LivePicture: LiveMark {
 }
 
 extension Syntax {
+    /// A name like `^some-name` that ends a paragraph, so that links can go there.
+    func mark(endOf paragraph: NSRange, _ text: NSString) -> NSRange? {
+        let space = CharacterSet.whitespacesAndNewlines
+        let last = text.rangeOfCharacter(from: space.inverted, options: .backwards, range: paragraph)
+        guard last.length > 0 else { return nil }
+        let before = text.rangeOfCharacter(
+            from: space, options: .backwards,
+            range: .init(location: paragraph.location, length: last.location - paragraph.location))
+        let a = before.length > 0 ? before.upperBound : paragraph.location
+        let r = NSRange(location: a, length: last.upperBound - a)
+        guard r.length > 1, text.character(at: a) == 94 else { return nil }
+        return text.substring(with: r).utf8.dropFirst().allSatisfy {
+            switch $0 {
+            case 45, 48...57, 65...90, 97...122: true
+            default: false
+            }
+        } ? r : nil
+    }
+    /// Where the block starts that a name belongs to. A name in a paragraph of its own is that of the block before it.
+    func block(named name: String, _ text: NSString) -> Int? {
+        func find(_ n: TSNode) -> Int? {
+            var before: Int?
+            for k in n.namedChildren {
+                switch k.type {
+                case "block_continuation", "block_quote_marker": continue
+                case "section", "block_quote", "list", "list_item":
+                    if let i = find(k) { return i }
+                case "paragraph":
+                    guard let m = mark(endOf: k.range, text) else { break }
+                    let isAlone = text.substring(with: k.range).trimmingCharacters(in: .whitespacesAndNewlines).utf16
+                        .count == m.length
+                    if text.substring(with: m).dropFirst().lowercased() == name.lowercased() {
+                        return isAlone ? before ?? m.location : k.range.location
+                    }
+                    if isAlone { continue }
+                default: if k.type.hasPrefix("list_marker") || k.type.hasPrefix("task_list_marker") { continue }
+                }
+                before = k.range.location
+            }
+            return nil
+        }
+        return root.flatMap(find)
+    }
     /// A piece of Markdown that live Markdown shows differently.
     struct Live {
         enum Kind {
@@ -322,7 +365,7 @@ extension Syntax {
             case picture(HTMLPage.Picture)
             /// The mention of a footnote, or the start of its text.
             case note(String, isText: Bool)
-            /// The address of a reference link.
+            /// The address of a reference link, or the name of a block.
             case definition
             case table([[NSRange]], [NSTextAlignment])
         }
@@ -460,6 +503,7 @@ extension Syntax {
                 return
             case "paragraph":
                 paragraphs.append(r)
+                if let m = mark(endOf: r, text) { out.append(.init(kind: .definition, range: m)) }
                 return
             case "fenced_code_block":
                 out.append(.init(kind: .source, range: r))
@@ -1924,10 +1968,11 @@ final class LiveMarkdown {
         return nil
     }
 
-    /// Where the heading is that a link like `#some-title` names, as GitHub names them.
-    func heading(_ link: String) -> Int? {
-        guard let t = doc.tree else { return nil }
+    /// Where a link like `#some-title` goes, with headings named as on GitHub, or one like `#^some-name`.
+    func target(_ link: String) -> Int? {
+        guard link.hasPrefix("#"), let t = doc.tree else { return nil }
         let name = String(link.dropFirst()).removingPercentEncoding?.lowercased() ?? ""
+        if name.hasPrefix("^") { return t.block(named: String(name.dropFirst()), doc.text) }
         var seen: [String: Int] = [:]
         for s in t.symbols(in: doc.text) {
             var n = s.name.lowercased().replacing(#/\]\([^)]*\)/#, with: "")
