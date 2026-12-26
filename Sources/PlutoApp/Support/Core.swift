@@ -40,14 +40,6 @@ enum Core {
         }
     }
 
-    /// Patterns that a language server watches files with.
-    final class Globs: @unchecked Sendable {
-        private let handle: OpaquePointer
-        init(_ patterns: [String]) { handle = pluto_globs_new(Core.json(patterns)) }
-        deinit { pluto_globs_free(handle) }
-        func match(_ path: String) -> Bool { pluto_globs_match(handle, path) }
-    }
-
     /// Languages whose code can be searched by meaning. Prose has no symbols.
     private static let languages: Void = addLanguages()
     /// The core takes the first match, so languages with extensions chosen by the user come first.

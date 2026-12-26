@@ -376,7 +376,7 @@ extension AppTests {
         }
     }
     func testEditorConfig() {
-        func hit(_ g: String, _ p: String) -> Bool { EditorConfig.matches(g, p) }
+        func hit(_ g: String, _ p: String) -> Bool { Globs([g], .editorConfig).match(p) }
         for (g, yes, no) in [
             ("*.{js,ts}", "/a/x.ts", "/x.tsx"), ("{1..3}.txt", "/2.txt", "/4.txt"), ("{3..-1}.txt", "/-1.txt", "/-2.txt"),
             ("a/**/b.c", "/a/b.c", "/ab.c"), ("a/**/b.c", "/a/x/y/b.c", "/a/xb.c"), ("lib/**.js", "/lib/x/y.js", "/x.js"),
@@ -391,7 +391,7 @@ extension AppTests {
     }
     func testGlobs() {
         func hit(_ g: String, _ p: String) -> Bool {
-            Core.Globs([g]).match(p)
+            Globs([g], .server).match(p)
         }
         XCTAssertTrue(hit("**/*.{go,mod}", "/a/b/x.go"))
         XCTAssertFalse(hit("**/*.go", "/a/x.gob"))
@@ -403,6 +403,19 @@ extension AppTests {
         XCTAssertFalse(hit("**/[!a]x.py", "/a/ax.py"))
         XCTAssertTrue(hit("**/*.{ts,js}{,x}", "/a/b.tsx"))
         XCTAssertFalse(hit("**/{a", "/a/{a"))
+        XCTAssertTrue(hit("{**/*.rs,**/Cargo.toml}", "/a/b/Cargo.toml"))
+        XCTAssertTrue(hit("{/a/x,/b/**}", "/b/c/d"))
+        XCTAssertFalse(hit("{/a/x,/b/**}", "/a/b"))
+        XCTAssertTrue(hit("/a/{b}/*", "/a/b/c"))
+        XCTAssertTrue(hit("**/?.py", "/a/é.py"))
+        XCTAssertFalse(hit("/a/b**", "/a/bc/d"))
+        // Several at once, also when one makes no sense.
+        let some = Globs(["/a/b/**/*.rs", "**/[", "/a/c.d", "*.go", "}"], .server)
+        for (p, yes) in [
+            ("/a/b/c/d.rs", true), ("/a/b/d.rs", true), ("/a/x/d.rs", false), ("/a/c.d", true), ("/a/cxd", false),
+            ("/x/y.go", true), ("/x/[", false), ("/x/}", false),
+        ] { XCTAssertEqual(some.match(p), yes, p) }
+        XCTAssertFalse(Globs([], .server).match("/a"))
     }
     func testEveryLanguageColours() throws {
         for l in Language.all {

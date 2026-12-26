@@ -10,7 +10,6 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 ast-grep-core = "0.51.4"
 gix-imara-diff = "0.3"
-globset = "0.4"
 grep-matcher = "0.1"
 grep-regex = "0.1"
 grep-searcher = "0.1"

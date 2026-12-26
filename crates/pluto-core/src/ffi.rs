@@ -1,11 +1,9 @@
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::Path;
 
-use globset::GlobSet;
-
 use crate::{
     code,
-    files::{self, Files},
+    files::Files,
     search,
 };
 
@@ -64,24 +62,6 @@ unsafe extern "C" fn pluto_files_find(
 ) -> *mut c_char {
     let recent: Vec<String> = serde_json::from_str(unsafe { text(recent) }).unwrap_or_default();
     json(&unsafe { &*files }.find(unsafe { text(query) }, &recent, limit as usize))
-}
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn pluto_globs_new(patterns: *const c_char) -> *mut GlobSet {
-    let patterns: Vec<String> = serde_json::from_str(unsafe { text(patterns) }).unwrap_or_default();
-    Box::into_raw(Box::new(files::globs(&patterns)))
-}
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn pluto_globs_match(globs: *const GlobSet, path: *const c_char) -> bool {
-    unsafe { &*globs }.is_match(unsafe { text(path) })
-}
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn pluto_globs_free(globs: *mut GlobSet) {
-    if !globs.is_null() {
-        drop(unsafe { Box::from_raw(globs) })
-    }
 }
 
 #[unsafe(no_mangle)]

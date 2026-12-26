@@ -42,7 +42,7 @@ final class Server: @unchecked Sendable {
     private(set) var capabilities = JSON(nil)
     weak var owner: Intelligence?
     /// Files whose changes on disk the server asked about.
-    private(set) var watched: [String: Core.Globs] = [:]
+    private(set) var watched: [String: Globs] = [:]
     /// What it is busy with: title, details, percentage.
     private(set) var progress: [(token: String, title: String, percent: Int?)] = []
     private var process: ServerProcess?, next = 0, follows: [ObjectIdentifier: Follower] = [:]
@@ -299,7 +299,7 @@ final class Server: @unchecked Sendable {
                     ? .init(
                         r.registerOptions.watchers.list.compactMap { w in
                             w.globPattern.string ?? w.globPattern.pattern.string
-                        }) : nil
+                        }, .server) : nil
                 continue
             }
             let keys = [
