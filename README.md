@@ -5,7 +5,7 @@ A small, opinionated code editor for macOS, built for one person's daily use. Th
 - Rust, Go, TypeScript, TSX, JavaScript, Python, C, Swift, HTML, CSS, SCSS, SQL, Bash, Makefiles, Markdown, JSON, JSONC, TOML, YAML, LaTeX, Typst, diffs and Git’s own files
 - Completion, errors, renaming and formatting through language servers, which Pluto can install and keep up to date
 - Project search by text, regular expression, symbol or code pattern, with results you can edit in place
-- Live Markdown, and a preview for Typst
+- Live Markdown, and previews for Typst and SVG
 - A small web server for any folder of the project, for this Mac only
 - A terminal, tabs and splits, multiple cursors, and Zed's shortcuts
 
@@ -37,7 +37,7 @@ For a `pluto` command in the terminal, choose Pluto > Install “pluto” Comman
 
 | Folder | What is in it |
 | --- | --- |
-| `App` | The app: windows, editor, live Markdown, Typst preview, installing language servers and grammars |
+| `App` | The app: windows, editor, live Markdown, previews, installing language servers and grammars |
 | `Main` | The program that starts it |
 | `core` | The Rust core: search, comparing texts, talking to language servers |
 | `Packages/CodeEditTextView` | The text view, changed from the original for long lines and speed |

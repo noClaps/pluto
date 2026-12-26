@@ -104,6 +104,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 - Images show alt text as a centred grey caption that may contain inline Markdown. ⌘-click follows the links in it.
 - Markdown has no preview: live Markdown shows everything itself.
 - LaTeX: highlighting, language server and math features. No preview.
+- SVG: preview with the same shortcuts, drawn by WebKit as in a browser and redrawn as you type, saved or not. It has its own size, or gets smaller to fit, and ⌘+, ⌘−, ⌘0 and pinching zoom it. Light squares behind it show what is transparent. Animations play, but scripts don't run and nothing outside the file loads, so it needs no trust. While there is a mistake, the last good drawing stays, with the error above it.
 - Typst: preview as you type, as a tab (⇧⌘V) or split (⌥⌘V): one column of PDF pages, made by tinymist from what is typed, saved or not, and shown by macOS. White pages, fit to width; ⌘+, ⌘− and ⌘0 zoom the preview that has the focus. It uses the project's main file, set by right-clicking a file in the tree. When it does not compile, the last good pages stay, with the error above them. Export (⇧⌘E) through the `typst` command to PDF, SVG or PNG, with its options in the save dialog. Pictures are one file per page, numbered unless there is only one. HTML once stable. Warn if the two versions differ.
 
 ## Terminal

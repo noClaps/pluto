@@ -432,7 +432,7 @@ extension AppTests {
         w.window!.setFrame(.init(x: 100, y: 60, width: 1300, height: 900), display: true)
         let e = open("one.typ")
         w.showPreviewAside(nil)
-        let p = try XCTUnwrap(w.allPanes.last?.preview)
+        let p = try XCTUnwrap(w.allPanes.last?.preview as? TypstPreview)
         w.intelligence!.trust(true)
         defer { State.shared.trust(dir, false) }
         func text() -> String { p.pdf.document?.string ?? "" }

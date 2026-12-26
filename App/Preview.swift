@@ -1,22 +1,108 @@
 import AppKit
 import PDFKit
 
-/// The pages of a Typst document as they will be printed, as it is typed. tinymist makes them, and an error is shown above the last good ones.
-final class PreviewView: NSView, PDFViewDelegate {
-    let document: Document, pdf = Pages()
+/// What a file looks like, as it is typed. An error is shown above the last good look.
+class PreviewView: NSView {
+    let document: Document
     weak var pane: PaneView?
-    private weak var window_: ProjectWindow?
+    private(set) weak var window_: ProjectWindow?
     private let bar = FillView(NSColor.systemRed.withAlphaComponent(0.12)),
-        errorText = label("", size: 12, color: .labelColor), note = label("", size: 13), cover = Cover()
+        errorText = label("", size: 12, color: .labelColor), note = label("", size: 13)
+    private var place: Location?
+    var observers: [Any] = [], timer: Timer?
+    var title: String { "Preview \(document.name)" }
+    /// What gets the keys.
+    var focus: NSView { self }
+    static func can(_ d: Document) -> Bool { TypstPreview.shows(d) || SVGPreview.shows(d) }
+    static func make(_ d: Document, in w: ProjectWindow) -> PreviewView {
+        SVGPreview.shows(d) ? SVGPreview(d, in: w) : TypstPreview(d, in: w)
+    }
+
+    init(_ d: Document, in w: ProjectWindow) {
+        document = d
+        window_ = w
+        super.init(frame: .init(x: 0, y: 0, width: 600, height: 600))
+        fill(FillView(Theme.background))
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    deinit { stop() }
+    func shutDown() { stop() }
+    private func stop() {
+        timer?.invalidate()
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+    }
+    func serversChanged() {}
+    func mainChanged() {}
+    func showProblems() {}
+    /// Its pane becomes the active one when it is clicked.
+    func focused() {
+        DispatchQueue.main.async { [weak self] in
+            // The window may be gone by now.
+            if let self, let w = self.window_, let p = self.pane, p.tab?.view === self, w.activePane !== p {
+                w.focus(p)
+            }
+        }
+    }
+    /// Puts the content below the bar.
+    func build(_ content: NSView) {
+        let button = StatusItem(
+            [symbol("xmark.circle.fill", size: 12, color: .systemRed), errorText], tip: "Go to the Error"
+        ) { [weak self] in if let l = self?.place { self?.window_?.show(l) } }
+        errorText.lineBreakMode = .byTruncatingTail
+        errorText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        bar.bottomLine = true
+        bar.isHidden = true
+        bar.addSubview(button)
+        let s = NSStackView(views: [bar, content])
+        s.orientation = .vertical
+        s.spacing = 0
+        s.distribution = .fill
+        fill(s)
+        content.setContentHuggingPriority(.init(1), for: .vertical)
+        note.translatesAutoresizingMaskIntoConstraints = false
+        note.alignment = .center
+        note.maximumNumberOfLines = 3
+        addSubview(note)
+        NSLayoutConstraint.activate([
+            bar.heightAnchor.constraint(equalToConstant: 30), bar.widthAnchor.constraint(equalTo: s.widthAnchor),
+            content.widthAnchor.constraint(equalTo: s.widthAnchor),
+            button.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 8),
+            button.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            button.trailingAnchor.constraint(lessThanOrEqualTo: bar.trailingAnchor, constant: -8),
+            note.centerXAnchor.constraint(equalTo: centerXAnchor),
+            note.centerYAnchor.constraint(equalTo: centerYAnchor),
+            note.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -40),
+        ])
+    }
+    func say(_ s: String) {
+        note.stringValue = s
+        note.isHidden = s.isEmpty
+    }
+    /// What it says instead of showing something.
+    var message: String? { note.isHidden ? nil : note.stringValue }
+    /// Shows an error in the bar, which goes to its place.
+    func show(error: String?, at p: Location? = nil) {
+        place = p
+        bar.isHidden = error == nil
+        errorText.stringValue = error ?? ""
+    }
+    var error: String? { bar.isHidden ? nil : errorText.stringValue }
+}
+
+/// The pages of a Typst document as they will be printed. tinymist makes them.
+final class TypstPreview: PreviewView, PDFViewDelegate {
+    let pdf = Pages()
+    private let cover = Cover()
     private weak var server: Server?
-    private var place: Location?, observers: [Any] = [], timer: Timer?, uncover: Timer?, busy = false, again = false
+    private var uncover: Timer?, busy = false, again = false
     /// Which main file and server an answer was asked for.
     private var round = 0
     private var latest: Data?
     /// For tests: how often the pages were brought up to date.
     private(set) var updates = 0
-    var title: String { "Preview \(document.name)" }
-    static func can(_ d: Document) -> Bool { d.language?.id == "typst" }
+    override var focus: NSView { pdf }
+    static func shows(_ d: Document) -> Bool { d.language?.id == "typst" }
     /// The file whose pages are shown.
     var main: URL? { window_?.root.flatMap(State.shared.typstMain) ?? document.url }
 
@@ -68,29 +154,22 @@ final class PreviewView: NSView, PDFViewDelegate {
         }
     }
 
-    init(_ d: Document, in w: ProjectWindow) {
-        document = d
-        window_ = w
-        super.init(frame: .init(x: 0, y: 0, width: 600, height: 600))
-        fill(FillView(Theme.background))
+    override init(_ d: Document, in w: ProjectWindow) {
+        super.init(d, in: w)
         pdf.displayMode = .singlePageContinuous
         pdf.displaysPageBreaks = true
         pdf.backgroundColor = Theme.background
         pdf.autoScales = true
         pdf.delegate = self
         pdf.isHidden = true
-        pdf.onFocus = { [weak self] in
-            DispatchQueue.main.async {
-                // The window may be gone by now.
-                if let self, let w = self.window_, let p = self.pane, p.tab?.view === self, w.activePane !== p {
-                    w.focus(p)
-                }
-            }
-        }
+        pdf.onFocus = { [weak self] in self?.focused() }
         cover.pdf = pdf
         cover.isHidden = true
-        build()
-        func on(_ n: Notification.Name, _ f: @escaping (PreviewView, Notification) -> Void) {
+        let pages = NSView()
+        pages.fill(pdf)
+        pages.fill(cover)
+        build(pages)
+        func on(_ n: Notification.Name, _ f: @escaping (TypstPreview, Notification) -> Void) {
             observers.append(
                 NotificationCenter.default.addObserver(forName: n, object: nil, queue: nil) { [weak self] n in
                     if let self { f(self, n) }
@@ -108,56 +187,14 @@ final class PreviewView: NSView, PDFViewDelegate {
         serversChanged()
     }
     required init?(coder: NSCoder) { fatalError() }
-    deinit { shutDown() }
-    func shutDown() {
-        timer?.invalidate()
+    deinit { uncover?.invalidate() }
+    override func shutDown() {
+        super.shutDown()
         uncover?.invalidate()
-        observers.forEach(NotificationCenter.default.removeObserver)
-        observers = []
         server = nil
     }
-    private func build() {
-        let button = StatusItem(
-            [symbol("xmark.circle.fill", size: 12, color: .systemRed), errorText], tip: "Go to the Error"
-        ) { [weak self] in if let l = self?.place { self?.window_?.show(l) } }
-        errorText.lineBreakMode = .byTruncatingTail
-        errorText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        bar.bottomLine = true
-        bar.isHidden = true
-        bar.addSubview(button)
-        let pages = NSView()
-        pages.fill(pdf)
-        pages.fill(cover)
-        let s = NSStackView(views: [bar, pages])
-        s.orientation = .vertical
-        s.spacing = 0
-        s.distribution = .fill
-        fill(s)
-        pages.setContentHuggingPriority(.init(1), for: .vertical)
-        note.translatesAutoresizingMaskIntoConstraints = false
-        note.alignment = .center
-        note.maximumNumberOfLines = 3
-        addSubview(note)
-        NSLayoutConstraint.activate([
-            bar.heightAnchor.constraint(equalToConstant: 30), bar.widthAnchor.constraint(equalTo: s.widthAnchor),
-            pages.widthAnchor.constraint(equalTo: s.widthAnchor),
-            button.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 8),
-            button.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            button.trailingAnchor.constraint(lessThanOrEqualTo: bar.trailingAnchor, constant: -8),
-            note.centerXAnchor.constraint(equalTo: centerXAnchor),
-            note.centerYAnchor.constraint(equalTo: centerYAnchor),
-            note.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -40),
-        ])
-    }
-    private func say(_ s: String) {
-        note.stringValue = s
-        note.isHidden = s.isEmpty
-    }
-    /// What it says instead of showing pages.
-    var message: String? { note.isHidden ? nil : note.stringValue }
-
     /// Begins once tinymist runs, and again after it restarted.
-    func serversChanged() {
+    override func serversChanged() {
         guard let w = window_ else { return }
         showProblems()
         let isEmpty = pdf.document == nil
@@ -189,7 +226,7 @@ final class PreviewView: NSView, PDFViewDelegate {
         refresh(after: 0)
     }
     /// Another main file has other pages.
-    func mainChanged() {
+    override func mainChanged() {
         round += 1
         busy = false
         latest = nil
@@ -270,7 +307,7 @@ final class PreviewView: NSView, PDFViewDelegate {
     }
 
     // MARK: Errors
-    func showProblems() {
+    override func showProblems() {
         guard let w = window_ else { return }
         let all = w.intelligence?.problems ?? [:]
         let here = document.url
@@ -278,14 +315,9 @@ final class PreviewView: NSView, PDFViewDelegate {
             .sorted {
                 ($0.0 == here ? 0 : 1, $0.0.path, $0.1.start.line) < ($1.0 == here ? 0 : 1, $1.0.path, $1.1.start.line)
             }
-        bar.isHidden = errors.isEmpty
-        guard let (u, p) = errors.first else {
-            place = nil
-            return
-        }
-        place = .init(url: u, start: p.start, end: p.end)
-        errorText.stringValue =
-            "\(u.lastPathComponent):\(p.start.line + 1): \(p.message.split(separator: "\n").first ?? "")"
+        guard let (u, p) = errors.first else { return show(error: nil) }
+        show(
+            error: "\(u.lastPathComponent):\(p.start.line + 1): \(p.message.split(separator: "\n").first ?? "")",
+            at: .init(url: u, start: p.start, end: p.end))
     }
-    var error: String? { bar.isHidden ? nil : errorText.stringValue }
 }

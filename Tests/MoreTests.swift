@@ -514,7 +514,7 @@ extension AppTests {
         Toolbox.shared.usePath(dir.appending(path: "bin").path + ":/usr/bin:/bin")
         let e = open("one.typ")
         w.showPreviewAside(nil)
-        let p = try XCTUnwrap(w.allPanes.last?.preview)
+        let p = try XCTUnwrap(w.allPanes.last?.preview as? TypstPreview)
         XCTAssertTrue(w.activePane.editor === e, "the code keeps the focus")
         XCTAssertEqual(p.message, "Trust this project to preview Typst.")
         w.intelligence!.trust(true)
@@ -570,8 +570,8 @@ extension AppTests {
         w.setTypstMain(nil)
         XCTAssertEqual(w.typstTarget?.lastPathComponent, "one.typ")
     }
-    /// Both previews are for Typst alone: live Markdown shows everything itself.
-    func testPreviewIsForTypst() throws {
+    /// Live Markdown shows everything itself.
+    func testPreviewIsNotForMarkdown() throws {
         try write("one.typ", "= One\n")
         func can(_ s: Selector) -> Bool { w.validateMenuItem(.init(title: "", action: s, keyEquivalent: "")) }
         for n in ["notes.md", "src/main.rs"] {

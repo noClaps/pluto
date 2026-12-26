@@ -239,7 +239,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         activePane.insert(Tab(list))
         if let m = list.excerpts.allMatches.first { e.reveal(.init(location: m.location, length: 0)) }
     }
-    /// Opens the preview of the active Typst file, or goes to it when it is already open.
+    /// Opens the preview of the active Typst or SVG file, or goes to it when it is already open.
     @objc func showPreview(_ s: Any?) { openPreview(aside: false) }
     @objc func showPreviewAside(_ s: Any?) { openPreview(aside: true) }
     private func openPreview(aside: Bool) {
@@ -255,7 +255,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
                 return
             }
         }
-        let v = PreviewView(d, in: self)
+        let v = PreviewView.make(d, in: self)
         if aside {
             split(from, .maxXEdge).insert(Tab(v), focus: false)
             focus(from)
@@ -403,7 +403,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         if let s = p.tab?.view as? SearchView, s.field.stringValue.isEmpty {
             window?.makeFirstResponder(s.field)
         } else {
-            window?.makeFirstResponder(p.editor?.textView ?? p.hex?.textView ?? p.preview?.pdf ?? p)
+            window?.makeFirstResponder(p.editor?.textView ?? p.hex?.textView ?? p.preview?.focus ?? p)
         }
         tabChanged(p)
     }
@@ -1111,7 +1111,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         let t: Tab
         if s.preview ?? false {
             guard let p = s.path, let d = try? Document.at(URL(filePath: p)), PreviewView.can(d) else { return nil }
-            t = Tab(PreviewView(d, in: self))
+            t = Tab(PreviewView.make(d, in: self))
         } else if let p = s.path {
             let u = URL(filePath: p)
             guard FileManager.default.fileExists(atPath: p) else { return nil }

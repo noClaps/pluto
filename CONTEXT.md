@@ -49,11 +49,11 @@ Everything Pluto knows about one kind of file: its extensions, grammar, queries,
 _Avoid_: Language extension, language plugin, file type
 
 **Preview**:
-The pages of a Typst file, shown in its own tab as they will be printed.
+What a Typst or SVG file looks like, shown in its own tab: pages as they will be printed, or the drawing.
 _Avoid_: Output, render
 
 **Live Markdown**:
-Editing a Markdown file with its formatting shown in place, where syntax appears only around the cursor. Distinct from a preview, which is separate, read-only and only for Typst.
+Editing a Markdown file with its formatting shown in place, where syntax appears only around the cursor. Distinct from a preview, which is separate, read-only and only for Typst and SVG.
 _Avoid_: Live preview, WYSIWYG
 
 **Main file**:
