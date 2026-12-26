@@ -28,6 +28,10 @@ final class State {
     static let folder =
         ProcessInfo.processInfo.environment["PLUTO_STATE"].map { URL(filePath: $0) }
         ?? URL.applicationSupportDirectory.appending(path: "Pluto")
+    /// Of crashes and of language servers. Console shows this folder too.
+    static let logs =
+        ProcessInfo.processInfo.environment["PLUTO_STATE"].map { URL(filePath: $0).appending(path: "logs") }
+        ?? URL.libraryDirectory.appending(path: "Logs/Pluto")
     private var file = File(), pending = false
     private var url: URL { Self.folder.appending(path: "state.json") }
     private init() {

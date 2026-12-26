@@ -12,7 +12,15 @@ app=build/Pluto.app
 # Nothing that an earlier version brought along may stay.
 /bin/rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-strip -o "$app/Contents/MacOS/Pluto" "$(swift build -c release --show-bin-path)/Pluto"
+program=$(swift build -c release --show-bin-path)/Pluto
+strip -o "$app/Contents/MacOS/Pluto" "$program"
+# What scripts/crash.sh needs to name the lines a crash went through, for the last builds. Its warnings are about parts
+# that the optimizer removed.
+symbols=build/symbols/$(dwarfdump --uuid "$program" | awk '{ print $2 }').dSYM
+mkdir -p build/symbols
+dsymutil "$program" -o "$symbols" 2>/dev/null
+touch "$symbols"
+ls -dt build/symbols/*.dSYM | tail -n +11 | while read -r old; do /bin/rm -rf "$old"; done
 rsync -a --delete --exclude sources.json build/icons Resources/math Resources/terminal Resources/pluto Resources/emmet.js Resources/emmet-LICENSE "$app/Contents/Resources/"
 cp -R .build/release/SwaTex_SwaTexRender.bundle "$app/Contents/Resources/"
 xcrun actool Resources/Pluto.icon --compile "$app/Contents/Resources" --platform macosx --minimum-deployment-target 27.0 --app-icon Pluto --output-partial-info-plist build/icon.plist >/dev/null

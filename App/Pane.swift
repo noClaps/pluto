@@ -157,6 +157,7 @@ final class PaneView: NSView {
     }
     func select(_ i: Int, focus: Bool = true) {
         guard tabs.indices.contains(i) else { return }
+        CrashLog.step("tab", tabs[i].url?.path ?? tabs[i].name)
         if i != active || tabs[i].view.superview == nil {
             if let old = tab, old !== tabs[i] { window_.autosave(old) }
             body.subviews.forEach { $0.removeFromSuperview() }
@@ -186,6 +187,7 @@ final class PaneView: NSView {
     func close(_ i: Int) {
         guard tabs.indices.contains(i) else { return }
         let t = tabs[i]
+        CrashLog.step("close tab", t.url?.path ?? t.name)
         let shared =
             t.document.map { d in window_.allPanes.flatMap(\.tabs).filter { $0.document === d }.count > 1 } ?? false
         if t.isDirty, !shared, !window_.settle(t) { return }

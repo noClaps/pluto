@@ -157,6 +157,13 @@ A file whose name does not say its language gets it from the program after `#!` 
 
 To try the servers Pluto downloads: run `testDownloading`, then the `testOwn…` tests, with `PLUTO_DOWNLOADS` set to an empty folder and `PLUTO_KINDS` naming the servers.
 
+## Logs
+
+- In `~/Library/Logs/Pluto`: one per crash, of which the last 20 stay, and one per language server from its last start. Nothing is sent anywhere.
+- A crash log has the reason, the last 200 steps (commands, clicks, tabs, windows and servers, with where the selections were) and the calls that led there. File paths are in it, but what is typed is not. The steps are only kept in memory until something goes wrong. macOS still makes its own report.
+- Exceptions that macOS catches, so that Pluto goes on, are logged the same way.
+- `scripts/crash.sh` shows the newest one with lines of the source. `scripts/build-app.sh` keeps the symbols of the last ten builds in `build/symbols` for it.
+
 ## Build order
 
 1. Text prototype (ADR-0003). Done: a fork of CodeEditTextView.

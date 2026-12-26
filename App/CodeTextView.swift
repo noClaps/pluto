@@ -90,11 +90,24 @@ final class CodeTextView: TextView {
             type(string, replacementRange)
             return
         }
+        // Never what is typed.
+        CrashLog.step("typing", state)
         if a.willType(s) { return }
         type(string, replacementRange)
         if s.count == 1 { a.typed(s) }
     }
-    override func doCommand(by s: Selector) { if !(editor?.assist.handle(s) ?? false) { super.doCommand(by: s) } }
+    override func doCommand(by s: Selector) {
+        CrashLog.step(NSStringFromSelector(s), state)
+        if !(editor?.assist.handle(s) ?? false) { super.doCommand(by: s) }
+    }
+    /// Where the selections are, for the log of a crash.
+    private var state: String {
+        let all = selectionManager.textSelections
+        let some = all.prefix(3).map { s in
+            "\(s.range.location)+\(s.range.length)" + (s.pivot.map { " from \($0)" } ?? "")
+        }
+        return "at \(some.joined(separator: ", "))\(all.count > 3 ? " and \(all.count - 3) more" : "") of \(textStorage.length)"
+    }
     private func type(_ string: Any, _ replacementRange: NSRange) {
         guard replacementRange.location == NSNotFound, !hasMarkedText(), isEditable,
             let s = (string as? String) ?? (string as? NSAttributedString)?.string, s.count == 1,

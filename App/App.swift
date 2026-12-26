@@ -4,7 +4,8 @@ public func run() {
     if CommandLine.arguments.dropFirst().first == "--cli" {
         exit(Command.run(Array(CommandLine.arguments.dropFirst(2))))
     }
-    let app = NSApplication.shared
+    CrashLog.start()
+    let app = PlutoApplication.shared
     app.setActivationPolicy(.regular)
     app.delegate = AppDelegate.shared
     AppDelegate.shared.buildMenus()

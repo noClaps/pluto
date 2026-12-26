@@ -43,6 +43,7 @@ For a `pluto` command in the terminal, choose Pluto > Install “pluto” Comman
 | `Packages/CodeEditTextView` | The text view, changed from the original for long lines and speed |
 | `languages.json` | Every language: its files, grammar, queries, icon and servers |
 | `LanguageList`, `LanguageTool`, `Plugins` | What reads that file, for the app and while building |
+| `CrashLog`, `CrashTest` | What writes a log when Pluto crashes, and a program that crashes for its tests |
 | `Resources` | The app icon, the terminal's files, and the names of math commands |
 | `Tests` | The app's tests, which run without showing windows |
 
@@ -50,6 +51,8 @@ For a `pluto` command in the terminal, choose Pluto > Install “pluto” Comman
 
 - Every push and pull request is tested.
 - Every Monday `scripts/update-languages.py` looks for newer commits of what `languages.json` names. Only what passes the tests is committed.
+
+When Pluto crashes, it leaves a log in `~/Library/Logs/Pluto`. `scripts/crash.sh` shows the newest one with the lines of the source it went through, as long as `build/symbols` still has that build (the last ten).
 
 To add a language, add an entry to `languages.json`. [docs/adding-a-language.md](docs/adding-a-language.md) explains the fields.
 

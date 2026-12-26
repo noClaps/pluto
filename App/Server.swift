@@ -60,7 +60,8 @@ final class Server {
         let k = kind
         root = r
         owner = o
-        let logs = State.folder.appending(path: "logs")
+        CrashLog.step("server started", "\(k.id) in \(r.path)")
+        let logs = State.logs
         try? FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
         let launch: [String: Any] = [
             "program": command[0], "args": Array(command.dropFirst()), "folder": r.path, "path": path,
@@ -113,6 +114,7 @@ final class Server {
     private func ended() {
         guard phase != .gone else { return }
         phase = .gone
+        CrashLog.step("server ended", kind.id)
         progress = []
         free()
         let w = lock.withLock {

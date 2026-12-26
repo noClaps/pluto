@@ -128,6 +128,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     init(root r: URL?, state: State.WindowState? = nil) {
         root = r?.standardizedFileURL.resolvingSymlinksInPath()
         super.init()
+        CrashLog.step("window", root?.path ?? "without a folder")
         recentPaths = state?.recent ?? []
         intelligence = root.map { Intelligence(self, root: $0) }
         top = RootVC(split, content, sidebar: root != nil)
@@ -1222,6 +1223,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     var busyTerminals: [TerminalView] { hasTerminal ? terminal.all.filter(\.isBusy) : [] }
     func windowWillClose(_ n: Notification) {
         ready = false
+        CrashLog.step("close window", root?.path)
         if hasTerminal { terminal.shutDown() }
         settingsObserver.map(NotificationCenter.default.removeObserver)
         intelligence?.stop()

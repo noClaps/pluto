@@ -18,6 +18,9 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]),
         .plugin(name: "EmbedLanguages", capability: .buildTool(), dependencies: ["LanguageTool"]),
         .systemLibrary(name: "PlutoCore", path: "core/include"),
+        .target(name: "CrashLog", path: "CrashLog"),
+        // Crashes on purpose, for the tests.
+        .executableTarget(name: "CrashTest", dependencies: ["CrashLog"], path: "CrashTest"),
         // Ghostty as built by libghostty-spm 2.2.2026121401. The checksum pins it.
         .binaryTarget(
             name: "libghostty",
@@ -27,7 +30,7 @@ let package = Package(
         .target(
             name: "PlutoApp",
             dependencies: [
-                "TreeSitter", "LanguageList", "PlutoCore", "CodeEditTextView", "libghostty",
+                "TreeSitter", "LanguageList", "PlutoCore", "CrashLog", "CodeEditTextView", "libghostty",
                 .product(name: "SwaTexRender", package: "SwaTex"),
             ],
             path: "App",
@@ -41,7 +44,7 @@ let package = Package(
         .executableTarget(
             name: "Pluto", dependencies: ["PlutoApp"], path: "Main", swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(
-            name: "PlutoTests", dependencies: ["PlutoApp", .product(name: "SwaTexRender", package: "SwaTex")],
+            name: "PlutoTests", dependencies: ["PlutoApp", "CrashTest", .product(name: "SwaTexRender", package: "SwaTex")],
             path: "Tests",
             swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
