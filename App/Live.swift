@@ -582,8 +582,6 @@ extension Syntax {
                 }
             }
             switch n.type {
-            case "strong_emphasis": item = .init(kind: .strong, range: r, hidden: delimiters("emphasis_delimiter"))
-            case "emphasis": item = .init(kind: .emphasis, range: r, hidden: delimiters("emphasis_delimiter"))
             case "strikethrough":
                 // The grammar reads "~~a~~" as one inside another.
                 let k =
@@ -681,6 +679,10 @@ extension Syntax {
             let table = tables.contains { $0.location <= at && at < $0.upperBound }
             tags = []
             inline(ts_tree_root_node(tree), table, nil)
+            for e in emphasis(ts_tree_root_node(tree), text)
+            where e.range.location <= range.upperBound && e.range.upperBound >= range.location {
+                out.append(.init(kind: e.isStrong ? .strong : .emphasis, range: e.range, hidden: e.marks, table: table))
+            }
             let missed = missedTags(ts_tree_root_node(tree), in: range, text)
             if !missed.isEmpty {
                 tags += missed.compactMap { r in HTMLTag(text.substring(with: r)).map { ($0, r) } }

@@ -368,6 +368,7 @@ final class Syntax {
             start_point: point(from), old_end_point: point(to), new_end_point: point(now))
         ts_tree_edit(tree, &e)
         edits += 1
+        emphases = [:]
         for i in inners.indices where range.location <= inners[i].ranges.last!.upperBound {
             ts_tree_edit(inners[i].tree, &e)
             if range.upperBound >= inners[i].ranges[0].location { inners[i].isStale = true }
@@ -423,9 +424,12 @@ final class Syntax {
     static let longEmbedded = 8000
     private var edits = 0
     private(set) var parsingInner = false
+    /// What was found in the trees of paragraphs, for as long as they stay the same.
+    var emphases: [OpaquePointer: [Emphasis]] = [:]
     private var inners: [Inner] = [], old: [OpaquePointer] = []
     /// Lets go of what is no longer needed. Not while a tree is being walked.
     func tidy() {
+        if !old.isEmpty || inners.count > 300 { emphases = [:] }
         old.forEach { ts_tree_delete($0) }
         old = []
         if inners.count > 300 {
@@ -577,11 +581,15 @@ final class Syntax {
             if isProse, let q = Self.query(language, "symbols") {
                 for m in q.matches(root, in: range, of: text) {
                     for c in m.captures {
+                        if c.node.type == "emphasis_delimiter", c.node.parent?.type != "strikethrough" { continue }
                         var r = c.node.range
                         if q.names[c.name] == "symbol.first" { r.length = 1 }
                         paint(r, Theme.symbol)
                     }
                 }
+            }
+            if language.id == "markdown_inline" {
+                for e in emphasis(root, text) { e.marks.forEach { paint($0, Theme.symbol) } }
             }
         }
         guard depth < 3 else { return }

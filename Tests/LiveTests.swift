@@ -112,6 +112,44 @@ extension AppTests {
         e.document.language = Language.named("markdown")
         XCTAssertTrue(spin { !mono("prose") && mono("code") })
     }
+    /// Italic and bold where Markdown means them, also where its grammar does not see them.
+    func testEmphasis() throws {
+        // Each with what is hidden of it, and what is italic (i), bold (b) or both (x).
+        let all: [(String, String)] = [
+            ("_Updated: 2023-01-31_", " iiiiiiiiiiiiiiiiiii "), ("__2023__", "  bbbb  "), ("*2023* _2_", " iiii   i "),
+            ("“_one_”", "  iii  "), ("—_one_—", "  iii  "), ("_one_’s", " iii   "), ("**“a”**b", "--------"),
+            ("a_b_c 1_2_3", "-----------"), ("***a***", "   x   "), ("**a *b***", "  bbx   "), ("*a **b***", " iix   "),
+            ("_a `b_` c_", " iiiiiiii "), ("[_a](b) c_", ""), ("_a\\_b_", " iiii "), ("x * a * b", ""),
+        ]
+        try write("e.md", "top\n\n" + all.map(\.0).joined(separator: "\n\n") + "\n\n> _a\n> 1_\n\nend\n")
+        let e = open("e.md")
+        XCTAssertTrue(spin { self.fontAt(e, "Updated").fontDescriptor.symbolicTraits.contains(.italic) })
+        for (s, looks) in all where looks.count == s.utf16.count {
+            let r = e.document.text.range(of: "\n\n" + s + "\n\n")
+            for (i, l) in looks.enumerated() where l != " " {
+                let f = e.document.storage.attribute(.font, at: r.location + 2 + i, effectiveRange: nil) as! NSFont
+                let t = f.fontDescriptor.symbolicTraits
+                XCTAssertEqual(t.contains(.italic), l == "i" || l == "x", "\(s) at \(i)")
+                XCTAssertEqual(t.contains(.bold), l == "b" || l == "x", "\(s) at \(i)")
+            }
+        }
+        for s in ["a](b)", "* a *", "a_b_c"] {
+            XCTAssertFalse(fontAt(e, s).fontDescriptor.symbolicTraits.contains(.italic), s)
+        }
+        let quote = e.document.text.range(of: "> 1_").location + 2
+        XCTAssertTrue(
+            (e.document.storage.attribute(.font, at: quote, effectiveRange: nil) as! NSFont).fontDescriptor
+                .symbolicTraits.contains(.italic), "over two lines of a quote")
+        // The marks are hidden, and dimmed where they show.
+        let r = e.document.text.range(of: "31_")
+        XCTAssertTrue(marks(e).contains { $0.mark.key == "hidden" && $0.range == .init(location: r.upperBound - 1, length: 1) })
+        let c = try XCTUnwrap(e.document.colours(in: r))
+        XCTAssertEqual(c.map(\.0), [.init(location: r.upperBound - 1, length: 1)])
+        // While typing.
+        put(e, "end")
+        type(e.textView, "_in 2023_ ")
+        XCTAssertTrue(spin { self.fontAt(e, "in 2023").fontDescriptor.symbolicTraits.contains(.italic) })
+    }
     func testLiveMarkdown() throws {
         try picture("pic.png")
         try write("notes.md", Self.lively)
