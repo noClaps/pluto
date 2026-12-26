@@ -36,7 +36,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 ## Editing
 
 - Conventional editing with Zed's shortcuts, including its multiple-cursor set (⌘D, ⇧⌘L, ⌥-click, ⌥⌘↑/↓). ⌃⌘→ and ⌃⌘← (or ⌃⇧→ and ⌃⇧←) expand the selection to the syntax around it and shrink it again; ⌃⌘↓ and ⌃⌘↑ select the next and previous sibling.
-- Holding an arrow key repeats it every 30 ms after 225 ms, the fastest macOS can be set to, whatever it is set to.
+- A held key repeats as fast as macOS is set to repeat it.
 - Cursor: 2 pt accent bar that glides on every move, travels steadily while a key repeats, sticks to the pointer while dragging, and blinks only at rest. Dragging always selects. Selections have rounded corners.
 - Gutter: git bar, line number, then a fold arrow on hover. Deleted lines are a red triangle.
 - Highlights the current line, matching bracket, and other uses of the symbol or selected word. Faint indent guides; spaces and tabs shown only inside a selection. No ruler or coloured brackets in code.

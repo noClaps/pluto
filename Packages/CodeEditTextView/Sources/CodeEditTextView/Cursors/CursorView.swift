@@ -11,8 +11,6 @@ import AppKit
 open class CursorView: NSView {
     /// Time constant of a single move: the cursor covers 95% of the distance in three of these.
     public static var glide: TimeInterval = 0.015
-    /// How often the held key repeats, if not as often as macOS repeats it.
-    public static var repeatInterval: TimeInterval?
 
     public var color: NSColor {
         didSet { needsDisplay = true }
@@ -61,7 +59,7 @@ open class CursorView: NSView {
         }
         let origin = frame.origin
         speed = repeating
-            ? hypot(target.x - origin.x, target.y - origin.y) / CGFloat(max(Self.repeatInterval ?? NSEvent.keyRepeatInterval, 0.01) * 1.1)
+            ? hypot(target.x - origin.x, target.y - origin.y) / CGFloat(max(NSEvent.keyRepeatInterval, 0.01) * 1.1)
             : nil
         if link == nil {
             last = 0

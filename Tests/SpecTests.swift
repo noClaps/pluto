@@ -446,73 +446,24 @@ extension AppTests {
     }
 }
 extension AppTests {
-    /// A held arrow key moves faster than the Mac repeats keys, and stops when it's let go, even if nobody says so.
+    /// A held arrow key moves once for each time the Mac repeats it, and never by itself.
     func testHoldingAnArrowKey() throws {
-        let v = try rust("|" + String(repeating: "x", count: 2000))
+        let v = try rust("|" + String(repeating: "x", count: 100))
         w.window!.makeFirstResponder(v)
-        _ = spin(1) { false }
         func at() -> Int { v.selectionManager.textSelections[0].range.location }
-        func send(
-            _ t: NSEvent.EventType, again: Bool = false, _ c: String = "\u{F703}", _ code: UInt16 = 124,
-            _ f: NSEvent.ModifierFlags = []
-        ) {
-            let e = NSEvent.keyEvent(
-                with: t, location: .zero, modifierFlags: f, timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: w.window!.windowNumber, context: nil, characters: c, charactersIgnoringModifiers: c,
-                isARepeat: again, keyCode: code)!
-            t == .keyUp ? v.keyUp(with: e) : v.keyDown(with: e)
+        func press(again: Bool) {
+            v.keyDown(
+                with: NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.window!.windowNumber, context: nil,
+                    characters: "\u{F703}", charactersIgnoringModifiers: "\u{F703}", isARepeat: again, keyCode: 124)!)
         }
-        // macOS holds timers back in a program that isn't in front.
-        let awake = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiated, .latencyCritical], reason: "timing")
-        defer { ProcessInfo.processInfo.endActivity(awake) }
-        let own = NSEvent.keyRepeatInterval
-        guard own > KeyRepeat.interval, NSEvent.keyRepeatDelay >= 0.4 else {
-            throw XCTSkip("this Mac repeats keys as fast already")
-        }
-        var ticks = 0
-        let probe = Date()
-        let clock = Timer.scheduledTimer(withTimeInterval: KeyRepeat.interval, repeats: true) { _ in ticks += 1 }
-        _ = spin(1) { ticks >= 10 }
-        clock.invalidate()
-        guard Date().timeIntervalSince(probe) < 15 * KeyRepeat.interval else {
-            throw XCTSkip("timers run late on this Mac")
-        }
-        send(.keyDown)
+        press(again: false)
         XCTAssertEqual(at(), 1)
-        _ = spin(0.15) { false }
-        XCTAssertEqual(at(), 1, "not yet")
-        let before = Date()
-        XCTAssertTrue(spin(1) { at() >= 6 })
-        XCTAssertLessThan(
-            Date().timeIntervalSince(before), NSEvent.keyRepeatDelay - 0.15 + 4 * own,
-            "no faster than the Mac's own repeats")
-        let held = at()
-        send(.keyDown, again: true)
-        XCTAssertEqual(at(), held, "the Mac's own repeats don't count twice")
-        send(.keyUp)
-        let end = at()
-        _ = spin(0.3) { false }
-        XCTAssertEqual(at(), end)
-        send(.keyDown)
-        _ = spin(0.3) { false }
-        send(.keyDown, "y", 16)
-        let typed = at()
-        _ = spin(0.2) { false }
-        XCTAssertEqual(at(), typed, "another key ends it")
-        send(.keyUp, "y", 16)
-        send(.keyDown)
-        _ = spin(NSEvent.keyRepeatDelay + 3 * own + 0.2) { false }
-        let lost = at()
-        _ = spin(0.3) { false }
-        XCTAssertEqual(at(), lost, "a lost key-up")
-        let a = at()
-        send(.keyDown, "\u{F703}", 124, .shift)
-        _ = spin(0.35) { false }
-        send(.keyUp)
-        let r = v.selectionManager.textSelections[0].range
-        XCTAssertEqual(r.location, a)
-        XCTAssertGreaterThan(r.length, 2)
+        _ = spin(NSEvent.keyRepeatDelay + 0.2) { false }
+        XCTAssertEqual(at(), 1, "only the Mac repeats it")
+        for _ in 0..<5 { press(again: true) }
+        XCTAssertEqual(at(), 6)
     }
     /// Lines longer than the pane can be scrolled to, as far as the longest one goes.
     func testScrollingSideways() throws {

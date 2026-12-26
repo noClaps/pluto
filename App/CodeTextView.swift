@@ -929,17 +929,7 @@ final class CodeTextView: TextView {
         editor?.assist.pointerLeft()
         editor?.changes.pointer = nil
     }
-    private lazy var held: KeyRepeat = .init { [unowned self] in
-        if window?.firstResponder === self { again($0) } else { held.stop() }
-    }
-    private func again(_ e: NSEvent) { super.keyDown(with: e) }
-    override func keyDown(with e: NSEvent) { if !held.pressed(e) { super.keyDown(with: e) } }
-    override func keyUp(with e: NSEvent) {
-        held.stop()
-        super.keyUp(with: e)
-    }
     override func flagsChanged(with e: NSEvent) {
-        held.stop()
         super.flagsChanged(with: e)
         if let w = window { follow(convert(w.mouseLocationOutsideOfEventStream, from: nil), e.modifierFlags) }
     }
