@@ -159,7 +159,17 @@ final class WebServer {
             return reply(c, "404 Not Found", isHead: isHead)
         }
         var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder) else {
+        let exists = FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder)
+        // `/about` is about.html, unless there is a file of that name or a folder with a page of its own.
+        if !exists || isFolder.boolValue, !path.hasSuffix("/"), let last = parts.last,
+            !FileManager.default.fileExists(atPath: file.appending(path: "index.html").path),
+            let page = inside(
+                parts.dropLast().reduce(served) { $0.appending(path: String($1)) }.appending(path: last + ".html")),
+            (try? page.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile ?? false
+        {
+            return send(c, page, headers["range"], isHead)
+        }
+        guard exists else {
             return reply(c, "404 Not Found", isHead: isHead)
         }
         if isFolder.boolValue {

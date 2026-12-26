@@ -80,6 +80,25 @@ extension AppTests {
         check(try get("//sub"), "Location: /sub/\r\n")
         check(try get("/sub/"), "200 OK", "href=\"./x%26y.js\">x&amp;y.js</a>", "href=\"../\"")
         check(try get("/sub/x%26y.js"), "text/javascript")
+        // Pages without their extension.
+        for f in ["both", "blog"] {
+            try FileManager.default.createDirectory(
+                at: site.appending(path: f), withIntermediateDirectories: true)
+            try write("site/\(f).html", "page \(f)")
+        }
+        try write("site/both/index.html", "folder both")
+        try write("site/blog/a post.html", "the post")
+        try write("site/LICENSE.html", "not this")
+        try FileManager.default.createSymbolicLink(at: site.appending(path: "away.html"), withDestinationURL: away)
+        check(try get("/blog?x"), "200 OK", "text/html; charset=utf-8", "page blog")
+        check(try get("/blog.html"), "200 OK", "page blog")
+        check(try get("/blog/"), "200 OK", "href=\"./a%20post.html\"")
+        check(try get("/blog/a%20post"), "200 OK", "the post")
+        check(try get("/both"), "301 Moved", "Location: /both/\r\n")
+        check(try get("/both/"), "folder both")
+        check(try get("/LICENSE"), "\r\n\r\ntext")
+        check(try get("/index"), "200 OK", "<h1>é</h1>")
+        for p in ["/away", "/blog/a%20post/", "/blog/none"] { check(try get(p), "404 Not Found") }
         // Parts of a file.
         check(try get("/a%20b.txt", "-r", "2-4"), "206 Partial", "bytes 2-4/10", "\r\n\r\n234")
         check(try get("/a%20b.txt", "-r", "-3"), "206 Partial", "\r\n\r\n789")
