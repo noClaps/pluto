@@ -43,7 +43,7 @@ enum Theme {
     static let function = dyn(0x326D74, 0x67B7A4)
     static let attribute = dyn(0x815F03, 0xBF8555)
     static let preprocessor = dyn(0x643820, 0xFD8F3F)
-    static let link = dyn(0x0E0EFF, 0x5482FF)
+    static let link = dyn(0x0E0EFF, 0x8AB4FF)
     /// Behind lines that were added or deleted, and behind the words in them that are different.
     static let added = NSColor.systemGreen.withAlphaComponent(0.14), deleted = NSColor.systemRed.withAlphaComponent(0.14)
     static let addedWord = NSColor.systemGreen.withAlphaComponent(0.28)
