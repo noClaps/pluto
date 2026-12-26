@@ -1573,6 +1573,19 @@ final class AppTests: XCTestCase {
             Markup.markdown("One\ntwo.\n\nThree\n- a\n  b\n- c\n```\nx\ny\n```\n# H\nend  \nlast").string,
             "One two.\n\nThree\n•  a b\n•  c\nx\ny\n\nH\nend\nlast")
     }
+    func testPicturesInDocumentation() throws {
+        let svg = #"<svg width="18" height="10" xmlns="http://www.w3.org/2000/svg"><path d="M0 0H18V10H0Z"/></svg>"#
+        let u = "data:image/svg+xml;base64," + Data(svg.utf8).base64EncodedString()
+        let s = Markup.markdown("![Baseline icon](\(u)) _Widely available_")
+        XCTAssertEqual(s.string, "\u{FFFC} Widely available")
+        let a = try XCTUnwrap(s.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment)
+        XCTAssertEqual(a.bounds.size, .init(width: 18, height: 10))
+        XCTAssertEqual(a.image?.accessibilityDescription, "Baseline icon")
+        for u in ["https://example.invalid/a.png", "file:///a.png", "data:image/png;base64,AAAA"] {
+            let s = Markup.markdown("![alt](\(u)) text")
+            XCTAssertEqual(s.string, "alt text", "nothing is loaded from elsewhere")
+        }
+    }
     func testFuzzy() {
         func order(_ t: String, _ n: [String]) -> [String] {
             n.compactMap { x in Fuzzy.match(t, x).map { (x, $0.score) } }.sorted { $0.1 > $1.1 }.map(\.0)

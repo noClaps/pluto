@@ -11,7 +11,7 @@ enum Settings {
         var values: [String: Any] { options.flatMap { JSON(data: Data($0.utf8)).raw as? [String: Any] } ?? [:] }
     }
     struct Values: Equatable {
-        var theme = Appearance.system, fontSize: CGFloat = 13, inlayHints = false, updateGrammars = true,
+        var theme = Appearance.system, fontSize: CGFloat = 14, inlayHints = false, updateGrammars = true,
             languages: [String: ForLanguage] = [:], servers: [String: ForServer] = [:]
     }
     struct Mistake: Error, Equatable { let text: String }

@@ -89,7 +89,7 @@ extension AppTests {
         for t in ["span", "x^2", "indented", "fenced", "cell", "| 1"] { XCTAssertTrue(mono(t), t) }
         for t in ["Head", "prose", "in it", "last", "שלום"] { XCTAssertFalse(mono(t), t) }
         XCTAssertEqual(fontAt(e, "prose").familyName, NSFont.systemFont(ofSize: 13).familyName)
-        XCTAssertEqual(fontAt(e, "span").pointSize, (13 * 1.6).rounded())
+        XCTAssertEqual(fontAt(e, "span").pointSize, (Settings.fontSize * 1.6).rounded())
         type(v, "typed ")
         XCTAssertFalse(mono("typed"))
         put(e, "fenced")
@@ -125,8 +125,8 @@ extension AppTests {
         XCTAssertTrue(hidden(e).contains("](src/main.rs)"))
         XCTAssertTrue(hidden(e).contains("\\"))
         XCTAssertEqual(hidden(e).filter { $0 == "**" }.count, 4, "not in the table or the code")
-        XCTAssertEqual(fontAt(e, "Notes").pointSize, (13 * 1.6).rounded())
-        XCTAssertEqual(fontAt(e, "Underlined").pointSize, (13 * 1.4).rounded())
+        XCTAssertEqual(fontAt(e, "Notes").pointSize, (Settings.fontSize * 1.6).rounded())
+        XCTAssertEqual(fontAt(e, "Underlined").pointSize, (Settings.fontSize * 1.4).rounded())
         XCTAssertTrue(fontAt(e, "bold").fontDescriptor.symbolicTraits.contains(.bold))
         XCTAssertTrue(fontAt(e, "slanted").fontDescriptor.symbolicTraits.contains(.italic))
         XCTAssertFalse(fontAt(e, "Some").fontDescriptor.symbolicTraits.contains(.bold))
@@ -158,7 +158,7 @@ extension AppTests {
         XCTAssertGreaterThan(height("![A"), 115)
         XCTAssertGreaterThan(height("Notes"), 25)
         XCTAssertGreaterThan(height("An icon"), 90)
-        XCTAssertEqual(height("Some"), 19, accuracy: 0.6)
+        XCTAssertEqual(height("Some"), 20, accuracy: 0.6)
         // Typing, and taking it back.
         put(e, " text with")
         type(v, " and **new**")
@@ -232,7 +232,7 @@ extension AppTests {
         XCTAssertEqual(hidden(two).count, 3)
         w.toggleLive(nil)
         XCTAssertEqual(marks(e).count + marks(two).count, 0)
-        XCTAssertEqual(fontAt(e, "One").pointSize, 13)
+        XCTAssertEqual(fontAt(e, "One").pointSize, 14)
         XCTAssertNil(
             e.document.storage.attribute(
                 .strikethroughStyle, at: e.document.text.range(of: "c~~").location, effectiveRange: nil))
@@ -241,10 +241,10 @@ extension AppTests {
         XCTAssertEqual(w.state.panes.children?.first?.tabs?.first?.source, true)
         w.toggleLive(nil)
         XCTAssertEqual(hidden(two).count, 3)
-        XCTAssertEqual(fontAt(e, "One").pointSize, 21)
+        XCTAssertEqual(fontAt(e, "One").pointSize, 22)
+        Settings.fontSize = 15
+        XCTAssertEqual(fontAt(e, "One").pointSize, (15 * 1.6).rounded())
         Settings.fontSize = 14
-        XCTAssertEqual(fontAt(e, "One").pointSize, (14 * 1.6).rounded())
-        Settings.fontSize = 13
         open("src/main.rs")
         XCTAssertFalse(w.validateMenuItem(m))
     }

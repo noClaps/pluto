@@ -169,6 +169,20 @@ enum Markup {
         }
         return out
     }
+    /// A picture written into the documentation itself. Any other would have to be loaded, so its alt text stays.
+    private static func picture(_ u: URL, _ alt: String) -> NSTextAttachment? {
+        guard u.scheme == "data", let d = try? Data(contentsOf: u), let i = NSImage(data: d), i.isValid,
+            i.size.width > 0, i.size.height > 0
+        else { return nil }
+        let scale = min(1, 340 / i.size.width, 200 / i.size.height)
+        let size = NSSize(width: i.size.width * scale, height: i.size.height * scale)
+        i.accessibilityDescription = alt
+        let a = NSTextAttachment()
+        a.image = i
+        // In the middle of the capital letters beside it.
+        a.bounds = .init(origin: .init(x: 0, y: (small.capHeight - size.height) / 2), size: size)
+        return a
+    }
     static func markdown(_ s: String, _ language: Language? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString()
         var block: (Language?, [String])?
@@ -222,6 +236,11 @@ enum Markup {
                 if i.contains(.code) { f = .monospacedSystemFont(ofSize: 11.5, weight: .regular) }
                 var x: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: NSColor.labelColor]
                 if let l = run.link, ["https", "http"].contains(l.scheme ?? "") { x[.link] = l }
+                if let u = run.imageURL, let p = picture(u, String(a[run.range].characters)) {
+                    x[.attachment] = p
+                    r.append(.init(string: "\u{FFFC}", attributes: x))
+                    continue
+                }
                 r.append(.init(string: String(a[run.range].characters), attributes: x))
             }
             let p = NSMutableParagraphStyle()

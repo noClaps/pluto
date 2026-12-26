@@ -301,7 +301,11 @@ extension AppTests {
         XCTAssertGreaterThan(x(e, "Title"), 60)
         let wrapped = Array(l.textLineForOffset(at(e, "words that"))!.data.lineFragments).map(\.data)
         XCTAssertGreaterThan(wrapped.count, 1)
-        for f in wrapped { XCTAssertLessThanOrEqual(f.width, room + 1) }
+        for f in wrapped {
+            // The space a row breaks at may hang over the edge.
+            guard case .text(let t)? = f.contents.last?.data else { return XCTFail("no text") }
+            XCTAssertLessThanOrEqual(f.width - CTLineGetTrailingWhitespaceWidth(t), room + 1)
+        }
         XCTAssertGreaterThan(wrapped.last!.indent, 1)
         for s in ["code", "item"] { XCTAssertLessThan(x(e, s), 40, s) }
         for s in ["left", "moved"] { XCTAssertEqual(x(e, s), 0, accuracy: 0.6, s) }

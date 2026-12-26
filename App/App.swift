@@ -107,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     @objc func fontBigger(_ s: Any?) { Settings.fontSize += 1 }
     @objc func fontSmaller(_ s: Any?) { Settings.fontSize -= 1 }
-    @objc func fontReset(_ s: Any?) { Settings.fontSize = 13 }
+    @objc func fontReset(_ s: Any?) { Settings.fontSize = Settings.Values().fontSize }
 
     // MARK: Menus
     func buildMenus() {

@@ -44,7 +44,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 - ⌘← and ⌘→ go to the start and end of the row in a wrapped line. Pressed again, they go to those of the whole line. ⌘⌫ and ⌘⌦ always delete to the start and end of the whole line, with what is selected; at its edge, they join it with the line there.
 - Scrolls past the end until the last line is mid-window. Three lines stay visible around the cursor. No pinned headers.
 - Closes brackets, quotes and tags; wraps selections; continues comments and lists. Saving trims trailing spaces and ends with a newline. 4 spaces unless the file, `.editorconfig` or what the formatter wrote says otherwise.
-- SF Mono 13 pt on 19 pt lines, ⌘+ and ⌘− to change. Xcode's default light and dark colours, following the system.
+- SF Mono 14 pt on 20 pt lines, ⌘+ and ⌘− to change. Xcode's default light and dark colours, following the system.
 
 ## Saving
 
@@ -71,7 +71,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 ## Code intelligence
 
-- Completion with a scrolling list, documentation beside it, imports added, Tab or Return to accept. Hover after 0.3 s: problem, type, documentation. It stays for half a second after the pointer leaves, and for as long as the pointer moves towards it. Signature help. Inlay hints, off by default.
+- Completion with a scrolling list, documentation beside it, imports added, Tab or Return to accept. Hover after 0.3 s: problem, type, documentation. Images inside the documentation itself, like the Baseline icons for CSS, are drawn; ones elsewhere show their alt text. It stays for half a second after the pointer leaves, and for as long as the pointer moves towards it. Signature help. Inlay hints, off by default.
 - ⌘-click or F12 for definitions, ⌃− and ⌃⇧− for history. Several definitions, references and the problems list open as editable excerpts. F2 rename, F8 next problem, ⇧⌘M problems, ⌘. actions. A lightbulb takes the place of the current line's number when it has a fix.
 - In the problems list, messages are in the grey line above each excerpt. The same mistake reported by two tools shows once.
 - Servers on PATH are used silently. Otherwise Pluto asks once in a bar above the code, then keeps its copy updated. If a toolchain is missing it says so and installs nothing. Pluto manages its own JavaScript runtime.
