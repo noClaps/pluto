@@ -159,6 +159,21 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         textView.updateFrameIfNeeded()
         colour()
         gutter.needsDisplay = true
+        comeBack()
+    }
+    /// What was in view when another tab was shown: the cursor or else the first line, and how far below the top it was.
+    private var place: (offset: Int?, below: CGFloat, x: CGFloat)?, isBack = false
+    override func viewWillMove(toWindow new: NSWindow?) {
+        super.viewWillMove(toWindow: new)
+        // Search results and lists scroll by themselves. A place that wasn't returned to yet still counts.
+        guard new == nil, window != nil, excerpts == nil, place == nil else { return }
+        isBack = false
+        let view = scroll.contentView.bounds
+        if let r = textView.layoutManager.rectForOffset(cursor), r.maxY > view.minY, r.minY < view.maxY {
+            place = (nil, r.minY - view.minY, view.minX)
+        } else if let l = textView.layoutManager.textLineForPosition(max(0, view.minY)) {
+            place = (l.range.location, l.yPos - view.minY, view.minX)
+        }
     }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -166,8 +181,31 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
             colour()
             if document.language?.id == "markdown" { live.refresh() }
             loadBase()
+            isBack = true
+            needsLayout = true
         } else {
             madeAssist?.close()
+        }
+    }
+    private func comeBack() {
+        guard isBack, let p = place, window != nil, bounds.height > 0 else { return }
+        place = nil
+        // The text may have been formatted, and was measured before the view had its size. Laying out lines moves others,
+        // so repeat until it stays.
+        let clip = scroll.contentView
+        for _ in 0..<5 {
+            textView.updateFrameIfNeeded()
+            let offset = min(p.offset ?? cursor, document.storage.length)
+            guard let r = textView.layoutManager.rectForOffset(offset) else { return }
+            // In a smaller window the cursor stays in view.
+            let below = p.offset == nil ? min(p.below, max(0, clip.bounds.height - r.height)) : p.below
+            let to = clip.constrainBoundsRect(
+                .init(origin: .init(x: p.x, y: r.minY - below), size: clip.bounds.size)
+            ).origin
+            if abs(to.y - clip.bounds.minY) < 0.5, abs(to.x - clip.bounds.minX) < 0.5 { break }
+            clip.scroll(to: to)
+            scroll.reflectScrolledClipView(clip)
+            textView.layoutManager.layoutLines()
         }
     }
 
@@ -191,6 +229,9 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         let line = d.lines.full(d.lines.line(at: range.location))
         coloured.remove(integersIn: Range(line.union(.init(location: range.location, length: string.length)))!)
         if source !== self { textView.selectionManager.shift(for: range, replacementLength: string.length) }
+        if let at = place?.offset, at > range.location {
+            place?.offset = at >= range.upperBound ? at + string.length - range.length : range.location
+        }
     }
     func documentDidFinishEdit(_ d: Document) {
         coloured = []

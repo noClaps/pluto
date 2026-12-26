@@ -553,6 +553,53 @@ final class AppTests: XCTestCase {
         type(e.textView, "re")
         XCTAssertTrue(spin(2) { words(w.activePane).contains("remain") }, "follows after a pause")
     }
+    /// Coming back to a tab shows the same text in the same place, also when it was formatted meanwhile.
+    func testScrollWhenSwitchingTabs() throws {
+        let words = String(repeating: "many words in one line ", count: 12)
+        let text = (0..<30).map { "## Part \($0)\n\n\(words)\n\n* one\n* two `code`\n" }.joined(separator: "\n")
+        for (name, language) in [("tab.md", "markdown"), ("tab.txt", "text")] {
+            try write(name, text)
+            let e = open(name)
+            w.window!.layoutIfNeeded()
+            let tab = try XCTUnwrap(w.activePane.tab)
+            let clip = e.scroll.contentView
+            func below(_ offset: Int) -> CGFloat {
+                (e.textView.layoutManager.rectForOffset(offset)?.minY ?? -1) - clip.bounds.minY
+            }
+            func away(_ change: () -> Void) {
+                open("src/main.rs")
+                _ = spin(0.1) { false }
+                change()
+                w.activePane.select(w.activePane.tabs.firstIndex { $0 === tab }!)
+                w.window!.layoutIfNeeded()
+                _ = spin(0.2) { false }
+            }
+            for part in [0.3, 0.6, 1] {
+                let at = Int(Double(e.document.text.length) * part)
+                e.textView.selectionManager.setSelectedRange(.init(location: at, length: 0))
+                e.textView.scrollSelectionToVisible()
+                _ = spin(0.2) { false }
+                var before = below(e.cursor)
+                away {}
+                XCTAssertEqual(below(e.cursor), before, accuracy: 1, "\(language), cursor at \(part)")
+
+                before = below(e.cursor)
+                away {
+                    let new = e.document.text.replacingOccurrences(of: "\n\n* one", with: "\n\n\n\n* one") as NSString
+                    e.document.apply(Intelligence.changes(from: e.document.text, to: new))
+                }
+                XCTAssertEqual(below(e.cursor), before, accuracy: 1, "\(language), formatted, cursor at \(part)")
+            }
+            // With the cursor out of sight, the text in view stays.
+            clip.scroll(to: .init(x: 0, y: 700))
+            e.scroll.reflectScrolledClipView(clip)
+            _ = spin(0.2) { false }
+            let first = try XCTUnwrap(e.textView.layoutManager.textLineForPosition(clip.bounds.minY)).range.location
+            let before = below(first)
+            away {}
+            XCTAssertEqual(below(first), before, accuracy: 1, "\(language), cursor out of sight")
+        }
+    }
     /// The number of a line that is partly scrolled away stays inside the editor.
     func testLineNumbersStayBelowTheBars() throws {
         let long = String(repeating: "many words in one line ", count: 60)
