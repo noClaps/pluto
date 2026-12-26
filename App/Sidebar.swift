@@ -317,6 +317,10 @@ final class SidebarVC: NSViewController, NSOutlineViewDataSource, NSOutlineViewD
         func add(_ t: String, _ a: Selector) { m.addItem(withTitle: t, action: a, keyEquivalent: "").target = self }
         add("New File", #selector(newFile))
         add("New Folder", #selector(newFolder))
+        if target.isFolder {
+            m.addItem(.separator())
+            add(owner.server(for: target.url) == nil ? "Serve in Browser" : "Stop Serving", #selector(serve))
+        }
         guard target !== root else { return }
         m.addItem(.separator())
         add("Rename", #selector(rename))
@@ -342,6 +346,7 @@ final class SidebarVC: NSViewController, NSOutlineViewDataSource, NSOutlineViewD
     @objc private func typstMain() {
         owner.setTypstMain(State.shared.typstMain(root.url) == target.url ? nil : target.url)
     }
+    @objc private func serve() { owner.toggleServing(target.url) }
     private func attempt(_ f: () throws -> Void) { do { try f() } catch { owner.report(error) } }
     private func free(_ u: URL) -> URL {
         let ext = u.pathExtension

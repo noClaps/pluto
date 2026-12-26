@@ -6,6 +6,7 @@ A small, opinionated code editor for macOS, built for one person's daily use. Th
 - Completion, errors, renaming and formatting through language servers, which Pluto can install and keep up to date
 - Project search by text, regular expression, symbol or code pattern, with results you can edit in place
 - Live Markdown, and a preview for Typst
+- A small web server for any folder of the project, for this Mac only
 - A terminal, tabs and splits, multiple cursors, and Zed's shortcuts
 
 [docs/design.md](docs/design.md) describes everything Pluto does and why. [CONTEXT.md](CONTEXT.md) explains the words the code uses, and [docs/adr](docs/adr) records the larger decisions.

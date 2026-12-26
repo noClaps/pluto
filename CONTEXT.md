@@ -30,6 +30,10 @@ _Avoid_: Console, dock
 A project the user has allowed to run language servers. Trust applies to that exact folder, never to its parents or children.
 _Avoid_: Safe folder, trusted workspace
 
+**Served folder**:
+A folder of the project that Pluto's own web server shows in the browser, to this Mac only.
+_Avoid_: Server (that is a language server), site, localhost
+
 **Temporary tab**:
 The one tab in a pane that is reused as files are browsed, until its file is edited or it is deliberately kept.
 _Avoid_: Preview tab

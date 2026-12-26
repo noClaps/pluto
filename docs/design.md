@@ -16,7 +16,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 - Sidebar on the left, full height, files only, ⌘B. The project switcher sits beside the window buttons. It brings an open project's window forward, otherwise opens a new window.
 - One sidebar button slides with the sidebar's edge and rests beside the window buttons.
 - Any number of panes in both directions, made by dragging a tab to an edge. A pane closes with its last tab unless it is the only one. Panes at the top of the window use the tall row; lower panes use the 36 pt row.
-- Status bar beside the sidebar. Left: branch, problem counts, server progress. Right: position, indentation, language, terminal button.
+- Status bar beside the sidebar. Left: branch, problem counts, served folders, server progress. Right: position, indentation, language, terminal button.
 - Launching with nothing to restore shows recent projects. Closing the last tab leaves an empty pane with shortcut hints. Closing the last window quits.
 - Quitting restores windows, tabs, splits, cursors and unsaved untitled files. Terminals start fresh.
 
@@ -57,6 +57,15 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 - Project search (⇧⌘F): editable excerpts in a new tab each time, include and exclude filters, searching as you type if fast enough. Leaving the tab or ⌘S saves every changed file; undo spans files.
 - Modes in both: Text, Regex, Symbol (by kind, definitions or uses) and Pattern (`foo($A, $B)`). Pluto guesses only from clear signals (`$A`, `fn parse`, `/…/`), shows the guess, and one click overrides it. Replace works in every mode; a Pattern replacement can reuse `$A`.
 - Breadcrumbs show path then symbol. Clicking a symbol lists the file's symbols.
+
+## Serving a folder
+
+- Right-clicking a folder in the sidebar, or the empty space below the files for the whole project, has Serve in Browser. File > Serve Project in Browser does the same for the project. The same item stops it.
+- The folder is served at `http://localhost:8000`, or the next free port up to 8099, and opens in the default browser. Several folders can be served at once.
+- The status bar shows the address, or how many there are. Clicking it lists them, each with Open in Browser, Copy Address and Stop Serving.
+- Files are sent as they are on disk and never cached, so a reload shows the newest version. Pages do not reload by themselves. A folder shows its `index.html`, or else a list of what is in it, hidden files too.
+- Only this Mac can reach it. Requests under another name are refused, so a website cannot read the files through the browser. Links are followed only within the served folder and the project.
+- It stops when the window closes, and does not start again by itself.
 
 ## Code intelligence
 

@@ -1,7 +1,7 @@
 import AppKit
-import CodeEditTextView
 import XCTest
 
+@testable import CodeEditTextView
 @testable import PlutoApp
 
 final class AppTests: XCTestCase {
@@ -815,11 +815,10 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(y(10), place + h, accuracy: 0.01)
         XCTAssertEqual(y(9), place - h, accuracy: 0.01)
         XCTAssertEqual(v.string, now.joined(separator: "\n"), "the text itself stays as it is")
-        // The cursor glides along with its line.
+        // The cursor goes along with its line. It glides there, but not while the screen is asleep.
         w.window!.makeFirstResponder(v)
         v.selectionManager.updateSelectionViews()
-        let cursor = try XCTUnwrap(v.subviews.first { $0 is CursorView })
-        XCTAssertTrue(spin { abs(cursor.frame.minY - place - h - 1) < 0.5 }, "\(cursor.frame.minY)")
+        XCTAssertEqual(v.selectionManager.textSelections[0].boundingRect.minY, place + h + 1, accuracy: 0.5)
         // Clicks on old lines are theirs, and the lines around them are found where they are.
         let point = NSPoint(x: 60, y: place + h / 2)
         XCTAssertTrue(v.hitTest(v.convert(point, to: v.superview)) is NSTextView)

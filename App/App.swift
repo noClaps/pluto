@@ -162,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ("Save Without Formatting", #selector(W.saveWithoutFormatting(_:)), "s", co),
                 ("Save As…", #selector(W.saveAsPanel(_:)), "s", cs),
                 ("Export Typst…", #selector(W.exportTypst(_:)), "e", cs), line,
+                ("Serve Project in Browser", #selector(W.serveProject(_:)), "", []), line,
                 ("Close Tab", #selector(W.closeTab(_:)), "w", c),
                 ("Reopen Closed Tab", #selector(W.reopenTab(_:)), "t", cs),
                 ("Close Window", #selector(NSWindow.performClose(_:)), "w", cs),

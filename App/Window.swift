@@ -123,6 +123,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     private lazy var finder = FileFinder(self)
     lazy var terminal = TerminalPanel(self)
     private(set) var intelligence: Intelligence?
+    var webServers: [WebServer] = []
 
     init(root r: URL?, state: State.WindowState? = nil) {
         root = r?.standardizedFileURL.resolvingSymlinksInPath()
@@ -490,7 +491,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     // MARK: Status bar
     private var shownStatus: [String] = []
     private weak var placeLabel: NSTextField?
-    private func refreshStatus() {
+    func refreshStatus() {
         guard ready else { return }
         let e = activePane.editor
         let d = e?.document
@@ -510,6 +511,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         let key = [
             branch ?? "", "\(running) \(count)", busy ?? "", hexPlace ?? place, indent,
             d?.language?.name ?? "Plain Text", "\(isFile)", "\(e != nil)", wrong ?? "",
+            servingStatus ?? "",
         ]
         guard key != shownStatus else { return }
         var same = shownStatus
@@ -542,6 +544,12 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
                             color: w ? .systemYellow : .secondaryLabelColor), label("\(count.warnings)", size: 11),
                     ], tip: "Problems"
                 ) { [weak self] in self?.showProblems(nil) })
+        }
+        if let servingStatus {
+            content.left.addArrangedSubview(
+                StatusItem([symbol("globe", size: 10), label(servingStatus, size: 11)], tip: "Served Folders") {
+                    [weak self] in self.map { $0.pop($0.servingMenu()) }
+                })
         }
         if let busy {
             let l = label(busy, size: 11, color: .tertiaryLabelColor)
@@ -736,8 +744,11 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     private func checkOthers() {
         for p in allPanes { for t in p.tabs { if case .other(let o) = t.kind, o.checkDisk() { p.refresh() } } }
     }
-    /// Tabs of files that are not text go along when something is moved.
+    /// Tabs of files that are not text, and folders that are served, go along when something is moved.
     func moved(_ a: String, to b: String) {
+        for s in webServers where s.folder.path == a || s.folder.path.hasPrefix(a + "/") {
+            s.folder = URL(filePath: b + s.folder.path.dropFirst(a.count))
+        }
         for p in allPanes {
             for t in p.tabs {
                 if case .other(let o) = t.kind, o.url.path == a || o.url.path.hasPrefix(a + "/") {
@@ -1004,6 +1015,11 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
                 i.title = intelligence?.trusted == true ? "Stop Trusting This Project" : "Trust This Project"
                 return root != nil
             }()
+        case #selector(serveProject(_:)):
+            {
+                i.title = root.flatMap(server(for:)) == nil ? "Serve Project in Browser" : "Stop Serving Project"
+                return root != nil
+            }()
         case #selector(toggleTerminal(_:)):
             {
                 i.title = terminalShown ? "Hide Terminal" : "Show Terminal"
@@ -1209,6 +1225,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         if hasTerminal { terminal.shutDown() }
         settingsObserver.map(NotificationCenter.default.removeObserver)
         intelligence?.stop()
+        webServers.forEach { $0.stop() }
         watcher?.stop()
         gitWatcher?.watcher.stop()
         finder.hide()
