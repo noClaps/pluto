@@ -553,6 +553,35 @@ final class AppTests: XCTestCase {
         type(e.textView, "re")
         XCTAssertTrue(spin(2) { words(w.activePane).contains("remain") }, "follows after a pause")
     }
+    /// The number of a line that is partly scrolled away stays inside the editor.
+    func testLineNumbersStayBelowTheBars() throws {
+        let long = String(repeating: "many words in one line ", count: 60)
+        try write("long.md", (0..<40).map { _ in long }.joined(separator: "\n"))
+        let e = open("long.md")
+        let view = w.window!.contentView!
+        w.window!.layoutIfNeeded()
+        _ = spin(0.5) { false }
+        let edge = e.gutter.convert(e.gutter.bounds, to: view)
+        // Next to the gutter, from the editor's top edge to the top of the window.
+        func above() throws -> Data {
+            let r = NSRect(
+                x: edge.minX, y: view.isFlipped ? 0 : edge.maxY, width: edge.width,
+                height: view.isFlipped ? edge.minY : view.bounds.maxY - edge.maxY)
+            XCTAssertGreaterThan(r.height, 20)
+            let b = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: r))
+            view.cacheDisplay(in: r, to: b)
+            return try XCTUnwrap(b.tiffRepresentation)
+        }
+        e.scroll.contentView.scroll(to: .zero)
+        let before = try above()
+        for y in stride(from: 5.0, to: 60, by: 9) {
+            e.scroll.contentView.scroll(to: .init(x: 0, y: y))
+            e.scroll.reflectScrolledClipView(e.scroll.contentView)
+            e.gutter.needsDisplay = true
+            _ = spin(0.05) { false }
+            XCTAssertEqual(try above(), before, "a number above the editor, scrolled by \(y)")
+        }
+    }
     /// They don't change with every key: not at the end of a section, and not while the code is unfinished.
     func testBreadcrumbsWhileTyping() throws {
         func words(_ v: NSView) -> [String] {

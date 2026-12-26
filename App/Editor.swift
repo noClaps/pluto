@@ -513,6 +513,12 @@ struct Digits {
 final class Gutter: NSView {
     weak var editor: EditorView?
     private var hover = false { didSet { if hover != oldValue { needsDisplay = true } } }
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        // The number of a line that is partly scrolled away would show in the bars above.
+        clipsToBounds = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
     override func updateTrackingAreas() {
