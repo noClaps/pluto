@@ -145,7 +145,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
             self?.clearance = $0
             self?.updateRows()
         }
-        let w = NSWindow(
+        let w = EditorWindow(
             contentRect: .init(x: 0, y: 0, width: 1200, height: 780),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
             defer: false)
@@ -332,6 +332,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
             terminal.strip.tall = false
             terminal.strip.startInset.constant = 6
         }
+        if hasTerminal { terminal.isExpanded = content.panes.isHidden }
     }
     func split(_ pane: PaneView, _ edge: CGRectEdge) -> PaneView {
         let new = PaneView(self)
@@ -1240,4 +1241,18 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
 }
 extension Document {
     static func isShown(_ d: Document, besides x: Excerpts) -> Bool { !d.editors.filter { $0.excerpts !== x }.isEmpty }
+}
+
+/// Lets the menus have ⇧Esc. macOS asks them only about keys with ⌘, ⌃ or ⌥ and about function keys.
+final class EditorWindow: NSWindow {
+    override func sendEvent(_ e: NSEvent) {
+        if e.type == .keyDown, e.keyCode == 53,
+            e.modifierFlags.intersection([.command, .control, .option, .shift]) == .shift,
+            // Holding the keys down does it once.
+            e.isARepeat || NSApp.mainMenu?.performKeyEquivalent(with: e) == true
+        {
+            return
+        }
+        super.sendEvent(e)
+    }
 }

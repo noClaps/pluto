@@ -256,6 +256,50 @@ extension AppTests {
         run(t, "exit")
         XCTAssertTrue(spin { !self.w.terminalShown }, "\(w.terminal.all.count)")
     }
+    func testExpandingTheTerminal() throws {
+        let old = (NSApp.mainMenu, NSApp.helpMenu, NSApp.windowsMenu)
+        AppDelegate.shared.buildMenus()
+        defer { (NSApp.mainMenu, NSApp.helpMenu, NSApp.windowsMenu) = old }
+        // The window is not in front here, so the menu has to be told whom to ask.
+        let item = NSApp.mainMenu!.items.flatMap { $0.submenu!.items }.first { $0.title == "Expand Terminal" }!
+        item.target = w
+        func press(again: Bool = false) {
+            w.window!.sendEvent(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: .shift,
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.window!.windowNumber,
+                    context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: again,
+                    keyCode: 53)!)
+        }
+        var isExpanded: Bool { w.terminalShown && w.allPanes[0].isHiddenOrHasHiddenAncestor }
+        let e = open("src/main.rs")
+        press()
+        XCTAssertFalse(w.terminalShown, "nothing to expand yet")
+        _ = try startTerminal()
+        let b = w.terminal.expandButton
+        XCTAssertEqual(b.toolTip, "Expand Terminal")
+        let icon = b.image?.tiffRepresentation
+        XCTAssertNotNil(icon)
+        press()
+        XCTAssertTrue(isExpanded)
+        XCTAssertEqual(b.toolTip, "Shrink Terminal")
+        XCTAssertEqual(b.image?.accessibilityDescription, "Shrink Terminal")
+        XCTAssertNotEqual(b.image?.tiffRepresentation, icon)
+        press(again: true)
+        XCTAssertTrue(isExpanded, "held down")
+        press()
+        XCTAssertFalse(isExpanded)
+        XCTAssertEqual(b.toolTip, "Expand Terminal")
+        XCTAssertEqual(b.image?.tiffRepresentation, icon)
+        // From the code as well, and hiding an expanded terminal starts over.
+        w.window!.makeFirstResponder(e.textView)
+        press()
+        XCTAssertTrue(isExpanded)
+        w.toggleTerminal(nil)
+        XCTAssertEqual(b.toolTip, "Expand Terminal")
+        w.toggleTerminal(nil)
+        XCTAssertFalse(isExpanded)
+    }
     func testTerminalHistory() throws {
         let t = try startTerminal()
         run(t, "jot 12000")

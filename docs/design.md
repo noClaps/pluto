@@ -106,7 +106,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 ## Terminal
 
-- Ghostty, through a pinned prebuilt framework. A panel under the panes, ⌃` to toggle, ⇧Esc to expand, no splits. Named after the running command.
+- Ghostty, through a pinned prebuilt framework. A panel under the panes, ⌃` to toggle, ⇧Esc to expand and shrink, also from the code while the panel shows, no splits. Named after the running command.
 - Editor font and colours, 10,000 lines of history, no bell, ignores Ghostty's own config. ⌘-click opens paths in Pluto. Asks before closing a running command. ⌘K clears.
 
 ## Git

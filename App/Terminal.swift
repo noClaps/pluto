@@ -720,12 +720,20 @@ final class TerminalPanel: FillView {
     private unowned let owner: ProjectWindow
     private let body = NSView()
     private var timer: Timer?
+    private(set) lazy var expandButton = flatButton(
+        "", nil, target: owner, action: #selector(ProjectWindow.expandTerminal(_:)))
+    /// Whether it has the panes' place too, which the button undoes then.
+    var isExpanded = false { didSet { if isExpanded != oldValue { showExpanded() } } }
+    private func showExpanded() {
+        let name = isExpanded ? "Shrink Terminal" : "Expand Terminal"
+        expandButton.image = image(
+            isExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", name)
+        expandButton.toolTip = name
+    }
     lazy var strip = TabStrip(
         target: self, newTab: #selector(add), tip: "New Terminal",
         buttons: [
-            flatButton(
-                "", "arrow.up.left.and.arrow.down.right", tip: "Expand", target: owner,
-                action: #selector(ProjectWindow.expandTerminal(_:))),
+            expandButton,
             flatButton(
                 "", "xmark", tip: "Hide Terminal", target: owner, action: #selector(ProjectWindow.toggleTerminal(_:))),
         ])
@@ -735,6 +743,9 @@ final class TerminalPanel: FillView {
         owner = w
         super.init(Theme.background)
         clipsToBounds = true
+        expandButton.symbolConfiguration = .init(pointSize: 11, weight: .regular)
+        expandButton.imagePosition = .imageOnly
+        showExpanded()
         for v in [strip, body] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             addSubview(v)
