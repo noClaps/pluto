@@ -1544,7 +1544,8 @@ final class AppTests: XCTestCase {
         guard let j = try? String(contentsOf: u, encoding: .utf8) else { throw XCTSkip("not converted") }
         try snippets(j)
         XCTAssertEqual(
-            UserSnippet.all(for: nil, project: dir).count, JSON(data: Data(j.utf8)).object.count,
+            UserSnippet.all(for: nil, project: dir).filter { $0.source == .project }.count,
+            JSON(data: Data(j.utf8)).object.count,
             "all of them can be read")
         var n = 0
         var times: [(Double, String)] = []

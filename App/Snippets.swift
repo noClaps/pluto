@@ -288,15 +288,21 @@ struct SnippetSession {
     }
 }
 
-/// One entry of `.pluto/snippets.json`: VS Code's fields, plus `auto`, `math`, `regex`, `word` and `priority`.
+/// One entry of `.pluto/snippets.json`, the settings or Pluto's own: VS Code's fields, plus `auto`, `math`, `regex`,
+/// `word` and `priority`.
 struct UserSnippet {
     let name: String, prefixes: [String], body: String, about: String, scopes: Set<String>, auto: Bool,
         regex: [NSRegularExpression], word: Bool, priority: Int
     enum Where { case anywhere, math, display, inline, text }
     let place: Where
+    static let fields = ["prefix", "body", "description", "scope", "auto", "math", "regex", "word", "priority"]
+    /// Who made it: Pluto, the settings or the project. A later one goes before an earlier one.
+    enum Source: Int { case pluto, settings, project }
+    let source: Source
     var usesSelection: Bool { body.contains("TM_SELECTED_TEXT") }
-    init?(_ n: String, _ j: JSON) {
+    init?(_ n: String, _ j: JSON, _ s: Source = .project) {
         name = n
+        source = s
         prefixes = j.prefix.string.map { [$0] } ?? j.prefix.strings
         body = j.body.string ?? j.body.strings.joined(separator: "\n")
         guard !prefixes.isEmpty, !body.isEmpty else { return nil }
@@ -312,7 +318,9 @@ struct UserSnippet {
         if j.regex.isOn, regex.isEmpty { return nil }
         place =
             j.math.string == "display"
-            ? .display : j.math.string == "inline" ? .inline : !j.math.exists ? .anywhere : j.math.isOn ? .math : .text
+            ? .display
+            : j.math.string == "inline"
+                ? .inline : !j.math.exists || j.math.string == "anywhere" ? .anywhere : j.math.isOn ? .math : .text
     }
     func fits(_ language: String?, _ m: MathRange?) -> Bool {
         guard scopes.isEmpty || scopes.contains(language ?? "") else { return false }
@@ -355,21 +363,85 @@ struct UserSnippet {
         return nil
     }
 
+    /// Whether this answers wherever another one would.
+    private func covers(_ o: UserSnippet) -> Bool {
+        prefixes == o.prefixes && regex.isEmpty == o.regex.isEmpty && usesSelection == o.usesSelection
+            && (place == o.place || place == .anywhere || place == .math && [.display, .inline].contains(o.place))
+            && (scopes.isEmpty || !o.scopes.isEmpty && scopes.isSuperset(of: o.scopes))
+    }
+
+    /// The snippets that Pluto brings, mostly from Obsidian's Latex Suite.
+    static let builtIn: [String: [String: Any]] =
+        Resources.url("math/snippets.json").flatMap { try? Data(contentsOf: $0) }.flatMap {
+            JSON(data: $0).raw as? [String: [String: Any]]
+        } ?? [:]
+    private static var ours: (settings: Settings.Values, all: [UserSnippet])?
+    /// Pluto's snippets with what the settings change about them, and those of the settings.
+    private static func global() -> [UserSnippet] {
+        let v = Settings.values
+        if let ours, ours.settings.builtInSnippets == v.builtInSnippets, ours.settings.snippets == v.snippets {
+            return ours.all
+        }
+        var all: [UserSnippet] = []
+        for (n, f) in v.builtInSnippets ? builtIn : [:] {
+            let mine = v.snippets[n] ?? .init()
+            guard mine.enabled else { continue }
+            UserSnippet(n, JSON(f.merging(mine.values) { $1 }), mine.fields == nil ? .pluto : .settings).map {
+                all.append($0)
+            }
+        }
+        for (n, s) in v.snippets where s.enabled && builtIn[n] == nil {
+            UserSnippet(n, JSON(s.values), .settings).map { all.append($0) }
+        }
+        ours = (v, all)
+        merged = nil
+        return all
+    }
+    private static var merged: (file: URL?, date: Date?, all: [UserSnippet])?
+    /// All snippets, the one to try first in front. Of two with the same name or trigger, only the closer one stays.
+    static func all(for file: URL?, project: URL?) -> [UserSnippet] {
+        let global = global()
+        let (u, own) = local(for: file, project: project)
+        let date = u.flatMap { cache[$0]?.0 }
+        if let merged, merged.file == u, merged.date == date { return merged.all }
+        var all = own
+        for s in [UserSnippet.Source.settings, .pluto] {
+            let closer = Dictionary(grouping: all, by: \.prefixes)
+            let names = Set(all.map(\.name))
+            all += global.filter { o in
+                o.source == s && !names.contains(o.name) && !(closer[o.prefixes] ?? []).contains { $0.covers(o) }
+            }
+        }
+        all.sort {
+            ($0.priority, $0.prefixes[0].count, $0.source.rawValue, $1.name)
+                > ($1.priority, $1.prefixes[0].count, $1.source.rawValue, $0.name)
+        }
+        merged = (u, date, all)
+        return all
+    }
+
     private static var cache: [URL: (Date, [UserSnippet])] = [:]
     /// The project's snippets. Without a project, those of the nearest folder that has some.
-    static func all(for file: URL?, project: URL?) -> [UserSnippet] {
+    private static func local(for file: URL?, project: URL?) -> (URL?, [UserSnippet]) {
         let part = ".pluto/snippets.json"
-        if let project { return load(project.appending(path: part)) }
-        guard var u = file?.deletingLastPathComponent() else { return [] }
+        if let project {
+            let u = project.appending(path: part)
+            return (u, load(u))
+        }
+        guard var u = file?.deletingLastPathComponent() else { return (nil, []) }
         while u.path != "/" {
-            let s = load(u.appending(path: part))
-            if !s.isEmpty { return s }
+            let f = u.appending(path: part)
+            let s = load(f)
+            if !s.isEmpty { return (f, s) }
             u = u.deletingLastPathComponent()
         }
-        return []
+        return (nil, [])
     }
     private static func load(_ u: URL) -> [UserSnippet] {
-        guard let d = u.modified else { return [] }
+        guard let d = u.modified else {
+            cache[u] = nil
+            return []
+        }
         if let c = cache[u], c.0 == d { return c.1 }
         let j = (try? Data(contentsOf: u)).map(JSON.init(data:)) ?? JSON(nil)
         // While the file is half-typed, the last working snippets stay.
@@ -377,9 +449,7 @@ struct UserSnippet {
             cache[u] = (d, cache[u]?.1 ?? [])
             return cache[u]!.1
         }
-        let s = j.object.compactMap { UserSnippet($0.key, $0.value) }.sorted {
-            ($0.priority, $0.prefixes[0].count, $1.name) > ($1.priority, $1.prefixes[0].count, $0.name)
-        }
+        let s = j.object.compactMap { UserSnippet($0.key, $0.value) }
         cache[u] = (d, s)
         return s
     }

@@ -14,6 +14,7 @@ final class SettingsWindow: NSWindow {
                 "Languages", "chevron.left.forwardslash.chevron.right", AnyView(Languages(model: Self.model)),
                 NSSize(width: 720, height: 520)
             ),
+            ("Snippets", "text.badge.plus", AnyView(Snippets(model: Self.model)), NSSize(width: 720, height: 520)),
         ] {
             let c = NSHostingController(rootView: view)
             c.sizingOptions = []
@@ -193,20 +194,247 @@ private struct Languages: View {
     }
 }
 
+private struct Snippets: View {
+    @ObservedObject var model: SettingsWindow.Model
+    @SwiftUI.State private var chosen: String?
+    @SwiftUI.State private var search = ""
+    private struct Item: Identifiable {
+        let id: String, trigger: String, about: String, isPattern: Bool, isOn: Bool
+        /// Patterns are hard to read, so those show their name.
+        var title: String { isPattern ? id : trigger }
+    }
+    private func items(builtIn: Bool) -> [Item] {
+        let v = model.values
+        let names =
+            builtIn ? Array(UserSnippet.builtIn.keys) : v.snippets.keys.filter { UserSnippet.builtIn[$0] == nil }
+        return names.map { n in
+            let f = SnippetForm.fields(n, v)
+            return .init(
+                id: n, trigger: f.prefix.string ?? f.prefix.strings.joined(separator: ", "),
+                about: (f.body.string ?? f.body.strings.joined(separator: " ")).replacing(#/\s+/#, with: " "),
+                isPattern: f.regex.isOn, isOn: (!builtIn || v.builtInSnippets) && v.snippets[n]?.enabled ?? true)
+        }.filter { i in
+            search.isEmpty || [i.id, i.trigger, i.about].contains { $0.localizedCaseInsensitiveContains(search) }
+        }.sorted { ($0.title.lowercased(), $0.id) < ($1.title.lowercased(), $1.id) }
+    }
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                TextField("Search", text: $search).textFieldStyle(.roundedBorder).padding(8)
+                List(selection: $chosen) {
+                    let own = items(builtIn: false)
+                    if !own.isEmpty { Section("Yours") { ForEach(own, content: row) } }
+                    Section("Built-in") { ForEach(items(builtIn: true), content: row) }
+                }
+                Divider()
+                HStack {
+                    Toggle("Built-in snippets", isOn: model.bind(\.builtInSnippets)).toggleStyle(.checkbox)
+                    Spacer()
+                    Button(action: add) { Image(systemName: "plus") }.buttonStyle(.borderless).help("New snippet")
+                        .accessibilityLabel("New snippet")
+                }.padding(8)
+            }.frame(width: 250).disabled(model.mistake != nil)
+            Divider()
+            if let n = chosen, UserSnippet.builtIn[n] != nil || model.values.snippets[n] != nil {
+                SnippetForm(model: model, name: n, chosen: $chosen).id(n)
+            } else {
+                VStack {
+                    if let m = model.mistake { Form { MistakeRow(text: m) }.formStyle(.grouped) }
+                    Text("Choose a snippet").foregroundStyle(.secondary).frame(
+                        maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+    }
+    private func row(_ i: Item) -> some View {
+        HStack(spacing: 8) {
+            Text(i.title).font(.system(size: 12, design: i.isPattern ? .default : .monospaced)).layoutPriority(1)
+            Spacer(minLength: 0)
+            Text(i.about).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+        }.lineLimit(1).truncationMode(.tail).opacity(i.isOn ? 1 : 0.4).help(i.isPattern ? i.trigger : i.id)
+            .listRowSeparator(.hidden).tag(i.id)
+    }
+    private func add() {
+        let n = SnippetForm.free("New snippet", model.values)
+        Settings.change {
+            $0.snippets[n] = .init(
+                fields: Settings.pretty([
+                    "prefix": "trigger", "body": "replacement", "math": true, "scope": "markdown, latex",
+                ]))
+        }
+        search = ""
+        chosen = n
+    }
+}
+
+/// One snippet. Of a built-in one, only what is changed goes in the settings.
+private struct SnippetForm: View {
+    @ObservedObject var model: SettingsWindow.Model
+    let name: String
+    @Binding var chosen: String?
+    @SwiftUI.State private var text = ""
+    @FocusState private var typing: Bool
+    static func fields(_ n: String, _ v: Settings.Values) -> JSON {
+        JSON((UserSnippet.builtIn[n] ?? [:]).merging(v.snippets[n]?.values ?? [:]) { $1 })
+    }
+    static func free(_ n: String, _ v: Settings.Values) -> String {
+        var name = n
+        var i = 2
+        while UserSnippet.builtIn[name] != nil || v.snippets[name] != nil {
+            name = "\(n) \(i)"
+            i += 1
+        }
+        return name
+    }
+    private var fields: JSON { Self.fields(name, model.values) }
+    private var mine: Settings.ForSnippet { model.values.snippets[name] ?? .init() }
+    private var original: [String: Any]? { UserSnippet.builtIn[name] }
+    private var replacement: String { fields.body.string ?? fields.body.strings.joined(separator: "\n") }
+    private func set(_ key: String, _ value: Any) {
+        guard let all = fields.raw as? [String: Any] else { return }
+        let changed = all.merging([key: value]) { $1 }.filter { k, v in
+            if let o = original?[k] as? NSObject { return !o.isEqual(v) }
+            return !["" as NSObject, false as NSObject].contains { $0.isEqual(v) }
+        }
+        change { $0.fields = changed.isEmpty ? nil : Settings.pretty(changed) }
+    }
+    private func change(_ f: (inout Settings.ForSnippet) -> Void) {
+        var s = mine
+        f(&s)
+        Settings.change { $0.snippets[name] = s == .init() ? nil : s }
+    }
+    private func toggle(_ key: String) -> Binding<Bool> {
+        .init {
+            fields[key].isOn
+        } set: {
+            set(key, $0)
+        }
+    }
+    private var wrong: String? {
+        if fields.regex.isOn, let p = fields.prefix.string, (try? NSRegularExpression(pattern: p)) == nil {
+            return "This pattern has a mistake, so the snippet isn't used."
+        }
+        return nil
+    }
+    var body: some View {
+        Form {
+            if let m = model.mistake { MistakeRow(text: m) }
+            Group {
+                Section {
+                    if original == nil {
+                        Draft("Name", prompt: "", value: name, apply: rename)
+                    } else {
+                        LabeledContent("Name", value: name)
+                    }
+                    Toggle(
+                        "Use this snippet",
+                        isOn: .init {
+                            mine.enabled
+                        } set: { on in
+                            change { $0.enabled = on }
+                        }
+                    ).disabled(original != nil && !model.values.builtInSnippets)
+                }
+                Section {
+                    Draft("Trigger", prompt: "", value: fields.prefix.string ?? "", mono: true) { s in
+                        // A pattern can be tried again, but nothing at all would match everywhere.
+                        if !s.isEmpty, s != fields.prefix.string { set("prefix", s) }
+                    }.disabled(fields.prefix.string == nil)
+                    if let wrong { Text(wrong).font(.callout).foregroundStyle(.red) }
+                    LabeledContent {
+                        TextEditor(text: $text).font(.system(size: 12, design: .monospaced)).focused($typing)
+                            .multilineTextAlignment(.leading).frame(height: text.contains("\n") ? 112 : 38)
+                            .scrollContentBackground(.hidden).padding(4).background(
+                                .quinary, in: .rect(cornerRadius: 6)
+                            ).accessibilityLabel("Replacement").frame(width: 300)
+                    } label: {
+                        Text("Replacement")
+                        Text("Tab goes through $1, $2 and so on, then to $0.")
+                    }
+                }
+                Section {
+                    Picker(
+                        "Works",
+                        selection: .init {
+                            let m = fields.math
+                            return m.string ?? (!m.exists ? "anywhere" : m.isOn ? "math" : "text")
+                        } set: { (s: String) in
+                            set("math", s == "math" || s == "text" ? s == "math" : s as Any)
+                        }
+                    ) {
+                        Text("Everywhere").tag("anywhere")
+                        Text("In formulas").tag("math")
+                        Text("In formulas on their own lines").tag("display")
+                        Text("In formulas between words").tag("inline")
+                        Text("Outside formulas").tag("text")
+                    }
+                    Draft("Languages", prompt: "All", value: fields.scope.string ?? "") { s in
+                        if s != fields.scope.string ?? "" { set("scope", s) }
+                    }
+                    Toggle(isOn: toggle("auto")) {
+                        Text("Expand while typing")
+                        Text("Otherwise it is offered with the completions.").font(.callout).foregroundStyle(.secondary)
+                    }
+                    Toggle("Only as a word of its own", isOn: toggle("word"))
+                    Toggle("Trigger is a regular expression", isOn: toggle("regex"))
+                    LabeledContent("Priority") {
+                        HStack(spacing: 6) {
+                            Text("\(fields.priority.int ?? 0)").monospacedDigit().foregroundStyle(.secondary)
+                            Stepper(
+                                "Priority",
+                                value: .init {
+                                    fields.priority.int ?? 0
+                                } set: {
+                                    set("priority", $0)
+                                }, in: -9...9
+                            ).labelsHidden()
+                        }
+                    }
+                }
+                Section {
+                    HStack {
+                        Spacer()
+                        Button(original == nil ? "Delete Snippet" : "Restore Original") {
+                            typing = false
+                            Settings.change { $0.snippets[name] = nil }
+                            text = replacement
+                        }.disabled(original != nil && mine == .init())
+                    }
+                }
+            }.disabled(model.mistake != nil)
+        }.formStyle(.grouped).onAppear { text = replacement }.onChange(of: replacement) { text = replacement }
+            .onChange(of: typing) { if !typing { apply() } }.onDisappear(perform: apply)
+    }
+    private func apply() {
+        // A deleted snippet stays deleted.
+        guard original != nil || Settings.values.snippets[name] != nil, text != replacement else { return }
+        if text.isEmpty { text = replacement } else { set("body", text) }
+    }
+    private func rename(_ s: String) {
+        let s = s.trimmingCharacters(in: .whitespaces)
+        guard !s.isEmpty, s != name, Settings.values.snippets[name] != nil else { return }
+        let n = Self.free(s, model.values)
+        Settings.change { $0.snippets[n] = $0.snippets.removeValue(forKey: name) }
+        chosen = n
+    }
+}
+
 /// A text field that applies when the user is done with it.
 private struct Draft: View {
-    let title: String, prompt: String, value: String, apply: (String) -> Void
+    let title: String, prompt: String, value: String, mono: Bool, apply: (String) -> Void
     @SwiftUI.State private var text: String
     @FocusState private var focused: Bool
-    init(_ t: String, prompt p: String, value v: String, apply a: @escaping (String) -> Void) {
+    init(_ t: String, prompt p: String, value v: String, mono m: Bool = false, apply a: @escaping (String) -> Void) {
         title = t
         prompt = p
         value = v
+        mono = m
         apply = a
         _text = SwiftUI.State(initialValue: v)
     }
     var body: some View {
-        TextField(title, text: $text, prompt: Text(prompt)).focused($focused).onSubmit { apply(text) }
+        TextField(text: $text, prompt: Text(prompt)) { Text(title).font(.body) }
+            .font(mono ? .system(size: 12, design: .monospaced) : .body).focused($focused).onSubmit { apply(text) }
             .onChange(of: focused) { if !focused { apply(text) } }.onChange(of: value) { text = value }.onDisappear {
                 if text != value { apply(text) }
             }

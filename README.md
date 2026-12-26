@@ -31,7 +31,7 @@ For a `pluto` command in the terminal, choose Pluto > Install “pluto” Comman
 - Files save by themselves when you leave them, and are formatted on the way. ⌥⌘S saves without formatting, and ⇧⌘I formats without saving.
 - ⌘P finds files and ⇧⌘F searches the project. The Help menu searches every command.
 - Settings are in Pluto > Settings, stored in `~/.config/pluto/settings.json`.
-- A project's snippets go in `.pluto/snippets.json`.
+- Snippets for math are built in. Settings > Snippets changes them and adds your own, and a project's go in `.pluto/snippets.json`.
 
 ## Working on Pluto
 

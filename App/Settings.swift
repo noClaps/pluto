@@ -10,9 +10,16 @@ enum Settings {
         var options: String?
         var values: [String: Any] { options.flatMap { JSON(data: Data($0.utf8)).raw as? [String: Any] } ?? [:] }
     }
+    /// A snippet of the user's, or what is different about one that Pluto brings.
+    struct ForSnippet: Equatable {
+        /// Fields as in `.pluto/snippets.json`, as text so two of them can be compared.
+        var enabled = true, fields: String?
+        var values: [String: Any] { fields.flatMap { JSON(data: Data($0.utf8)).raw as? [String: Any] } ?? [:] }
+    }
     struct Values: Equatable {
         var theme = Appearance.system, fontSize: CGFloat = 14, inlayHints = false, updateGrammars = true,
-            languages: [String: ForLanguage] = [:], servers: [String: ForServer] = [:]
+            languages: [String: ForLanguage] = [:], servers: [String: ForServer] = [:], builtInSnippets = true,
+            snippets: [String: ForSnippet] = [:]
     }
     struct Mistake: Error, Equatable { let text: String }
 
@@ -115,7 +122,12 @@ enum Settings {
             }
             return n.boolValue
         }
-        let o = try object(raw, "", ["theme", "fontSize", "inlayHints", "updateGrammars", "languages", "servers"])
+        let o = try object(
+            raw, "",
+            [
+                "theme", "fontSize", "inlayHints", "updateGrammars", "languages", "servers", "builtInSnippets",
+                "snippets",
+            ])
         var v = Values()
         if let t = o["theme"] {
             guard let a = (t as? String).flatMap(Appearance.init) else {
@@ -163,6 +175,18 @@ enum Settings {
             }
             v.servers[id] = x
         }
+        v.builtInSnippets = try bool(o["builtInSnippets"], "builtInSnippets", true)
+        for (name, s) in try o["snippets"].map({ try object($0, "snippets") }) ?? [:] {
+            let at = "snippets." + name
+            var s = try object(s, at, ["enabled"] + UserSnippet.fields)
+            var x = ForSnippet()
+            x.enabled = try bool(s.removeValue(forKey: "enabled"), at + ".enabled", true)
+            x.fields = s.isEmpty ? nil : pretty(s)
+            guard UserSnippet.builtIn[name] != nil || UserSnippet(name, JSON(s)) != nil else {
+                throw Mistake(text: "\(at) needs a “prefix” and a “body” that work.")
+            }
+            v.snippets[name] = x
+        }
         return v
     }
     static func write(_ v: Values) -> Data {
@@ -187,6 +211,11 @@ enum Settings {
         if !v.updateGrammars { o["updateGrammars"] = false }
         if !l.isEmpty { o["languages"] = l }
         if !s.isEmpty { o["servers"] = s }
+        if !v.builtInSnippets { o["builtInSnippets"] = false }
+        let n = v.snippets.filter { $0.value != .init() }.mapValues { s in
+            s.enabled ? s.values : s.values.merging(["enabled": false]) { $1 }
+        }
+        if !n.isEmpty { o["snippets"] = n }
         return Data((pretty(o) + "\n").utf8)
     }
     static func pretty(_ o: [String: Any]) -> String {

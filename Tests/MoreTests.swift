@@ -156,6 +156,10 @@ extension AppTests {
         XCTAssertEqual(s.title, "Languages")
         XCTAssertGreaterThan(s.frame.width, 600)
         both("s-languages", s)
+        s.tabs.selectedTabViewItemIndex = 2
+        _ = spin(1) { false }
+        XCTAssertEqual(s.title, "Snippets")
+        both("s-snippets", s)
         try FileManager.default.createDirectory(
             at: Settings.url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(#"{"fontSize": 14,}x"#.utf8).write(to: Settings.url)
