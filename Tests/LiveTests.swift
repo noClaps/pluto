@@ -1,10 +1,10 @@
 import AppKit
-import CodeEditTextView
 import PDFKit
 import SwaTex
 import SwaTexRender
 import XCTest
 
+@testable import CodeEditTextView
 @testable import PlutoApp
 
 extension AppTests {
@@ -618,6 +618,39 @@ extension AppTests {
             let plain = try XCTUnwrap(made(lines(n), true), n).size.width
             XCTAssertEqual(plain, try XCTUnwrap(made(lines(n + "*"), true), n).size.width, n)
             XCTAssertGreaterThan(try XCTUnwrap(made(lines(n, "\\tag{7}"), true), n).size.width, plain + number, n)
+        }
+    }
+}
+extension AppTests {
+    /// Words with punctuation in them, and next to hidden markers, stay whole at every width.
+    func testWrappingWholeWords() throws {
+        let p =
+            "I don't think it's 3.14159, e.g. \"quoted words\" (and brackets) can't be split; it\u{2019}s 1,000 to 1 that they'd fit in **bold text** or `code` here "
+        try write("wrap.md", "# Wrapping\n\n\(p)\n\n- \(p)\n")
+        let v = open("wrap.md").textView
+        w.window!.makeFirstResponder(v)
+        _ = spin(1) { false }
+        let ns = v.string as NSString
+        let ends = [ns.range(of: "here \n").upperBound - 1, ns.length - 1]
+        for width in stride(from: 600.0, to: 760, by: 7) {
+            w.window!.setContentSize(.init(width: width, height: 700))
+            w.window!.layoutIfNeeded()
+            v.layoutSubtreeIfNeeded()
+            for line in v.layoutManager.linesInRange(.init(location: 0, length: ns.length)) {
+                for f in Array(line.data.lineFragments).dropLast() {
+                    let end = line.range.location + f.range.upperBound
+                    let around = ns.substring(with: .init(location: end - 2, length: 4))
+                    XCTAssertTrue(
+                        [" ", "*", "`"].contains(ns.substring(with: .init(location: end - 1, length: 1))),
+                        "\(width): split at \(around)")
+                }
+            }
+            for end in ends {
+                v.selectionManager.setSelectedRange(.init(location: end, length: 0))
+                let c = v.selectionManager.textSelections[0].boundingRect
+                XCTAssertLessThanOrEqual(c.maxX, v.frame.width, "\(width): the cursor is out of sight")
+                XCTAssertGreaterThan(c.width, 0)
+            }
         }
     }
 }

@@ -383,10 +383,16 @@ final public class Typesetter {
                 using: string,
                 strategy: displayData.breakStrategy,
                 subrange: NSRange(start: start, end: range.length),
-                constrainingWidth: context.maxWidth - context.fragmentContext.width
+                constrainingWidth: context.maxWidth - context.fragmentContext.width,
+                freshWidth: context.fragmentContext.width > 0 ? context.maxWidth : nil
             )
+            if lineBreak == start, range.max == textEnd
+                || start + CTTypesetterSuggestClusterBreak(typesetter, start, context.maxWidth) < range.length - 1 {
+                context.popCurrentData()
+                continue
+            }
             // The line would go on past what we are looking at.
-            if range.max < textEnd, lineBreak >= range.length - 1 {
+            if range.max < textEnd, lineBreak >= range.length - 1 || lineBreak == start {
                 if start == 0 { windowSize *= 2 }
                 mayUsePrepared = prepared.last { $0.range.location <= position }?.range != range
                 window = nil
@@ -459,8 +465,13 @@ final public class Typesetter {
                 using: substring,
                 strategy: displayData.breakStrategy,
                 subrange: NSRange(start: context.currentPosition - range.location, end: range.length),
-                constrainingWidth: context.maxWidth - context.fragmentContext.width
+                constrainingWidth: context.maxWidth - context.fragmentContext.width,
+                freshWidth: context.fragmentContext.width > 0 ? context.maxWidth : nil
             )
+            if lineBreak == context.currentPosition - range.location {
+                context.popCurrentData()
+                continue
+            }
 
             // Indicates the subrange on the range that the typesetter knows about. This may not be the entire line
             // `lineBreak` is a position, not a length.

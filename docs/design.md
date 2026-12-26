@@ -40,7 +40,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 - Cursor: 2 pt accent bar that glides on every move, travels steadily while a key repeats, sticks to the pointer while dragging, and blinks only at rest. Dragging always selects. Selections have rounded corners.
 - Gutter: git bar, line number, then a fold arrow on hover. Deleted lines are a red triangle.
 - Highlights the current line, matching bracket, and other uses of the symbol or selected word. Faint indent guides; spaces and tabs shown only inside a selection. No ruler or coloured brackets in code.
-- Code and plain text scroll sideways; Markdown, LaTeX and Typst wrap. ⌥Z switches.
+- Code and plain text scroll sideways; Markdown, LaTeX and Typst wrap. ⌥Z switches. Lines break between words, and after hyphens, slashes and commas in long ones, but not inside `don't`, `3.14`, `e.g.` or `snake_case`, nor after an opening quote or bracket. A word that just fits stays, and the space after it hangs over the edge.
 - Scrolls past the end until the last line is mid-window. Three lines stay visible around the cursor. No pinned headers.
 - Closes brackets, quotes and tags; wraps selections; continues comments and lists. Saving trims trailing spaces and ends with a newline. 4 spaces unless the file, `.editorconfig` or what the formatter wrote says otherwise.
 - SF Mono 13 pt on 19 pt lines, ⌘+ and ⌘− to change. Xcode's default light and dark colours, following the system.

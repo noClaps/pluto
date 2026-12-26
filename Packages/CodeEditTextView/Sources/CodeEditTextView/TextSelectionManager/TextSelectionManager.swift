@@ -161,7 +161,11 @@ public class TextSelectionManager: NSObject {
 
     private func repositionCursorSelection(textSelection: TextSelection) -> Bool {
         guard let rect = layoutManager?.textRectForOffset(textSelection.head) else { return false }
-        let cursorRect = CGRect(x: rect.minX, y: rect.minY + 1, width: 2, height: max(rect.height - 2, 1))
+        // The space after a word that just fits hangs over the edge of a wrapped line, where the cursor would be out of sight.
+        let limit = textView.map { $0.wrapLines && $0.frame.width > 2 ? $0.frame.width - 2 : .infinity } ?? .infinity
+        let cursorRect = CGRect(
+            x: min(rect.minX, limit), y: rect.minY + 1, width: 2, height: max(rect.height - 2, 1)
+        )
         guard textSelection.view == nil || textSelection.boundingRect != cursorRect else { return false }
         let existing = textSelection.view as? CursorView
         let cursorView = existing ?? CursorView(color: insertionPointColor)

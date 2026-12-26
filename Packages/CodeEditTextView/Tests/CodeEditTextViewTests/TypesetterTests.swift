@@ -284,4 +284,66 @@ class TypesetterTests: XCTestCase {
 
         XCTAssertEqual(typesetter.lineFragments.count, 1)
     }
+
+    /// How text is wrapped where 8 characters fit.
+    private func wrapped(_ text: String) -> [String] {
+        typesetter.typeset(
+            NSAttributedString(string: text, attributes: attributes),
+            documentRange: NSRange(location: 0, length: (text as NSString).length),
+            displayData: TextLine.DisplayData(
+                maxWidth: 6.19 * 8.2,
+                lineHeightMultiplier: 1.0,
+                estimatedLineHeight: 20.0,
+                breakStrategy: .word
+            ),
+            markedRanges: nil
+        )
+        return Array(typesetter.lineFragments).map { (text as NSString).substring(with: $0.range) }
+    }
+
+    func test_wrappingKeepsWordsWhole() {
+        continueAfterFailure = true
+        for lines in [
+            // Apostrophes
+            ["I'm ", "don't go"], ["abc ", "don\u{2019}t"], ["a l'\u{e9}t\u{e9} ", "b"], ["abcd ef' ", "gh"],
+            ["aaaaaa'b", "bbb"],
+            // Numbers, abbreviations and names
+            ["about ", "3.14159"], ["and, ", "e.g. so"], ["paid ", "1,000 "], ["at ", "12:30:45"],
+            ["in ", "main.rs "], ["see ", "to_do_it"], ["ask ", "me@a.b "],
+            // What opens stays with what follows, what closes with what it closes
+            ["he said ", "\"hello\""], ["then ", "(maybe) "], ["then ", "(\"yes\")."], ["say ", "\u{ab}oui\u{bb} "],
+            ["so ", "**bold**"], ["with ", "--force "], ["then ", "\\alpha "], ["it ", "ended.\" "],
+            ["wait ", "for..."],
+            // Still between the parts of longer ones
+            ["a well-", "known "], ["/usr/", "local/", "share/"], ["one,two,", "three"], ["\"a\",\"b\",", "\"c\""],
+            ["aaaaaaaa", "aaaa"],
+            // Exact fits
+            ["abcdefgh ", "i"], ["abc efgh ", "i"], ["abcdefgh ", " i"], ["abcdefg. ", "i"], ["abcdefgh\n"],
+            ["abcdefgh\r\n"], ["abcdefgh "]
+        ] {
+            XCTAssertEqual(wrapped(lines.joined()), lines)
+        }
+    }
+
+    func test_wordsStayWholeAfterAttachments() {
+        // An attachment instead of the X, and then room for about 2 or 3 characters.
+        for (text, lines) in [
+            ("Xa b", ["Xa ", "b"]), ("Xcode b", ["X", "code b"]), ("X code b", ["X ", "code b"]),
+            ("Xaaaaaaaaaaaa", ["Xaa", "aaaaaaaa", "aa"])
+        ] {
+            typesetter.typeset(
+                NSAttributedString(string: text, attributes: attributes),
+                documentRange: NSRange(location: 0, length: (text as NSString).length),
+                displayData: TextLine.DisplayData(
+                    maxWidth: 6.19 * 8.2, lineHeightMultiplier: 1.0, estimatedLineHeight: 20.0, breakStrategy: .word
+                ),
+                markedRanges: nil,
+                attachments: [
+                    .init(range: NSRange(location: 0, length: 1), attachment: DemoTextAttachment(width: 6.19 * 6))
+                ]
+            )
+            let found = Array(typesetter.lineFragments).map { (text as NSString).substring(with: $0.range) }
+            XCTAssertEqual(found, lines)
+        }
+    }
 }

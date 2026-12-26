@@ -1075,8 +1075,14 @@ final class AppTests: XCTestCase {
             }
             XCTAssertTrue(v.string.contains(texts.joined()), "\(x): \(texts.prefix(5))")
             for w in views {
+                // The space after a word that just fits may hang over the edge, but nothing else.
+                var space: CGFloat = 0
+                if case .text(let line) = w.lineFragment?.contents.last?.data {
+                    space = CTLineGetTrailingWhitespaceWidth(line)
+                }
+                XCTAssertLessThan(space, 10)
                 XCTAssertLessThanOrEqual(
-                    w.frame.maxX, v.enclosingScrollView!.contentView.bounds.width + 1, "too wide at \(x)")
+                    w.frame.maxX - space, v.enclosingScrollView!.contentView.bounds.width + 1, "too wide at \(x)")
             }
         }
     }
