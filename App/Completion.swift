@@ -6,7 +6,7 @@ struct Suggestion {
     enum Origin {
         case server(Server, JSON)
         case snippet(UserSnippet)
-        case emmet, choice
+        case emmet, choice, path
     }
     let label: String, detail: String, kind: Int, filter: String, sort: String, text: String, isSnippet: Bool
     var before: Int, after: Int
@@ -210,7 +210,7 @@ final class Completion: NSObject, NSTableViewDataSource, NSTableViewDelegate {
                         + s.text.replacingOccurrences(
                             of: #"\$\{\d+(?::([^}]*))?\}"#, with: "$1", options: .regularExpression
                         ).replacingOccurrences(of: "\t", with: "    ") + "\n```", assist.editor.document.language))
-        case .choice: side.hide()
+        case .choice, .path: side.hide()
         case .server(let server, let j):
             let have = j.documentation.exists
             if have { show(server: j) } else { side.hide() }
@@ -358,6 +358,11 @@ final class Completion: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     static func icon(_ s: Suggestion) -> NSImageView {
         if case .emmet = s.origin {
             return symbol("chevron.left.forwardslash.chevron.right", size: 10, color: .systemOrange)
+        }
+        if case .path = s.origin, s.kind == 17 {
+            let v = NSImageView(image: FileIcon.image(s.label, side: 14))
+            v.translatesAutoresizingMaskIntoConstraints = false
+            return v
         }
         // By the protocol's numbers: method, function, constructor, field, variable, class, interface, module, property…
         let letters = [

@@ -196,6 +196,11 @@ final class Assist: NSObject, NSTextFieldDelegate {
                 askSignature()
             }
         }
+        if pathHere() != nil, CodeTextView.isWord(s) || "./-+@%".contains(s) {
+            // The list narrows by itself until the next folder.
+            if s == "/" || !completion.isOpen { complete(trigger: CodeTextView.isWord(s) ? nil : s) }
+            return
+        }
         let word = CodeTextView.isWord(s) || s == "-" && ["css", "scss"].contains(language ?? "")
         if word, completion.isOpen, !completion.incomplete { return }
         if word, editor.document.tree?.isText(at: editor.cursor) ?? false, !["json", "jsonc"].contains(language ?? "") {
@@ -214,6 +219,19 @@ final class Assist: NSObject, NSTextFieldDelegate {
     }
 
     // MARK: Completion
+    private func pathHere() -> TypedPath? {
+        guard ranges.allSatisfy(\.isEmpty) else { return nil }
+        let at = editor.cursor
+        let a = max(editor.document.lines.start(editor.document.lines.line(at: at)), at - 500)
+        let p = TypedPath(endOf: ns.substring(with: .init(location: a, length: at - a)))
+        return p == nil || mathHere() != nil ? nil : p
+    }
+    /// The files that a path being typed can go on with, from the file's folder, or the project's before it has one.
+    private func files(_ p: TypedPath) -> [Suggestion] {
+        let d = editor.excerpts.map { $0.source(of: editor.cursor)?.0 } ?? editor.document
+        guard let base = d?.url?.deletingLastPathComponent() ?? project else { return [] }
+        return p.suggestions(from: base, escaped: language == "markdown")
+    }
     func dismissCompletion() {
         asking += 1
         completion.close()
@@ -226,13 +244,21 @@ final class Assist: NSObject, NSTextFieldDelegate {
         let prose = editor.document.language?.prose ?? false
         let before = text.wordStart(at: at)
         let local = localSuggestions(at, before)
+        let path = pathHere()
+        func offerFiles() {
+            let all = path.map(files) ?? []
+            all.isEmpty ? completion.close() : completion.open(all, at: at, incomplete: false)
+        }
         guard let i = intelligence, let (d, o) = i.place(editor), let s = i.server(d, "completionProvider"),
+            // Servers that know paths want to be asked at a slash. Others would list every name they have.
+            path == nil || s.capabilities.completionProvider.triggerCharacters.strings.contains("/"),
             // Prose is left alone, except for a name that follows something like Typst's # or a link's [.
             !prose || trigger != nil || asked || language == "latex"
                 || (before > 0
                     && s.capabilities.completionProvider.triggerCharacters.strings.contains(
                         ns.substring(with: .init(location: before - 1, length: 1))))
         else {
+            if path != nil { return offerFiles() }
             local.isEmpty ? completion.close() : completion.open(local, at: at, incomplete: true)
             return
         }
@@ -249,6 +275,11 @@ final class Assist: NSObject, NSTextFieldDelegate {
         ) { [weak self] r in
             // Typing on while waiting is fine: the list narrows to what is there by then.
             guard let self, turn == asking, window != nil else { return }
+            if path != nil {
+                completion.open(r?.0 ?? [], at: at, incomplete: r?.1 ?? false)
+                if completion.shown.isEmpty { offerFiles() }
+                return
+            }
             let all = local + (r?.0 ?? [])
             all.isEmpty ? completion.close() : completion.open(all, at: at, incomplete: r?.1 ?? false)
         }
@@ -340,6 +371,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
             text.scrollSelectionToVisible()
         }
         if s.isSnippet, s.text.contains("("), !sessions.isEmpty { askSignature() }
+        if case .path = s.origin, s.text.hasSuffix("/") { complete(trigger: "/") }
         if case .server(let server, let j) = s.origin, let d = intelligence?.place(editor)?.d {
             /// Imports, which go above and so are still where the server meant, unless something else changed there.
             func above() -> String { d.text.substring(to: d.lines.start(min(row, d.lines.line(at: d.text.length)))) }
