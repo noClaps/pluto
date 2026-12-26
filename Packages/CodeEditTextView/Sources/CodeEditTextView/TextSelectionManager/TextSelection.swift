@@ -16,7 +16,14 @@ public extension TextSelectionManager {
         var boundingRect: CGRect = .zero
         var suggestedXPos: CGFloat?
         /// The position this selection should 'rotate' around when modifying selections.
-        public internal(set) var pivot: Int?
+        ///
+        /// Always one of the two ends: edits and collapsing change the range without it, and a leftover one would
+        /// make the next extension run past the selection.
+        public internal(set) var pivot: Int? {
+            get { anchor == range.location || anchor == range.max ? anchor : nil }
+            set { anchor = newValue }
+        }
+        private var anchor: Int?
         /// The end of the selection that moves, where the cursor is drawn.
         public var head: Int {
             guard !range.isEmpty, let pivot, pivot >= range.max else { return range.max }

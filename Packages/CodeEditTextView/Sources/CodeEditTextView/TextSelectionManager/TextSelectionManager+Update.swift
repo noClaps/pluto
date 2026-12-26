@@ -71,8 +71,9 @@ extension TextSelectionManager {
         }
         for selection in textSelections {
             let start = moved(selection.range.location), end = moved(selection.range.max)
+            let pivot = selection.pivot.map(moved)
             selection.range = NSRange(location: start, length: end - start)
-            selection.pivot = selection.pivot.map(moved)
+            selection.pivot = pivot
         }
         updateSelectionViews(skipTimerReset: true)
     }

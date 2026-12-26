@@ -101,7 +101,7 @@ package extension TextSelectionManager {
         string.enumerateSubstrings(
             in: NSRange(location: delta > 0 ? offset : 0, length: delta > 0 ? string.length - offset : offset),
             options: enumerationOptions
-        ) { substring, _, _, stop in
+        ) { substring, substringRange, _, stop in
             guard let substring = substring else {
                 stop.pointee = true
                 return
@@ -116,10 +116,10 @@ package extension TextSelectionManager {
             } else if CharacterSet.codeIdentifierCharacters.isSuperset(of: CharacterSet(charactersIn: substring)) {
                 hasFoundValidWordChar = true
             }
-            rangeToDelete.length += substring.count
+            rangeToDelete.length += substringRange.length
 
             if delta < 0 {
-                rangeToDelete.location -= substring.count
+                rangeToDelete.location -= substringRange.length
             }
         }
 

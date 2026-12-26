@@ -99,20 +99,7 @@ extension TextSelectionManager {
                 assertionFailure("Pivot should always exist when modifying a selection.")
                 return 0
             }
-            switch direction {
-            case .up, .forward:
-                if pivot > selection.range.location {
-                    return selection.range.location
-                } else {
-                    return selection.range.max
-                }
-            case .down, .backward:
-                if pivot < selection.range.max {
-                    return selection.range.max
-                } else {
-                    return selection.range.location
-                }
-            }
+            return pivot == selection.range.location ? selection.range.max : selection.range.location
         } else {
             if direction == .forward || (direction == .down && !selection.range.isEmpty) {
                 return selection.range.max
@@ -177,27 +164,8 @@ extension TextSelectionManager {
                 assertionFailure("Pivot should always exist when modifying a selection.")
                 return
             }
-            switch direction {
-            case .down, .forward:
-                if range.contains(pivot) {
-                    selection.range.location = pivot
-                    selection.range.length = range.length - (pivot - range.location)
-                } else if pivot > selection.range.location {
-                    selection.range.location += range.length
-                    selection.range.length -= range.length
-                } else {
-                    selection.range.formUnion(range)
-                }
-            case .up, .backward:
-                if range.contains(pivot) {
-                    selection.range.location = range.location
-                    selection.range.length = pivot - range.location
-                } else if pivot < selection.range.max {
-                    selection.range.length -= range.length
-                } else {
-                    selection.range.formUnion(range)
-                }
-            }
+            let head = direction == .up || direction == .backward ? range.location : range.max
+            selection.range = NSRange(start: min(pivot, head), end: max(pivot, head))
         } else {
             switch direction {
             case .up, .backward:
