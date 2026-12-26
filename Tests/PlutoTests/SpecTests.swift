@@ -1,7 +1,6 @@
 import AppKit
 import CodeEditTextView
 import PDFKit
-import PlutoCore
 import XCTest
 
 @testable import PlutoApp
@@ -386,31 +385,6 @@ extension AppTests {
     }
 }
 extension AppTests {
-    /// A server that stops listening must not take Pluto with it.
-    func testWritingToADeadServer() throws {
-        final class Box { var ended = false }
-        let box = Box()
-        let launch: [String: Any] = [
-            "program": "/bin/sh", "args": ["-c", "exec <&-; sleep 1"], "folder": "/", "path": "/bin",
-            "log": "/dev/null",
-        ]
-        let s = try XCTUnwrap(
-            pluto_server_start(
-                JSON.text(launch),
-                { c, m in
-                    if m == nil {
-                        let b = Unmanaged<Box>.fromOpaque(c!).takeUnretainedValue()
-                        DispatchQueue.main.async { b.ended = true }
-                    }
-                }, Unmanaged.passUnretained(box).toOpaque(), nil))
-        defer { pluto_server_free(s) }
-        _ = spin(0.4) { false }
-        for _ in 0..<3 {
-            pluto_server_send(s, "{}")
-            _ = spin(0.1) { false }
-        }
-        XCTAssertTrue(spin { box.ended })
-    }
     /// The shell that runs is the one that Pluto expects, also where the account's own is another.
     func testTerminalRunsTheChosenShell() throws {
         XCTAssertEqual(Ghostty.shell, "zsh")

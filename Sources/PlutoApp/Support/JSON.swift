@@ -25,11 +25,11 @@ struct JSON {
     var list: [JSON] { array ?? [] }
     var strings: [String] { raw as? [String] ?? [] }
     var object: [String: JSON] { (raw as? [String: Any])?.mapValues { JSON($0) } ?? [:] }
-    static func text(_ v: Any) -> String {
-        (try? JSONSerialization.data(withJSONObject: v, options: [.fragmentsAllowed, .withoutEscapingSlashes])).map {
-            String(decoding: $0, as: UTF8.self)
-        } ?? "null"
+    static func data(_ v: Any) -> Data {
+        (try? JSONSerialization.data(withJSONObject: v, options: [.fragmentsAllowed, .withoutEscapingSlashes]))
+            ?? Data("null".utf8)
     }
+    static func text(_ v: Any) -> String { String(decoding: data(v), as: UTF8.self) }
 }
 
 /// Values on ranges of a text that move with its edits. Edits gather until someone looks.

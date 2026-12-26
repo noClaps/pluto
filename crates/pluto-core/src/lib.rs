@@ -5,4 +5,3 @@ pub mod diff;
 mod ffi;
 pub mod files;
 pub mod search;
-mod server;

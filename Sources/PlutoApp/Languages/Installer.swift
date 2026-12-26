@@ -177,7 +177,7 @@ struct Installer {
             struct Latest: Decodable { let version: String }
             version = try Self.fetch(Latest.self, "\(registry)/\(package)/latest").version
             guard try begin(version) else { return }
-            try Data(JSON.text(["private": true, "dependencies": [package: version]] as [String: Any]).utf8).write(
+            try JSON.data(["private": true, "dependencies": [package: version]] as [String: Any]).write(
                 to: new.appending(path: "package.json"))
             // No install scripts: packages only get to run as the server itself.
             let cache = folder.appending(path: "cache")

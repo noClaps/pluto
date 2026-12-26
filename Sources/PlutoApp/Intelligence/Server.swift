@@ -1,5 +1,4 @@
 import AppKit
-import PlutoCore
 
 /// A position the way servers count it: lines and UTF-16 units from 0.
 struct Place: Equatable, Comparable {
@@ -35,8 +34,8 @@ extension URL {
     }
 }
 
-/// A running language server, and the documents it follows. Used from the main thread.
-final class Server {
+/// A running language server, and the documents it follows. Used from the main thread, except where it says otherwise.
+final class Server: @unchecked Sendable {
     enum Phase { case starting, ready, gone }
     let kind: ServerKind, root: URL
     private(set) var phase = Phase.starting
@@ -46,16 +45,12 @@ final class Server {
     private(set) var watched: [String: Core.Globs] = [:]
     /// What it is busy with: title, details, percentage.
     private(set) var progress: [(token: String, title: String, percent: Int?)] = []
-    private var handle: OpaquePointer?, next = 0, follows: [ObjectIdentifier: Follower] = [:]
+    private var process: ServerProcess?, next = 0, follows: [ObjectIdentifier: Follower] = [:]
     private let lock = NSLock()
     private var waiting: [Int: (JSON?) -> Void] = [:]  // called on the reading thread
     /// Questions it gave up because the text changed, while their answers are handled.
     private var dropped: Set<Int> = []
 
-    private final class Link {
-        weak var server: Server?
-        init(_ s: Server) { server = s }
-    }
     init?(_ k: ServerKind, command: [String], root r: URL, path: String, owner o: Intelligence) {
         kind = k.used
         let k = kind
@@ -64,30 +59,16 @@ final class Server {
         CrashLog.step("server started", "\(k.id) in \(r.path)")
         let logs = State.logs
         try? FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
-        let launch: [String: Any] = [
-            "program": command[0], "args": Array(command.dropFirst()), "folder": r.path, "path": path,
-            "log": logs.appending(path: k.id + ".log").path,
-        ]
-        let link = Unmanaged.passRetained(Link(self))
-        var error: UnsafeMutablePointer<CChar>?
-        handle = pluto_server_start(
-            JSON.text(launch),
-            { context, message in
-                let link = Unmanaged<Link>.fromOpaque(context!)
-                guard let message else {
-                    let s = link.takeRetainedValue().server
-                    DispatchQueue.main.async { s?.ended() }
-                    return
-                }
-                autoreleasepool {
-                    link.takeUnretainedValue().server?.receive(JSON(data: Data(bytes: message, count: strlen(message))))
-                }
-            }, link.toOpaque(), &error)
-        guard handle != nil else {
-            link.release()
-            _ = Core.take(error)
-            return nil
+        process = ServerProcess(
+            command, folder: r.path, path: path, log: logs.appending(path: k.id + ".log").path
+        ) { [weak self] message in
+            guard let message else {
+                DispatchQueue.main.async { self?.ended() }
+                return
+            }
+            self?.receive(JSON(data: message))
         }
+        guard process != nil else { return nil }
         send([
             "id": 0, "method": "initialize",
             "params": [
@@ -131,12 +112,9 @@ final class Server {
         w.values.forEach { $0(nil) }
     }
     private func free() {
-        lock.withLock {
-            if let h = handle { pluto_server_free(h) }
-            handle = nil
-        }
+        lock.withLock { process = nil }
     }
-    /// Asks it to leave. The core ends it if it does not.
+    /// Asks it to leave. `ServerProcess` ends it if it does not.
     func stop() {
         guard phase != .gone else { return }
         owner = nil
@@ -152,8 +130,8 @@ final class Server {
     private func send(_ m: [String: Any]) {
         var m = m
         m["jsonrpc"] = "2.0"
-        let s = JSON.text(m)
-        lock.withLock { if let handle { pluto_server_send(handle, s) } }
+        let message = JSON.data(m)
+        lock.withLock { process?.send(message) }
     }
     func notify(_ method: String, _ params: [String: Any]) { send(["method": method, "params": params]) }
     /// `read` runs away from the main thread. Both get nil when the server fails or goes.

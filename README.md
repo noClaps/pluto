@@ -42,7 +42,7 @@ For a `pluto` command in the terminal, choose Pluto > Install “pluto” Comman
 | `Sources/LanguageList`, `Sources/LanguageTool`, `Plugins` | What reads `languages.json`, for the app and while building |
 | `Sources/CrashLog`, `Sources/CrashTest` | What writes a log when Pluto crashes, and a program that crashes for its tests |
 | `Sources/TreeSitter` | The header of the parser, whose code comes with the Rust core |
-| `crates/pluto-core` | The Rust core: search, comparing texts, talking to language servers |
+| `crates/pluto-core` | The Rust core: finding files, searching them, comparing texts |
 | `Packages/CodeEditTextView` | The text view, changed from the original for long lines and speed |
 | `Tests` | The app's tests, which run without showing windows |
 | `Resources` | The app icon, the terminal's files, and the names of math commands |

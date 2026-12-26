@@ -402,7 +402,6 @@ dependencies = [
  "grep-searcher",
  "htmlize",
  "ignore",
- "libc",
  "nucleo-matcher",
  "serde",
  "serde_json",

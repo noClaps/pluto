@@ -77,7 +77,7 @@ enum Grammars {
         let j = (try? Data(contentsOf: trying)).map(JSON.init(data:))
         let n = j?.versions.string == versions ? j?.starts.int ?? 0 : 0
         guard n < 2 else { return false }
-        try? Data(JSON.text(["versions": versions, "starts": n + 1]).utf8).write(to: trying)
+        try? JSON.data(["versions": versions, "starts": n + 1]).write(to: trying)
         return true
     }
     /// Pluto quit normally or ran for a minute.

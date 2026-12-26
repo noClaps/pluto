@@ -7,7 +7,6 @@ use crate::{
     code,
     files::{self, Files},
     search,
-    server::Server,
 };
 
 /// # Safety
@@ -157,53 +156,4 @@ unsafe extern "C" fn pluto_search_text(
 #[unsafe(no_mangle)]
 unsafe extern "C" fn pluto_diff(before: *const c_char, after: *const c_char) -> *mut c_char {
     json(&crate::diff::diff(unsafe { text(before) }, unsafe { text(after) }))
-}
-
-type Event = extern "C" fn(*mut c_void, *const c_char);
-// The caller promises that `event` may be called from another thread.
-unsafe impl Send for Context {}
-
-/// Starts a language server. `event` gets each message, then NULL once when the server has gone.
-#[unsafe(no_mangle)]
-unsafe extern "C" fn pluto_server_start(
-    command: *const c_char,
-    event: Event,
-    context: *mut c_void,
-    error: *mut *mut c_char,
-) -> *mut Server {
-    let context = Context(context);
-    let started = serde_json::from_str(unsafe { text(command) })
-        .map_err(|e| e.to_string())
-        .and_then(|c| {
-            Server::start(c, move |message| {
-                let context = &context;
-                match message {
-                    Some(m) => {
-                        if let Ok(m) = CString::new(m) {
-                            event(context.0, m.as_ptr())
-                        }
-                    }
-                    None => event(context.0, std::ptr::null()),
-                }
-            })
-        });
-    match started {
-        Ok(server) => Box::into_raw(Box::new(server)),
-        Err(e) => {
-            unsafe { *error = give(e) };
-            std::ptr::null_mut()
-        }
-    }
-}
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn pluto_server_send(server: *const Server, message: *const c_char) {
-    unsafe { (*server).send(CStr::from_ptr(message).to_bytes().to_vec()) }
-}
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn pluto_server_free(server: *mut Server) {
-    if !server.is_null() {
-        drop(unsafe { Box::from_raw(server) })
-    }
 }

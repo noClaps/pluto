@@ -39,7 +39,7 @@ struct GrammarBuilder {
                 function = try compile(place.appending(path: p.folder), to: library)
             }
             try Data(p.origin.utf8).write(to: to.appending(path: "source"))
-            try Data(JSON.text(["function": function, "example": p.example]).utf8).write(
+            try JSON.data(["function": function, "example": p.example]).write(
                 to: to.appending(path: "part.json"))
             let inUse = compare ? old.map { [$0.path] } ?? [] : []
             try Tool(program: checker, arguments: ["--check-grammar", new.path, p.id] + inUse).run(limit: 60)

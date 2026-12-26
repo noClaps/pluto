@@ -28,10 +28,3 @@ void pluto_add_language(const char *id, const char *names, const void *grammar);
 char *pluto_search_text(const char *text, const char *language, const char *request);
 /// Changed line ranges: [{"start", "count", "oldStart", "oldCount"}]
 char *pluto_diff(const char *before, const char *after);
-/// Starts {"program", "args", "folder", "path", "log"}. `event` gets each message from another thread, then NULL once when it has gone.
-typedef struct PlutoServer PlutoServer;
-PlutoServer *pluto_server_start(const char *command, void (*event)(void *, const char *), void *context, char **error);
-/// Never blocks: a writer thread passes messages on.
-void pluto_server_send(const PlutoServer *server, const char *message);
-/// Closes the server's input and ends it if it is still running shortly afterwards. `event` may still be called until its NULL.
-void pluto_server_free(PlutoServer *server);
