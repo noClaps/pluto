@@ -89,7 +89,8 @@ Licensed under the [MIT license](https://github.com/CodeEditApp/CodeEdit/blob/ma
 ## Dependencies
 
 None. `TextMutation.swift` has the parts of [TextStory](https://github.com/ChimeHQ/TextStory) and Rearrange, both by
-[Matt Massicotte](https://twitter.com/mattie), that the text view needs.
+[Matt Massicotte](https://twitter.com/mattie), that the text view needs. They are
+under the [BSD 3-Clause License](LICENSE-TextStory-Rearrange).
 
 ## Related Repositories
 

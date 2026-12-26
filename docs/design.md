@@ -5,7 +5,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 ## Scope
 
 - The icon is [Pluto.icon](../Resources/Pluto.icon), in layers, navy in both light and dark.
-- A personal editor for one user. macOS 27 only, built from source and put in Applications by `scripts/install.sh`, no self-update, except for language servers and grammars. Public on GitHub without a licence, keeping the notices of components it uses.
+- A personal editor for one user. macOS 27 only, built from source and put in Applications by `scripts/install.sh`, no self-update, except for language servers and grammars. Public on GitHub under the BSD Zero Clause License, keeping the notices of components it uses.
 - Not included: AI, debugger, collaboration, plugins, command palette, minimap, git view, project-wide symbol search.
 - Finished when a full day of work on ncc, discuit or Pluto itself needs no other editor.
 - Fast enough when a window appears within half a second, a key takes under 16 ms and the first one after a pause under 33 ms, and a 10 MB file opens within 100 ms and stays smooth. So does a file that is one very long line, wrapped or not: only the part in view is laid out again and coloured. Slow parsing and colouring happen in the background, and the old colours stay until the new ones arrive.

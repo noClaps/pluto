@@ -1,6 +1,7 @@
 import AppKit
 
-// From TextStory and Rearrange (BSD 3-Clause, Copyright (c) 2019-2020, Chime Systems Inc.), with only what is used here.
+// From TextStory (Copyright (c) 2020, Chime) and Rearrange (Copyright (c) 2019, Chime Systems Inc.), with only what is
+// used here. Both are BSD 3-Clause, see LICENSE-TextStory-Rearrange.
 
 /// Replaces a range of a text.
 public struct TextMutation: Hashable, Sendable {

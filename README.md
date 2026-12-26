@@ -58,4 +58,4 @@ To add a language, add an entry to `languages.json`. [docs/adding-a-language.md]
 
 ## Licences
 
-Pluto itself has no licence. The components it includes keep theirs, next to their files in `Resources` and `Packages`.
+Pluto is under the [BSD Zero Clause License](LICENSE): do with it what you like. The components it includes keep their own licences, next to their files in `Resources` and `Packages`. That goes for the text view too, which is MIT with the changes made here.
