@@ -254,3 +254,159 @@ final class LiveCellPicture: NSTextAttachment {
         bounds = .init(x: full.minX, y: full.minY, width: full.width * k, height: full.height * k)
     }
 }
+
+/// A table with its lines, in the place of its source.
+final class LiveTable: LiveMark {
+    /// A cell and where its source starts in the table's.
+    struct Cell {
+        var text: NSAttributedString, start: Int
+        /// The first row and column of what it belongs to and how many it takes up, when cells are merged.
+        var merged: (row: Int, column: Int, across: Int, down: Int)?
+    }
+    static let gap = NSSize(width: 10, height: 5)
+    unowned let view: NSView
+    let cells: [[Cell]]
+    private let natural: [CGFloat], isMerged: Bool
+    private var made: (room: CGFloat, x: [CGFloat], y: [CGFloat])?
+    init(_ k: String, _ c: [[Cell]], in v: NSView) {
+        cells = c
+        view = v
+        isMerged = c.contains { $0.contains { $0.merged != nil } }
+        func need(_ x: Cell) -> CGFloat { ceil(x.text.size().width) + 1 + 2 * Self.gap.width }
+        var widths = (0..<(c.first?.count ?? 0)).map { n in
+            c.map { ($0[n].merged?.across ?? 1) > 1 ? 0 : need($0[n]) }.max() ?? 0
+        }
+        // What merged cells need beyond that is shared by their columns.
+        for x in c.joined() where x.text.length > 0 {
+            guard let m = x.merged, m.across > 1 else { continue }
+            let own = m.column..<(m.column + m.across)
+            let more = need(x) - widths[own].reduce(0, +)
+            if more > 0 { for i in own { widths[i] += ceil(more / CGFloat(m.across)) } }
+        }
+        natural = widths.map { max($0, 1 + 2 * Self.gap.width) }
+        super.init(k)
+    }
+    /// The lines between columns and rows. Columns get what they need, and when that is too much, the widest ones wrap.
+    private var lines: (room: CGFloat, x: [CGFloat], y: [CGFloat]) {
+        let room = Self.room(view, inset)
+        if let made, made.room == room { return made }
+        var widths = natural
+        if natural.reduce(0, +) > room {
+            var left = room
+            var many = natural.count
+            for i in natural.indices.sorted(by: { natural[$0] < natural[$1] }) {
+                widths[i] = min(natural[i], floor(left / CGFloat(many)))
+                left -= widths[i]
+                many -= 1
+            }
+        }
+        let x: [CGFloat] = widths.reduce(into: [0]) { $0.append($0.last! + $1) }
+        for r in cells {
+            for (k, c) in r.enumerated() where c.text.length > 0 {
+                let room = x[k + (c.merged?.across ?? 1)] - x[k] - 2 * Self.gap.width - 1
+                c.text.enumerateAttribute(.attachment, in: .init(location: 0, length: c.text.length)) { a, at, _ in
+                    guard let a = a as? LiveCellPicture else { return }
+                    let p = c.text.attribute(.paragraphStyle, at: at.location, effectiveRange: nil) as? NSParagraphStyle
+                    a.fit(room - (p?.headIndent ?? 0))
+                }
+            }
+        }
+        /// How tall a cell is without the space around it.
+        func tall(_ n: Int, _ k: Int) -> CGFloat {
+            let c = cells[n][k]
+            guard c.text.length > 0 else { return 0 }
+            let w = x[k + (c.merged?.across ?? 1)] - x[k] - 2 * Self.gap.width
+            return down(n, k)
+                + c.text.boundingRect(with: .init(width: w, height: 1e6), options: .usesLineFragmentOrigin).height
+        }
+        var heights = cells.enumerated().map { n, r in
+            let all = r.indices.filter { (r[$0].merged?.down ?? 1) == 1 }.map { tall(n, $0) }
+            return ceil(max(all.max() ?? 0, Settings.fontSize * 1.2)) + 2 * Self.gap.height
+        }
+        if isMerged {
+            for (n, r) in cells.enumerated() {
+                for (k, c) in r.enumerated() where c.text.length > 0 {
+                    guard let m = c.merged, m.down > 1 else { continue }
+                    let more = ceil(tall(n, k)) + 2 * Self.gap.height - heights[n..<(n + m.down)].reduce(0, +)
+                    if more > 0 { heights[n + m.down - 1] += more }
+                }
+            }
+        }
+        let new = (room, x, heights.reduce(into: [0]) { $0.append($0.last! + $1) })
+        made = new
+        return new
+    }
+    override var width: CGFloat { lines.x.last! + 1 }
+    override var height: CGFloat? { lines.y.last! + 1 + 2 * LiveBlock.gap }
+    /// How far a tall formula pushes down the baseline of its cell. The rest of the row follows.
+    private static func rise(_ t: NSAttributedString) -> CGFloat {
+        var top: CGFloat = 0
+        t.enumerateAttribute(.attachment, in: .init(location: 0, length: t.length)) { a, _, _ in
+            if let a = a as? NSTextAttachment, !(a is LiveCellPicture) { top = max(top, a.bounds.maxY) }
+        }
+        return max(0, top - NSFont.systemFont(ofSize: Settings.fontSize).ascender)
+    }
+    private lazy var rises: [[CGFloat]] = cells.map { $0.map { Self.rise($0.text) } }
+    private lazy var tallest: [CGFloat] = zip(cells, rises).map { r, all in
+        zip(r, all).map { ($0.merged?.down ?? 1) > 1 ? 0 : $1 }.max() ?? 0
+    }
+    private func down(_ r: Int, _ c: Int) -> CGFloat { max(0, tallest[r] - rises[r][c]) }
+    private func box(_ r: Int, _ c: Int) -> NSRect {
+        let l = lines
+        let down = down(r, c)
+        let m = cells[r][c].merged
+        return .init(
+            x: l.x[c] + Self.gap.width, y: LiveBlock.gap + l.y[r] + Self.gap.height + down,
+            width: l.x[c + (m?.across ?? 1)] - l.x[c] - 2 * Self.gap.width,
+            height: l.y[r + (m?.down ?? 1)] - l.y[r] - 2 * Self.gap.height - down)
+    }
+    func cell(at p: NSPoint) -> (row: Int, column: Int)? {
+        let l = lines
+        let y = p.y - LiveBlock.gap
+        guard p.x >= 0, p.x <= l.x.last! else { return nil }
+        let r = max(0, min(cells.count - 1, (l.y.firstIndex { $0 > y } ?? cells.count) - 1))
+        let c = max(0, min(natural.count - 1, (l.x.firstIndex { $0 > p.x } ?? natural.count) - 1))
+        return cells[r][c].merged.map { ($0.row, $0.column) } ?? (r, c)
+    }
+    func link(at p: NSPoint) -> String? {
+        guard let (r, c) = cell(at: p), cells[r][c].text.length > 0 else { return nil }
+        let b = box(r, c)
+        return Self.link(in: cells[r][c].text, width: b.width, at: .init(x: p.x - b.minX, y: p.y - b.minY))
+    }
+    override func draw(in c: CGContext, rect r: NSRect) {
+        flipped(c) {
+            let l = lines
+            let seen = c.boundingBoxOfClipPath.insetBy(dx: -2, dy: -2)
+            let top = r.minY + LiveBlock.gap
+            let w = l.x.last!
+            let h = l.y.last!
+            NSColor.separatorColor.setFill()
+            if isMerged {
+                // Each cell brings the lines above and before it.
+                for (i, row) in cells.enumerated() {
+                    for (k, x) in row.enumerated() where x.merged.map({ $0.row == i && $0.column == k }) ?? true {
+                        let a = NSPoint(x: r.minX + l.x[k], y: top + l.y[i])
+                        let b = NSPoint(
+                            x: r.minX + l.x[k + (x.merged?.across ?? 1)], y: top + l.y[i + (x.merged?.down ?? 1)])
+                        NSRect(x: a.x, y: a.y, width: b.x - a.x, height: 1).fill(using: .sourceOver)
+                        NSRect(x: a.x, y: a.y + 1, width: 1, height: b.y - a.y - 1).fill(using: .sourceOver)
+                    }
+                }
+                NSRect(x: r.minX + w, y: top, width: 1, height: h + 1).fill(using: .sourceOver)
+                NSRect(x: r.minX, y: top + h, width: w, height: 1).fill(using: .sourceOver)
+            } else {
+                for x in l.x { NSRect(x: r.minX + x, y: top, width: 1, height: h + 1).fill(using: .sourceOver) }
+                for y in l.y where top + y >= seen.minY && top + y <= seen.maxY {
+                    NSRect(x: r.minX, y: top + y, width: w + 1, height: 1).fill(using: .sourceOver)
+                }
+            }
+            for (i, row) in cells.enumerated()
+            where isMerged || top + l.y[i + 1] >= seen.minY && top + l.y[i] <= seen.maxY {
+                for (k, x) in row.enumerated() where x.text.length > 0 {
+                    x.text.draw(with: box(i, k).offsetBy(dx: r.minX, dy: r.minY), options: .usesLineFragmentOrigin)
+                }
+            }
+            tint(.init(x: r.minX, y: top, width: w + 1, height: h + 1))
+        }
+    }
+}

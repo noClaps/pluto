@@ -27,31 +27,60 @@ final class CodeTextView: TextView {
     weak var editor: EditorView?
     /// Find's results, in order.
     var matches: [NSRange] = [] { didSet { needsDisplay = true } }
-    private var newest: Int?  // where the last added cursor is, for ⌘D
-    private var bracket: [NSRange] = []
+    var newest: Int?  // where the last added cursor is, for ⌘D
+    var bracket: [NSRange] = []
+    var wholeWord = false
+    /// What was selected before each expansion, to shrink back to, and what it became.
+    var expansions: [(before: [(range: NSRange, pivot: Int?)], after: [NSRange])] = []
+    var link: NSRange? {
+        didSet {
+            if link != oldValue {
+                needsDisplay = true
+                (link == nil ? NSCursor.iBeam : .pointingHand).set()
+            }
+        }
+    }
+    var watching: NSTrackingArea?
 
     init() { super.init(string: "", wrapLines: false) }
     required init?(coder: NSCoder) { fatalError() }
     override var mouseDownCanMoveWindow: Bool { false }
 
-    private var doc: Document { editor!.document }
-    private var ns: NSString { textStorage.string as NSString }
-    private var ranges: [NSRange] { selectionManager.textSelections.map(\.range) }
-    private var unit: String { doc.indentation.unit }
-    private var newline: String { layoutManager.detectedLineEnding.rawValue }
-    private func character(_ i: Int) -> String {
+    var doc: Document { editor!.document }
+    var ns: NSString { textStorage.string as NSString }
+    var ranges: [NSRange] { selectionManager.textSelections.map(\.range) }
+    var unit: String { doc.indentation.unit }
+    var newline: String { layoutManager.detectedLineEnding.rawValue }
+    func character(_ i: Int) -> String {
         i >= 0 && i < ns.length ? ns.substring(with: ns.rangeOfComposedCharacterSequence(at: i)) : ""
     }
     static func isWord(_ s: String) -> Bool {
         s == "_" || s.unicodeScalars.first.map(CharacterSet.alphanumerics.contains) ?? false
     }
-    private func isWord(_ s: String) -> Bool { Self.isWord(s) }
+    func isWord(_ s: String) -> Bool { Self.isWord(s) }
+
+    /// New text looks like what it follows. That's nearly always right, and then nothing is laid out twice.
+    override func attributesForNewText(at o: Int) -> [NSAttributedString.Key: Any] {
+        var a = typingAttributes
+        guard let s = textStorage, o > 0, o <= s.length,
+            ![10, 13].contains((s.string as NSString).character(at: o - 1))
+        else { return a }
+        if let c = s.attribute(.foregroundColor, at: o - 1, effectiveRange: nil) { a[.foregroundColor] = c }
+        if let f = s.attribute(.askedFont, at: o - 1, effectiveRange: nil) {
+            a[.font] = f
+            a[.askedFont] = f
+        }
+        for k in [NSAttributedString.Key.lineIndent, .liveDecor, .liveTone] {
+            if let v = s.attribute(k, at: o - 1, effectiveRange: nil) { a[k] = v }
+        }
+        return a
+    }
 
     // MARK: Editing helpers
     /// A replacement, and where the cursor or selection ends up inside it.
-    private struct Change { var range: NSRange, string: String, select: NSRange? = nil }
+    struct Change { var range: NSRange, string: String, select: NSRange? = nil }
     /// Makes one change per cursor as a single undo step.
-    private func change(_ all: [Change]) {
+    func change(_ all: [Change]) {
         guard !all.isEmpty else { return }
         var delta = 0
         var after: [(range: NSRange, pivot: Int?)] = []
@@ -65,7 +94,7 @@ final class CodeTextView: TextView {
         scrollSelectionToVisible()
     }
     /// The lines each selection touches, without repeats. A selection ending at a line's start leaves that line out.
-    private func selectedLines() -> [ClosedRange<Int>] {
+    func selectedLines() -> [ClosedRange<Int>] {
         var out: [ClosedRange<Int>] = []
         for r in ranges {
             let a = doc.lines.line(at: r.location)
@@ -402,378 +431,6 @@ final class CodeTextView: TextView {
         change(all.map { .init(range: $0, string: "") })
     }
 
-    // MARK: Line commands
-    private func editLines(_ f: (Int, NSRange) -> (NSRange, String)?) {
-        var edits: [(range: NSRange, string: String)] = []
-        for block in selectedLines() {
-            for l in block { if let e = f(l, doc.lines.content(l, in: ns)) { edits.append(e) } }
-        }
-        if !edits.isEmpty { apply(edits) }
-    }
-    @objc func indentLines(_ sender: Any?) {
-        editLines { _, r in r.isEmpty ? nil : (.init(location: r.location, length: 0), unit) }
-    }
-    @objc func outdentLines(_ sender: Any?) {
-        editLines { _, r in
-            let s = ns.substring(with: r)
-            let n = s.hasPrefix("\t") ? 1 : min(doc.indentation.width, s.prefix { $0 == " " }.count)
-            return n == 0 ? nil : (.init(location: r.location, length: n), "")
-        }
-    }
-    @objc func toggleComment(_ sender: Any?) {
-        let language = doc.tree?.language(at: ranges.first?.location ?? 0, ns, doc.lines) ?? doc.language
-        guard let language else { return }
-        guard let mark = language.lineComment else {
-            guard let (open, close) = language.blockComment else { return }
-            editBlocks(open, close)
-            return
-        }
-        let all = selectedLines().flatMap { Array($0) }.map { doc.lines.content($0, in: ns) }.filter {
-            !ns.substring(with: $0).allSatisfy(\.isWhitespace)
-        }
-        func lead(_ r: NSRange) -> Int { ns.substring(with: r).prefix { $0 == " " || $0 == "\t" }.utf16.count }
-        if all.isEmpty {
-            change(ranges.map { .init(range: $0, string: mark + " ") })
-            return
-        }
-        if all.allSatisfy({ ns.substring(with: $0).dropFirst(lead($0)).hasPrefix(mark) }) {
-            apply(
-                all.map { r in
-                    let a = r.location + lead(r)
-                    let n = mark.utf16.count
-                    return (.init(location: a, length: n + (character(a + n) == " " ? 1 : 0)), "")
-                })
-        } else {
-            let column = all.map(lead).min()!
-            apply(all.map { (.init(location: $0.location + column, length: 0), mark + " ") })
-        }
-    }
-    private func editBlocks(_ open: String, _ close: String) {
-        var edits: [(range: NSRange, string: String)] = []
-        for b in selectedLines() {
-            let r = doc.lines.content(b, in: ns)
-            let s = ns.substring(with: r)
-            let t = s.trimmingCharacters(in: .whitespaces)
-            let lead = (s.prefix { $0 == " " || $0 == "\t" }).utf16.count
-            if t.isEmpty { continue }
-            if t.hasPrefix(open), t.hasSuffix(close) {
-                var inner = t.dropFirst(open.count).dropLast(close.count)
-                if inner.hasPrefix(" ") { inner = inner.dropFirst() }
-                if inner.hasSuffix(" ") { inner = inner.dropLast() }
-                edits.append((.init(location: r.location + lead, length: t.utf16.count), String(inner)))
-            } else {
-                edits.append((.init(location: r.location + lead, length: 0), open + " "))
-                edits.append((.init(location: r.upperBound, length: 0), " " + close))
-            }
-        }
-        if !edits.isEmpty { apply(edits) }
-    }
-    @objc func deleteLines(_ sender: Any?) {
-        let blocks = selectedLines()
-        var after: [(range: NSRange, pivot: Int?)] = []
-        var removed = 0
-        let cuts = blocks.map { b -> NSRange in
-            var r = doc.lines.full(b.lowerBound).union(doc.lines.full(b.upperBound))
-            if b.upperBound == doc.lines.count - 1, b.lowerBound > 0 {
-                let p = doc.lines.content(b.lowerBound - 1, in: ns).upperBound
-                r = .init(location: p, length: r.upperBound - p)
-            }
-            after.append((.init(location: r.location - removed, length: 0), nil))
-            removed += r.length
-            return r
-        }
-        apply(cuts.map { ($0, "") }, selections: after)
-        scrollSelectionToVisible()
-    }
-    @objc func duplicateLines(_ sender: Any?) {
-        // The copy goes above, so the cursor stays on the lower one.
-        apply(
-            selectedLines().map { b in
-                let r = doc.lines.content(b, in: ns)
-                return (.init(location: r.location, length: 0), ns.substring(with: r) + newline)
-            },
-            selections: { () -> [(range: NSRange, pivot: Int?)] in
-                var out: [(range: NSRange, pivot: Int?)] = []
-                var blocks = selectedLines()[...]
-                var delta = 0
-                for s in selectionManager.textSelections {
-                    let l = doc.lines.line(at: s.range.location)
-                    while let b = blocks.first, b.lowerBound <= l {
-                        delta += doc.lines.content(b, in: ns).length + newline.utf16.count
-                        blocks.removeFirst()
-                    }
-                    out.append(
-                        (.init(location: s.range.location + delta, length: s.range.length), s.pivot.map { $0 + delta }))
-                }
-                return out
-            }())
-        scrollSelectionToVisible()
-    }
-    @objc func moveLinesUp(_ sender: Any?) { moveLines(-1) }
-    @objc func moveLinesDown(_ sender: Any?) { moveLines(1) }
-    private func moveLines(_ d: Int) {
-        let blocks = selectedLines()
-        let count = doc.lines.count
-        guard let f = blocks.first, let e = blocks.last, d < 0 ? f.lowerBound > 0 : e.upperBound < count - 1 else {
-            return
-        }
-        var edits: [(range: NSRange, string: String)] = []
-        var after: [(range: NSRange, pivot: Int?)] = []
-        for b in blocks {
-            let other = d < 0 ? b.lowerBound - 1 : b.upperBound + 1
-            let mine = doc.lines.content(b, in: ns)
-            let theirs = doc.lines.content(other, in: ns)
-            let a = min(mine.location, theirs.location)
-            let z = max(mine.upperBound, theirs.upperBound)
-            let m = ns.substring(with: mine)
-            let t = ns.substring(with: theirs)
-            edits.append((.init(location: a, length: z - a), d < 0 ? m + newline + t : t + newline + m))
-            let delta = (d < 0 ? a : a + theirs.length + newline.utf16.count) - mine.location
-            for s in selectionManager.textSelections
-            where s.range.location >= mine.location && s.range.location <= mine.upperBound {
-                after.append(
-                    (.init(location: s.range.location + delta, length: s.range.length), s.pivot.map { $0 + delta }))
-            }
-        }
-        apply(edits, selections: after)
-        scrollSelectionToVisible()
-    }
-    @objc func newlineBelow(_ sender: Any?) {
-        selectionManager.setSelectedRanges(
-            ranges.map {
-                .init(location: doc.lines.content(doc.lines.line(at: $0.upperBound), in: ns).upperBound, length: 0)
-            })
-        insertNewline(sender)
-    }
-    @objc func newlineAbove(_ sender: Any?) {
-        change(
-            selectedLines().map { b in
-                let a = doc.lines.start(b.lowerBound)
-                let lead = String(
-                    ns.substring(with: doc.lines.content(b.lowerBound, in: ns)).prefix { $0 == " " || $0 == "\t" })
-                return .init(
-                    range: .init(location: a, length: 0), string: lead + newline,
-                    select: .init(location: lead.utf16.count, length: 0))
-            })
-    }
-    @objc func joinLines(_ sender: Any?) {
-        change(
-            selectedLines().compactMap { b in
-                guard b.upperBound + 1 < doc.lines.count || b.count > 1 else { return nil }
-                let last = b.count > 1 ? b.upperBound : b.upperBound + 1
-                let a = doc.lines.content(b.lowerBound, in: ns)
-                let rest = (b.lowerBound + 1...last).map {
-                    ns.substring(with: doc.lines.content($0, in: ns)).trimmingCharacters(in: .whitespaces)
-                }.filter { !$0.isEmpty }.joined(separator: " ")
-                var end = a.upperBound
-                while end > a.location, " \t".contains(character(end - 1)) { end -= 1 }
-                return .init(
-                    range: .init(location: end, length: doc.lines.content(last, in: ns).upperBound - end),
-                    string: rest.isEmpty ? "" : " " + rest, select: .init(location: 0, length: 0))
-            })
-    }
-
-    // MARK: Cursors
-    func word(at i: Int) -> String? { wordRange(at: i).map(ns.substring) }
-    func wordStart(at i: Int) -> Int {
-        var a = i
-        let dashes = ["css", "scss"].contains(doc.language?.id ?? "")
-        while a > 0, isWord(character(a - 1)) || (dashes && character(a - 1) == "-") { a -= 1 }
-        return a
-    }
-    func wordRange(at i: Int) -> NSRange? {
-        var a = i
-        var b = i
-        while a > 0, isWord(character(a - 1)) { a -= 1 }
-        while b < ns.length, isWord(character(b)) { b += 1 }
-        return a < b ? .init(location: a, length: b - a) : nil
-    }
-    override func selectWord(_ sender: Any?) {
-        let r = ranges.map { r in r.isEmpty ? wordRange(at: r.location) ?? r : r }
-        if r == ranges { super.selectWord(sender) } else { selectionManager.setSelections(r.map { ($0, $0.location) }) }
-    }
-    /// The first press selects the word; each further press adds its next occurrence.
-    @objc func selectNextOccurrence(_ sender: Any?) {
-        if ranges.contains(where: \.isEmpty) {
-            newest = nil
-            let r = ranges.map { r in r.isEmpty ? wordRange(at: r.location) ?? r : r }
-            selectionManager.setSelections(r.map { ($0, $0.location) })
-            wholeWord = true
-            return
-        }
-        let from = newest.flatMap { n in ranges.first { $0.location == n } } ?? ranges.last!
-        let word = ns.substring(with: from)
-        var at = from.upperBound
-        var wrapped = false
-        let taken = Set(ranges)
-        while true {
-            let r = ns.range(of: word, options: .literal, range: .init(location: at, length: ns.length - at))
-            if r.location == NSNotFound {
-                if wrapped {
-                    NSSound.beep()
-                    return
-                }
-                wrapped = true
-                at = 0
-                continue
-            }
-            if wrapped && r.location >= from.location {
-                NSSound.beep()
-                return
-            }
-            at = r.upperBound
-            if taken.contains(r) || (wholeWord && wordRange(at: r.location) != r) { continue }
-            newest = r.location
-            selectionManager.setSelections(
-                selectionManager.textSelections.map { ($0.range, $0.pivot) } + [(r, r.location)])
-            unfold(containing: r.location)
-            scrollToRange(r)
-            return
-        }
-    }
-    private var wholeWord = false
-    @objc func selectAllOccurrences(_ sender: Any?) {
-        guard let first = ranges.last.flatMap({ $0.isEmpty ? wordRange(at: $0.location) : $0 }) else { return }
-        let whole = ranges.last!.isEmpty || wholeWord
-        let word = ns.substring(with: first)
-        let out = ns.ranges(of: word).filter { !whole || wordRange(at: $0.location) == $0 }
-        selectionManager.setSelections(out.map { ($0, $0.location) })
-    }
-    /// What was selected before each expansion, to shrink back to, and what it became.
-    private var expansions: [(before: [(range: NSRange, pivot: Int?)], after: [NSRange])] = []
-    /// Selects the syntax around each selection. In strings and prose, the word comes first.
-    @objc func expandSelection(_ sender: Any?) {
-        guard let tree = doc.tree else { return }
-        let old = selectionManager.textSelections.map { (range: $0.range, pivot: $0.pivot) }
-        if expansions.last?.after != ranges { expansions = [] }
-        let new = old.map { s -> NSRange in
-            var r = s.range
-            while let n = tree.larger(than: r, ns, doc.lines) {
-                if r == s.range, ["string_content", "inline"].contains(n.type), let w = wordRange(at: r.location), w != r,
-                    w == wordRange(at: r.upperBound)
-                {
-                    return w
-                }
-                r = n.range
-                if !isInFold(r.location), !isInFold(r.upperBound) { return r }
-            }
-            return s.range
-        }
-        guard new != old.map(\.range) else { return }
-        // The end that moved has the cursor, and the start if both did.
-        selectSyntax(zip(old, new).map { ($1, $0.range.location != $1.location ? $1.upperBound : $1.location) })
-        expansions.append((old, ranges))
-    }
-    @objc func shrinkSelection(_ sender: Any?) {
-        guard let last = expansions.popLast() else { return }
-        guard last.after == ranges else {
-            expansions = []
-            return
-        }
-        selectSyntax(last.before)
-    }
-    @objc func selectNextSibling(_ sender: Any?) { selectSibling(next: true) }
-    @objc func selectPreviousSibling(_ sender: Any?) { selectSibling(next: false) }
-    private func selectSibling(next: Bool) {
-        guard let tree = doc.tree else { return }
-        let new = ranges.map { tree.sibling(of: $0, next: next, ns, doc.lines) ?? $0 }
-        guard new != ranges else { return }
-        new.forEach { r in [r.location, r.upperBound].forEach(unfold(containing:)) }
-        selectSyntax(new.map { ($0, $0.location) })
-    }
-    /// Selections that came to overlap become one. As much as fits is scrolled into view.
-    private func selectSyntax(_ all: [(range: NSRange, pivot: Int?)]) {
-        var out: [(range: NSRange, pivot: Int?)] = []
-        for s in all.sorted(by: { ($0.range.location, -$0.range.length) < ($1.range.location, -$1.range.length) }) {
-            if let l = out.last, s.range.location < l.range.upperBound {
-                let r = l.range.union(s.range)
-                out[out.count - 1] = (r, l.pivot == l.range.upperBound ? r.upperBound : r.location)
-            } else {
-                out.append(s)
-            }
-        }
-        selectionManager.setSelections(out)
-        if let r = out.last?.range, let a = layoutManager.rectForOffset(r.location),
-            let b = layoutManager.rectForOffset(r.upperBound), b.maxY - a.minY < visibleRect.height
-        {
-            scrollToVisible(.init(x: visibleRect.minX, y: a.minY, width: 1, height: b.maxY - a.minY))
-        }
-        scrollSelectionToVisible()
-    }
-    private func isInFold(_ offset: Int) -> Bool {
-        layoutManager.attachments.getAttachmentsOverlapping(.init(location: offset, length: 1)).contains {
-            $0.attachment is FoldMark && $0.range.location < offset && offset < $0.range.upperBound
-        }
-    }
-    @objc func addCursorAbove(_ sender: Any?) { addCursor(-1) }
-    @objc func addCursorBelow(_ sender: Any?) { addCursor(1) }
-    private func addCursor(_ d: CGFloat) {
-        let all = selectionManager.textSelections
-        guard let from = d < 0 ? all.first : all.last, let r = layoutManager.rectForOffset(from.head) else { return }
-        let y = layoutManager.skippingSpace(d < 0 ? r.minY - 2 : r.maxY + 2, up: d < 0)
-        guard y >= 0, y < layoutManager.estimatedHeight() else { return }
-        guard let o = layoutManager.textOffsetAtPoint(.init(x: r.minX, y: y)) else { return }
-        selectionManager.setSelections(all.map { ($0.range, $0.pivot) } + [(.init(location: o, length: 0), nil)])
-        scrollToRange(.init(location: o, length: 0), center: false)
-    }
-    override func cancelOperation(_ sender: Any?) {
-        if editor?.changes.closeAll() ?? false { return }
-        if selectionManager.textSelections.count > 1 || !(ranges.first?.isEmpty ?? true) {
-            let s = selectionManager.textSelections[0]
-            selectionManager.setSelectedRange(.init(location: s.head, length: 0))
-        } else {
-            nextResponder?.tryToPerform(#selector(cancelOperation(_:)), with: sender)
-        }
-    }
-    /// ⌘← goes to the start of the row in a wrapped line, then to the line's first character, then to the very start.
-    override func moveToLeftEndOfLine(_ sender: Any?) { home(extend: false) }
-    override func moveToLeftEndOfLineAndModifySelection(_ sender: Any?) { home(extend: true) }
-    override func moveToBeginningOfLine(_ sender: Any?) { home(extend: false) }
-    override func moveToBeginningOfLineAndModifySelection(_ sender: Any?) { home(extend: true) }
-    private func home(extend: Bool) {
-        selectionManager.setSelections(
-            selectionManager.textSelections.map { s in
-                let r = doc.lines.content(doc.lines.line(at: s.head), in: ns)
-                let first = r.location + ns.substring(with: r).prefix { $0 == " " || $0 == "\t" }.utf16.count
-                let row = layoutManager.rowRange(at: s.head)?.location ?? 0
-                let to = row > first && row < s.head ? row : s.head == first ? r.location : first
-                return moved(s, to: to, extend: extend)
-            })
-        scrollSelectionToVisible()
-    }
-    /// ⌘→ goes to the end of the row in a wrapped line, then to the end of the line.
-    override func moveToRightEndOfLine(_ sender: Any?) { end(extend: false) }
-    override func moveToRightEndOfLineAndModifySelection(_ sender: Any?) { end(extend: true) }
-    private func end(extend: Bool) {
-        selectionManager.setSelections(
-            selectionManager.textSelections.map { s in
-                let from = extend ? s.head : s.range.upperBound
-                let stop = doc.lines.content(doc.lines.line(at: from), in: ns).upperBound
-                var to = stop
-                // The place after a row's last character is the start of the next row, so this is before it: a space.
-                if let row = layoutManager.rowRange(at: from), row.length > 0, row.upperBound < stop {
-                    let last = ns.rangeOfComposedCharacterSequence(at: row.upperBound - 1).location
-                    if last > from { to = last }
-                }
-                return moved(s, to: to, extend: extend)
-            })
-        scrollSelectionToVisible()
-    }
-    private func moved(
-        _ s: TextSelectionManager.TextSelection, to: Int, extend: Bool
-    ) -> (range: NSRange, pivot: Int?) {
-        guard extend else { return (.init(location: to, length: 0), nil) }
-        let p = s.pivot ?? s.range.location
-        return (.init(location: min(p, to), length: abs(p - to)), p)
-    }
-    @objc func selectLines(_ sender: Any?) {
-        selectionManager.setSelections(
-            selectedLines().map { b in
-                let r = doc.lines.full(b.lowerBound).union(doc.lines.full(min(b.upperBound, doc.lines.count - 1)))
-                return (r, r.location)
-            })
-    }
-
     // MARK: Clipboard
     private static let wholeLines = NSPasteboard.PasteboardType("dev.pluto.lines")
     override func copy(_ sender: AnyObject) {
@@ -935,355 +592,5 @@ final class CodeTextView: TextView {
             if let hit = v.hitTest(p) { return hit }
         }
         return super.hitTest(point)
-    }
-
-    // MARK: Pointer
-    private var link: NSRange? {
-        didSet {
-            if link != oldValue {
-                needsDisplay = true
-                (link == nil ? NSCursor.iBeam : .pointingHand).set()
-            }
-        }
-    }
-    private var watching: NSTrackingArea?
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let watching { removeTrackingArea(watching) }
-        let t = NSTrackingArea(
-            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self
-        )
-        addTrackingArea(t)
-        watching = t
-    }
-    override func mouseMoved(with e: NSEvent) {
-        super.mouseMoved(with: e)
-        let p = convert(e.locationInWindow, from: nil)
-        follow(p, e.modifierFlags)
-        editor?.changes.pointer = p
-        if link == nil { editor?.assist.pointer(at: p) }
-    }
-    override func mouseExited(with e: NSEvent) {
-        super.mouseExited(with: e)
-        link = nil
-        editor?.assist.pointerLeft()
-        editor?.changes.pointer = nil
-    }
-    override func flagsChanged(with e: NSEvent) {
-        super.flagsChanged(with: e)
-        if let w = window { follow(convert(w.mouseLocationOutsideOfEventStream, from: nil), e.modifierFlags) }
-    }
-    /// While ⌘ is held, names under the pointer look like the links they are.
-    private func follow(_ p: NSPoint, _ f: NSEvent.ModifierFlags) {
-        guard f.intersection([.command, .shift, .option, .control]) == .command,
-            (window?.delegate as? ProjectWindow)?.intelligence?.servers.isEmpty == false, visibleRect.contains(p),
-            let o = layoutManager.textOffsetAtPoint(p), let r = wordRange(at: o),
-            layoutManager.rectsFor(range: r).contains(where: { $0.contains(p) })
-        else {
-            link = nil
-            return
-        }
-        link = r
-    }
-    /// Goes to a place in this file, or opens what the link names.
-    private func follow(_ link: String) {
-        if let o = editor?.live.target(link) {
-            editor?.reveal(.init(location: o, length: 0))
-        } else {
-            (window?.delegate as? ProjectWindow)?.open(link: link, from: doc)
-        }
-    }
-    override func mouseDown(with e: NSEvent) {
-        let keys = e.modifierFlags.intersection([.command, .shift, .option, .control])
-        let p = convert(e.locationInWindow, from: nil)
-        if keys == .command, e.clickCount == 1, let o = layoutManager.textOffsetAtPoint(p) {
-            if let l = editor?.live.drawnLink(at: p) {
-                link = nil
-                follow(l)
-                return
-            }
-            window?.makeFirstResponder(self)
-            selectionManager.setSelectedRange(.init(location: o, length: 0))
-            link = nil
-            if let n = editor?.live.note(at: o) {
-                editor?.reveal(.init(location: n, length: 0))
-                return
-            }
-            if let l = editor?.live.link(at: o) {
-                follow(l.to)
-                return
-            }
-            editor?.assist.definition(at: o)
-            return
-        }
-        editor?.assist.dismissCompletion()
-        if keys.isEmpty, editor?.live.click(at: p) ?? false {
-            window?.makeFirstResponder(self)
-            return
-        }
-        if keys.isEmpty, e.clickCount == 1, let o = editor?.live.cell(at: p) {
-            window?.makeFirstResponder(self)
-            selectionManager.setSelectedRange(.init(location: o, length: 0))
-            return
-        }
-        super.mouseDown(with: e)
-    }
-
-    // MARK: Drawing behind the text
-    static func hintText(_ s: String) -> NSAttributedString {
-        .init(
-            string: s,
-            attributes: [
-                .font: NSFont.systemFont(ofSize: Settings.fontSize - 2), .foregroundColor: NSColor.tertiaryLabelColor,
-            ])
-    }
-    /// Names of parameters belong to what follows, so the cursor goes after them. Types belong to what comes before.
-    static func leads(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespaces).hasSuffix(":") }
-    private func drawHints(_ v: NSRange) {
-        guard Settings.inlayHints else { return }
-        textStorage.enumerateAttribute(.hint, in: v) { s, r, _ in
-            guard let s = s as? String, let q = layoutManager.rectForOffset(r.location) else { return }
-            let t = Self.hintText(s)
-            let z = t.size()
-            t.draw(at: .init(x: Self.leads(s) ? q.maxX - z.width - 2 : q.maxX + 2, y: q.midY - z.height / 2))
-        }
-    }
-    /// The bars of quotes, the background of code, and keys.
-    private func drawDecor(_ v: NSRange, behind: Bool) {
-        guard editor?.live.isOn ?? false else { return }
-        let left = layoutManager.edgeInsets.left
-        let right = max(left + 120, (enclosingScrollView?.contentSize.width ?? frame.width) - Metrics.liveMargin)
-        var y = visibleRect.minY
-        while y < visibleRect.maxY, let l = layoutManager.textLineForPosition(y), l.height > 0 {
-            if l.range.length > 0, l.range.location < ns.length,
-                let d = textStorage.attribute(.liveDecor, at: l.range.location, effectiveRange: nil) as? LiveDecor
-            {
-                // On whole pixels, so that no seam shows between lines.
-                let a = (l.textY * 2).rounded() / 2
-                let r = NSRect(x: left, y: a, width: right - left, height: ((l.textY + l.textHeight) * 2).rounded() / 2 - a)
-                if behind { d.drawCode(r) } else { d.drawBars(r) }
-            }
-            // Below the text the last line is found again.
-            let next = l.yPos + l.height + 0.01
-            guard next > y else { break }
-            y = next
-        }
-        textStorage.enumerateAttribute(.liveKey, in: v) { k, r, _ in
-            guard k != nil else { return }
-            for q in layoutManager.rectsFor(range: r) {
-                let t =
-                    layoutManager.textOffsetAtPoint(.init(x: q.minX + 1, y: q.midY)).flatMap(
-                        layoutManager.textRectForOffset) ?? q
-                let b = NSBezierPath(
-                    roundedRect: .init(x: q.minX - 2.5, y: t.minY + 0.5, width: q.width + 5, height: t.height - 1),
-                    xRadius: 4, yRadius: 4)
-                if behind {
-                    Theme.soft.setFill()
-                    b.fill()
-                } else {
-                    Theme.quoteBar.setStroke()
-                    b.stroke()
-                }
-            }
-        }
-    }
-    /// Core Text leaves this out.
-    private func drawStruck(_ v: NSRange) {
-        guard doc.language?.id == "markdown" else { return }
-        textStorage.enumerateAttribute(.strikethroughStyle, in: v) { s, r, _ in
-            guard s != nil else { return }
-            NSColor.secondaryLabelColor.setFill()
-            for q in layoutManager.rectsFor(range: r) {
-                let mid =
-                    layoutManager.textOffsetAtPoint(.init(x: q.minX + 1, y: q.midY)).flatMap(
-                        layoutManager.textRectForOffset)?.midY ?? q.midY
-                NSRect(x: q.minX, y: mid.rounded(), width: q.width, height: 1).fill()
-            }
-        }
-    }
-    private func drawProblems(_ v: NSRange) {
-        guard let all = editor?.problems(in: v) else { return }
-        let tall = Settings.fontSize / 13
-        // Errors last, so they stay on top.
-        for (r, p) in all.sorted(by: { $0.value.severity > $1.value.severity }) where p.severity <= 3 {
-            // An empty range still needs something to look at.
-            var r = r
-            if r.length == 0 {
-                r =
-                    r.location < ns.length && ns.character(at: r.location) != 10
-                    ? .init(location: r.location, length: 1)
-                    : r.location > 0 ? .init(location: r.location - 1, length: 1) : r
-            }
-            guard r.length > 0, let part = r.intersection(v), part.length > 0 else { continue }
-            p.colour.setStroke()
-            for q in layoutManager.rectsFor(range: part) where q.maxY > visibleRect.minY && q.minY < visibleRect.maxY {
-                let b = NSBezierPath()
-                let y = q.maxY - 2.5 * tall
-                var x = q.minX
-                var up = true
-                b.move(to: .init(x: x, y: y))
-                let end = max(q.maxX, q.minX + 4)
-                while x < end {
-                    let n = min(x + 2.5 * tall, end)
-                    b.curve(
-                        to: .init(x: n, y: y),
-                        controlPoint1: .init(x: x + (n - x) / 3, y: y + (up ? -1.7 : 1.7) * tall),
-                        controlPoint2: .init(x: x + 2 * (n - x) / 3, y: y + (up ? -1.7 : 1.7) * tall))
-                    x = n
-                    up.toggle()
-                }
-                b.lineWidth = 1.1 * tall
-                b.stroke()
-            }
-        }
-    }
-    func updateMarks() {
-        bracket = []
-        if ranges.count > 1 { return }
-        newest = nil
-        guard let r = ranges.first, r.isEmpty, let tree = doc.tree else { return }
-        for at in [r.location, r.location - 1] where at >= 0 && at < ns.length && "()[]{}".contains(character(at)) {
-            if let p = tree.partner(of: at) {
-                bracket = [.init(location: at, length: 1), .init(location: p, length: 1)]
-                return
-            }
-        }
-    }
-    /// Other uses of the word under the cursor, or of the selection.
-    private func occurrences(in visible: NSRange) -> [NSRange] {
-        guard ranges.count == 1, let s = ranges.first, editor?.excerpts == nil,
-            let w = s.isEmpty ? wordRange(at: s.location) : s, w.length > 1, w.length < 200
-        else { return [] }
-        let word = ns.substring(with: w)
-        guard !word.contains("\n"), !word.allSatisfy(\.isWhitespace),
-            s.isEmpty ? !(word.first?.isNumber ?? true) : wordRange(at: w.location) == w
-        else { return [] }
-        if s.isEmpty {
-            let c = textStorage.attribute(.foregroundColor, at: w.location, effectiveRange: nil) as? NSColor
-            if c === Theme.keyword || c === Theme.preprocessor || doc.tree?.isText(at: w.location + 1) ?? true {
-                return []
-            }
-        }
-        let out = ns.ranges(of: word, in: visible).filter { wordRange(at: $0.location) == $0 && $0 != s }
-        return out.count > 1 || !s.isEmpty ? out : []
-    }
-    override func draw(_ dirty: NSRect) {
-        guard editor != nil, let visible = visibleTextRange else {
-            super.draw(dirty)
-            return
-        }
-        drawDecor(visible, behind: true)
-        super.draw(dirty)
-        drawDecor(visible, behind: false)
-        editor?.excerpts?.drawHeaders(in: self)
-        editor?.changes.draw()
-        drawGuides()
-        func fill(_ r: NSRange, _ c: NSColor) {
-            c.setFill()
-            for q in layoutManager.rectsFor(range: r) {
-                NSBezierPath(roundedRect: q.insetBy(dx: 0, dy: 1), xRadius: 3, yRadius: 3).fill()
-            }
-        }
-        // A server knows which uses are really the same name. Until it answers, nothing is claimed.
-        for r in editor?.assist.uses
-            ?? (ranges.first?.isEmpty ?? false && editor?.assist.hasUses ?? false ? [] : occurrences(in: visible))
-        where r.intersection(visible) != nil { fill(r, Theme.occurrence) }
-        if !matches.isEmpty {
-            var i = matches.firstSorted { $0.upperBound > visible.location }
-            let selected = Set(ranges)
-            while i < matches.count, matches[i].location < visible.upperBound {
-                if !selected.contains(matches[i]) { fill(matches[i], Theme.match) }
-                i += 1
-            }
-        }
-        for r in bracket where r.upperBound <= ns.length {
-            fill(r, Theme.occurrence.blended(withFraction: 0.4, of: .systemGray) ?? Theme.occurrence)
-        }
-        drawSpaces(visible)
-        drawHints(visible)
-        drawProblems(visible)
-        drawStruck(visible)
-        if let link, link.upperBound <= ns.length {
-            NSColor.linkColor.setFill()
-            for q in layoutManager.rectsFor(range: link) {
-                NSRect(x: q.minX, y: q.maxY - 3, width: q.width, height: 1).fill()
-            }
-        }
-    }
-    /// New text looks like what it follows. That's nearly always right, and then nothing is laid out twice.
-    override func attributesForNewText(at o: Int) -> [NSAttributedString.Key: Any] {
-        var a = typingAttributes
-        guard let s = textStorage, o > 0, o <= s.length,
-            ![10, 13].contains((s.string as NSString).character(at: o - 1))
-        else { return a }
-        if let c = s.attribute(.foregroundColor, at: o - 1, effectiveRange: nil) { a[.foregroundColor] = c }
-        if let f = s.attribute(.askedFont, at: o - 1, effectiveRange: nil) {
-            a[.font] = f
-            a[.askedFont] = f
-        }
-        for k in [NSAttributedString.Key.lineIndent, .liveDecor, .liveTone] {
-            if let v = s.attribute(k, at: o - 1, effectiveRange: nil) { a[k] = v }
-        }
-        return a
-    }
-    private var charWidth: CGFloat { (" " as NSString).size(withAttributes: [.font: font]).width }
-    private func drawGuides() {
-        guard !(doc.language?.prose ?? true), editor?.excerpts == nil else { return }
-        let w = doc.indentation.width
-        let cw = charWidth
-        let count = doc.lines.count
-        /// Columns of leading space, or nil for a blank line.
-        func depth(_ l: Int) -> Int? {
-            let r = doc.lines.content(l, in: ns)
-            var n = 0
-            for i in r.location..<r.upperBound {
-                switch ns.character(at: i) {
-                case 32: n += 1
-                case 9: n += w - n % w
-                default: return n
-                }
-            }
-            return nil
-        }
-        Theme.guide.setFill()
-        for line in layoutManager.linesStartingAt(visibleRect.minY, until: visibleRect.maxY) {
-            let l = doc.lines.line(at: line.range.location)
-            var d = depth(l) ?? -1
-            if d < 0 {  // blank lines continue the guides around them
-                var a = l - 1
-                var b = l + 1
-                while a >= max(0, l - 60), depth(a) == nil { a -= 1 }
-                while b < min(count, l + 60), depth(b) == nil { b += 1 }
-                d = min(a >= 0 ? depth(a) ?? 0 : 0, b < count ? depth(b) ?? 0 : 0)
-            }
-            var x = 0
-            while x < d {
-                NSRect(x: CGFloat(x) * cw, y: line.textY, width: 1, height: line.textHeight).fill()
-                x += w
-            }
-        }
-    }
-    /// Spaces and tabs show only while selected.
-    private func drawSpaces(_ visible: NSRange) {
-        NSColor.tertiaryLabelColor.set()
-        for s in ranges where !s.isEmpty {
-            guard let r = s.intersection(visible), r.length < 20000 else { continue }
-            for i in r.location..<r.upperBound {
-                let c = ns.character(at: i)
-                guard c == 32 || c == 9, let q = layoutManager.textRectForOffset(i) else { continue }
-                if c == 32 {
-                    NSBezierPath(ovalIn: .init(x: q.midX - 1, y: q.midY - 1, width: 2, height: 2)).fill()
-                } else {
-                    let p = NSBezierPath()
-                    p.move(to: .init(x: q.minX + 3, y: q.midY))
-                    p.line(to: .init(x: q.maxX - 3, y: q.midY))
-                    p.line(to: .init(x: q.maxX - 6, y: q.midY - 2.5))
-                    p.move(to: .init(x: q.maxX - 3, y: q.midY))
-                    p.line(to: .init(x: q.maxX - 6, y: q.midY + 2.5))
-                    p.lineWidth = 1
-                    p.stroke()
-                }
-            }
-        }
     }
 }
