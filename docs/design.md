@@ -132,7 +132,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 ## Languages
 
-Rust, Go, TypeScript, TSX, JavaScript, Python, C, HTML, XML with SVG and property lists, CSS, SCSS, SQL, Markdown, JSON, JSONC, TOML, YAML, LaTeX, Typst, Swift, Bash, Makefiles, diffs, and Git's own files: ignore, attributes, config, commit messages and rebase lists.
+Rust, Go, TypeScript, TSX, JavaScript, Python, C, HTML, XML with SVG, property lists, Atom and RSS, CSS, SCSS, SQL, Markdown, JSON, JSONC, TOML, YAML, LaTeX, Typst, Swift, Bash, Makefiles, diffs, and Git's own files: ignore, attributes, config, commit messages and rebase lists.
 
 JSON is strict. JSONC allows comments and trailing commas, and is also used for files that allow them in spite of their name, such as `tsconfig.json`, `bun.lock` and what is in `.vscode`. Makefiles are always indented with tabs, since they do not work otherwise. Diffs, also the one in the message of `git commit -v`, have added lines in green and deleted ones in red. Saving never trims their spaces, since a patch would no longer apply.
 

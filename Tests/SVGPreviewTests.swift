@@ -70,6 +70,11 @@ extension AppTests {
         }
         XCTAssertNil(SVGPreview.mistake(Data("<x:svg xmlns:x=\"http://www.w3.org/2000/svg\"/>".utf8)))
     }
+    func testXMLFiles() {
+        for n in ["a.xml", "a.svg", "a.plist", "a.atom", "a.rss"] {
+            XCTAssertEqual(Language.of(URL(filePath: "/" + n))?.id, "xml", n)
+        }
+    }
     func testSVGColours() throws {
         try write(
             "a.svg",

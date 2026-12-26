@@ -1507,8 +1507,8 @@
     },
     "xml": {
       "name": "XML",
-      "extensions": ["xml", "svg", "plist"],
-      "aliases": ["svg", "plist"],
+      "extensions": ["xml", "svg", "plist", "atom", "rss"],
+      "aliases": ["svg", "plist", "atom", "rss"],
       "comment": {
         "block": ["<!--", "-->"]
       },
