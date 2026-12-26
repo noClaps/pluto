@@ -707,4 +707,30 @@ extension AppTests {
             }
         XCTAssertEqual(named, ["^end-of-text", "^Table-1", "^quote", "^item", "^math"])
     }
+    func testLinksInCaptions() throws {
+        let i = NSImage(size: .init(width: 200, height: 100), flipped: false) {
+            NSColor.systemTeal.setFill()
+            $0.fill()
+            return true
+        }
+        try NSBitmapImageRep(data: i.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(
+            to: dir.appending(path: "pic.png"))
+        let e = try start("# Top\n\n![Photo by [someone](https://x.y) at [top](#top)](pic.png)\n\nEND\n")
+        XCTAssertTrue(spin(10) { self.marks(e).contains { $0.mark is LiveBlock } })
+        let m = marks(e).first { $0.mark is LiveBlock }!.mark as! LiveBlock
+        XCTAssertEqual(m.caption?.string, "Photo by someone at top")
+        let r = e.textView.layoutManager.rectForOffset(at(e, "![Photo"))!
+        func links(_ up: CGFloat) -> [String] {
+            stride(from: 0, to: m.width, by: 3).compactMap {
+                e.live.drawnLink(at: .init(x: r.minX + $0, y: r.minY + m.height! - up))
+            }.reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+        }
+        XCTAssertEqual(links(14), ["https://x.y", "#top"])
+        XCTAssertEqual(links(60), [], "the picture itself")
+        let c = m.caption!
+        XCTAssertTrue(c.attribute(.foregroundColor, at: 9, effectiveRange: nil) as? NSColor === Theme.link)
+        XCTAssertTrue(
+            c.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor === NSColor.secondaryLabelColor)
+        XCTAssertNotNil(e.live.target("#top"))
+    }
 }

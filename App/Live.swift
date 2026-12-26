@@ -106,6 +106,15 @@ final class LiveBlock: LiveMark {
         } ?? 0
     }
     override var height: CGFloat? { ceil(size.height + captionHeight + 2 * Self.gap) }
+    /// Where the caption goes under a picture that starts at `y`.
+    private func captionBox(_ y: CGFloat) -> NSRect {
+        .init(x: 20, y: y + size.height + Self.gap, width: width - 40, height: captionHeight)
+    }
+    func link(at p: NSPoint) -> String? {
+        let b = captionBox(((height ?? 0) - size.height - captionHeight) / 2)
+        guard let caption, b.contains(p) else { return nil }
+        return Self.link(in: caption, width: b.width, at: .init(x: p.x - b.minX, y: p.y - b.minY))
+    }
     override func draw(in c: CGContext, rect r: NSRect) {
         flipped(c) {
             let s = size
@@ -118,7 +127,7 @@ final class LiveBlock: LiveMark {
                 hints: [.interpolation: NSImageInterpolation.high.rawValue])
             tint(at)
             caption?.draw(
-                with: .init(x: r.minX + 20, y: at.maxY + Self.gap, width: width - 40, height: captionHeight),
+                with: captionBox(at.minY).offsetBy(dx: r.minX, dy: 0),
                 options: [.usesLineFragmentOrigin])
         }
     }
@@ -2010,9 +2019,11 @@ final class LiveMarkdown {
         let out = inline(s, Settings.fontSize - 1)
         let c = NSMutableParagraphStyle()
         c.alignment = .center
-        out.addAttributes(
-            [.paragraphStyle: c, .foregroundColor: NSColor.secondaryLabelColor],
-            range: .init(location: 0, length: out.length))
+        let all = NSRange(location: 0, length: out.length)
+        out.addAttribute(.paragraphStyle, value: c, range: all)
+        out.enumerateAttribute(.liveLink, in: all) { to, r, _ in
+            if to == nil { out.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: r) }
+        }
         return out
     }
     /// Markdown without blocks, as it reads: a caption or a cell of a table.
@@ -2121,7 +2132,7 @@ final class LiveMarkdown {
     func drawnLink(at p: NSPoint) -> String? {
         if let t = table(at: p) { return t.mark.link(at: t.at) }
         guard let m = mark(at: p) else { return nil }
-        return (m.mark as? LiveHTML)?.link(at: m.at)
+        return (m.mark as? LiveHTML)?.link(at: m.at) ?? (m.mark as? LiveBlock)?.link(at: m.at)
     }
     /// The address of the link at a position.
     func link(at o: Int) -> (range: NSRange, to: String)? {
