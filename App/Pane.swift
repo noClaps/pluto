@@ -1,4 +1,5 @@
 import AppKit
+import TreeSitter
 import CodeEditTextView
 
 /// One side of a split, holding its own tabs.
@@ -234,22 +235,38 @@ final class PaneView: NSView {
 
     // MARK: Breadcrumbs
     private var symbols: (version: Int, id: ObjectIdentifier, tree: OpaquePointer?, all: [Syntax.Symbol])?,
-        shownCrumbs: [String] = [], crumbTimer: DispatchWorkItem?, listing = false
+        shownCrumbs: [String] = [], crumbTimer: DispatchWorkItem?, crumbVersion = -1, listing = false, trail: Trail?
     private var symbolsAreFresh: Bool {
         guard let d = tab?.document, let s = symbols else { return false }
         return s.id == ObjectIdentifier(d) && s.version == d.version && s.tree == d.tree?.tree
     }
-    /// While typing, the last list is close enough; it is rebuilt after a short pause. Going through a large file takes a
-    /// while, so that happens in the background.
-    private func recentSymbols() -> [Syntax.Symbol] {
-        guard let d = tab?.document, !symbolsAreFresh else { return symbols?.all ?? [] }
-        let old = symbols.flatMap { $0.id == ObjectIdentifier(d) ? $0 : nil }
-        if old == nil, d.storage.length < 20_000 { return currentSymbols() }
-        crumbTimer?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.listSymbols() }
-        crumbTimer = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + (old == nil ? 0 : 0.2), execute: w)
-        return old?.all ?? []
+    /// The symbols around the cursor. They stay as they are while typing: the list is made anew after a short pause.
+    /// Going through a large file takes a while, so that happens in the background.
+    private func symbolsAtCursor() -> [Syntax.Symbol] {
+        guard let d = tab?.document else { return [] }
+        if trail?.document !== d { trail = nil }
+        if !symbolsAreFresh {
+            let isNew = symbols?.id != ObjectIdentifier(d)
+            if !isNew || d.storage.length >= 20_000 {
+                // Moving the cursor doesn't put it off again.
+                if crumbTimer == nil || crumbVersion != d.version {
+                    crumbTimer?.cancel()
+                    let w = DispatchWorkItem { [weak self] in
+                        self?.crumbTimer = nil
+                        self?.listSymbols()
+                    }
+                    crumbTimer = w
+                    crumbVersion = d.version
+                    DispatchQueue.main.asyncAfter(deadline: .now() + (isNew ? 0 : 0.2), execute: w)
+                }
+                return trail?.symbols ?? []
+            }
+        }
+        let at = tab?.editor?.cursor ?? 0
+        let found = currentSymbols().filter { $0.range.location <= at && at <= $0.range.upperBound }
+        let chain = trail?.kept(at: at, over: found) ?? found
+        trail = Trail(d, chain)
+        return chain
     }
     private func listSymbols() {
         guard !listing, let d = tab?.document, let tree = d.tree, d.storage.length < 1_000_000 else { return }
@@ -300,8 +317,7 @@ final class PaneView: NSView {
                     [$0.lastPathComponent] + u.path(relativeTo: $0).split(separator: "/").dropLast().map(String.init)
                 } ?? [u.deletingLastPathComponent().lastPathComponent]
             } ?? []
-        let at = t.editor?.cursor ?? 0
-        let chain = recentSymbols().filter { $0.range.location <= at && at <= $0.range.upperBound }
+        let chain = symbolsAtCursor()
         let key = folders + [t.name] + chain.map { $0.kind + $0.name }
         guard key != shownCrumbs else { return }
         shownCrumbs = key
@@ -586,6 +602,53 @@ final class PaneView: NSView {
         window_.focus(tab === t ? self : window_.activePane)
         return true
     }
+}
+
+/// The symbols that the breadcrumbs show, whose places follow what is typed.
+private final class Trail: DocumentObserver {
+    private(set) weak var document: Document?
+    private(set) var symbols: [Syntax.Symbol]
+    init(_ d: Document, _ s: [Syntax.Symbol]) {
+        document = d
+        symbols = s
+        d.observe(self)
+    }
+    /// These symbols instead of the ones found, if some are only missing because what is being typed isn't finished:
+    /// the code around it can't be read, or the cursor is after spaces, which belong to nothing in Python.
+    func kept(at: Int, over found: [Syntax.Symbol]) -> [Syntax.Symbol]? {
+        guard let d = document else { return nil }
+        let here = symbols.filter { $0.range.location <= at && at <= $0.range.upperBound }
+        let missing = here.filter { s in
+            !found.contains { $0.kind == s.kind && $0.nameRange.location == s.nameRange.location }
+        }
+        guard let first = missing.first, at <= d.text.length else { return nil }
+        let isAfterSpace = at > 0 && [32, 9, 10, 13].contains(d.text.character(at: at - 1))
+        let around = d.tree?.node(at: first.range.location, length: first.range.length)
+        return isAfterSpace || around.map(ts_node_has_error) ?? false ? here : nil
+    }
+    func document(_ d: Document, replaced r: NSRange, with s: NSString, from x: AnyObject?) {
+        let delta = s.length - r.length
+        // What is typed right after a symbol belongs to it, unless something closed it.
+        let isClosed = r.location > 0 && r.location <= d.text.length
+            && [0x7D, 0x3B].contains(d.text.character(at: r.location - 1))  // } ;
+        func moved(_ o: NSRange) -> NSRange? {
+            if r.upperBound <= o.location { return .init(location: o.location + delta, length: o.length) }
+            if r.location > o.upperBound || (r.location == o.upperBound && isClosed) { return o }
+            if r.location <= o.location && r.upperBound >= o.upperBound { return nil }
+            let start = min(o.location, r.location)
+            return .init(location: start, length: max(o.upperBound, r.upperBound) + delta - start)
+        }
+        symbols = symbols.compactMap { o in
+            moved(o.range).flatMap { range in
+                moved(o.nameRange).map {
+                    .init(name: o.name, kind: o.kind, range: range, nameRange: $0, depth: o.depth)
+                }
+            }
+        }
+    }
+    func documentDidFinishEdit(_ d: Document) {}
+    func documentStateDidChange(_ d: Document) {}
+    func documentMarksDidChange(_ d: Document) {}
 }
 
 /// Tight, borderless status bar button.

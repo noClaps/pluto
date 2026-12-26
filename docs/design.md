@@ -56,7 +56,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 - Find (⌘F): a bar under the breadcrumbs with count, case, word and mode controls, and a button (or ⌥⌘F) for replace.
 - Project search (⇧⌘F): editable excerpts in a new tab each time, include and exclude filters, searching as you type if fast enough. Leaving the tab or ⌘S saves every changed file; undo spans files.
 - Modes in both: Text, Regex, Symbol (by kind, definitions or uses) and Pattern (`foo($A, $B)`). Pluto guesses only from clear signals (`$A`, `fn parse`, `/…/`), shows the guess, and one click overrides it. Replace works in every mode; a Pattern replacement can reuse `$A`.
-- Breadcrumbs show path then symbol. Clicking a symbol lists the file's symbols.
+- Breadcrumbs show path then symbol. They stay as they are while typing, also when the code is unfinished for a moment. Clicking a symbol lists the file's symbols.
 
 ## Serving a folder
 
@@ -64,6 +64,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 - The folder is served at `http://localhost:8000`, or the next free port up to 8099, and opens in the default browser. Several folders can be served at once.
 - The status bar shows the address, or how many there are. Clicking it lists them, each with Open in Browser, Copy Address and Stop Serving.
 - Files are sent as they are on disk and never cached, so a reload shows the newest version. Pages do not reload by themselves. A folder shows its `index.html`, or else a list of what is in it, hidden files too.
+- Pages can be asked for without their extension: `/about` shows `about.html`. A file with exactly that name comes first, and so does a folder with an `index.html`.
 - Only this Mac can reach it. Requests under another name are refused, so a website cannot read the files through the browser. Links are followed only within the served folder and the project.
 - It stops when the window closes, and does not start again by itself.
 

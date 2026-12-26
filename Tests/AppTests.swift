@@ -10,7 +10,7 @@ final class AppTests: XCTestCase {
         setenv(
             "PLUTO_STATE",
             ProcessInfo.processInfo.environment["PLUTO_DOWNLOADS"] ?? NSTemporaryDirectory()
-                + "pluto-state-\(getpid())", 1)
+                + "pluto-state-\(UUID().uuidString)", 1)
         setenv("SHELL", "/bin/zsh", 1)  // whose prompts the terminal knows best
         NSApplication.shared.setActivationPolicy(.accessory)
         Unseen.start()
@@ -552,6 +552,51 @@ final class AppTests: XCTestCase {
         e.reveal(line: 0, column: 3)
         type(e.textView, "re")
         XCTAssertTrue(spin(2) { words(w.activePane).contains("remain") }, "follows after a pause")
+    }
+    /// They don't change with every key: not at the end of a section, and not while the code is unfinished.
+    func testBreadcrumbsWhileTyping() throws {
+        func words(_ v: NSView) -> [String] {
+            ((v as? NSTextField).map { [$0.stringValue] } ?? []) + v.subviews.flatMap(words)
+        }
+        func start(_ name: String, _ text: String) throws -> EditorView {
+            try write(name, text.replacingOccurrences(of: "|", with: ""))
+            let e = open(name)
+            e.textView.selectionManager.setSelectedRange(
+                .init(location: (text as NSString).range(of: "|").location, length: 0))
+            return e
+        }
+        func shows(_ s: String) -> Bool { words(w.activePane).contains(s) }
+        for (name, text, typed, symbol) in [
+            ("a.md", "# Title\n\nSome text|", " an\n\n- x", "Title"),
+            ("a.rs", "fn main() {\n    |\n}\n\nfn b() {}\n", "let x = f(\"a b\", if y", "main"),
+            ("a.ts", "function main() {\n    |\n}\n\nfunction b() {}\n", "const x = f('a', `b ${c(", "main"),
+            ("a.py", "def main():\n    a = 1|\n\ndef b():\n    pass\n", "\nx = f('a', [", "main"),
+        ] {
+            let e = try start(name, text)
+            XCTAssertTrue(spin(2) { shows(symbol) }, name)
+            for c in typed {
+                type(e.textView, String(c))
+                XCTAssertTrue(shows(symbol), "\(name): right after \(c)")
+                // Long enough for the list to be made anew.
+                _ = spin(0.25) { false }
+                XCTAssertTrue(shows(symbol), "\(name): a moment after \(c)")
+            }
+            XCTAssertFalse(shows("…"), name)
+        }
+        // They still follow the cursor, and what is really gone goes.
+        let e = try start("b.rs", "fn first() {\n    a();|\n}\n\nfn second() {}\n")
+        XCTAssertTrue(spin(2) { shows("first") })
+        type(e.textView, "b(")
+        e.reveal(line: 4, column: 4)
+        XCTAssertTrue(spin(2) { shows("second") && !shows("first") })
+        e.reveal(line: 3)
+        XCTAssertTrue(spin(2) { shows("…") && !shows("second") })
+        let c = try start("c.rs", "fn first() {}|\n")
+        XCTAssertTrue(spin(2) { shows("first") })
+        type(c.textView, "\n")
+        XCTAssertTrue(spin(2) { shows("…") && !shows("first") }, "past the closing brace")
+        type(c.textView, "fn next() {}")
+        XCTAssertTrue(spin(2) { shows("next") && !shows("first") })
     }
     func testClosingRightAfterTyping() throws {
         for _ in 0..<5 {
