@@ -420,6 +420,7 @@ final class SidebarVC: NSViewController, NSOutlineViewDataSource, NSOutlineViewD
         let a = from.resolvingSymlinksInPath().path
         let old = from.standardizedFileURL.path
         for b in Set([a, old]) { owner.moved(b, to: to.path) }
+        State.shared.moved(from, to: to)
         for d in Document.all {
             guard let p = d.url?.path else { continue }
             for b in Set([a, old]) where p == b || p.hasPrefix(b + "/") {

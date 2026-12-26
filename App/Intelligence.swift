@@ -451,6 +451,7 @@ final class Intelligence {
                     {
                         try fm.createDirectory(at: b.deletingLastPathComponent(), withIntermediateDirectories: true)
                         try fm.moveItem(at: a, to: b)
+                        State.shared.moved(a, to: b)
                         Document.loaded(a)?.moved(to: b)
                     }
                 case "delete":

@@ -69,13 +69,28 @@ final class Document {
         }
     }
     /// The user picked it in the status bar, so the text no longer decides.
-    var languageChosen = false
+    private(set) var languageChosen = false
+    /// Picks a language, nil for plain text, and remembers it for the next time the file opens.
+    func choose(_ l: Language?) {
+        languageChosen = true
+        use(l)
+        rememberLanguage()
+    }
+    /// Nothing is kept for a language the file would have had anyway.
+    private func rememberLanguage() {
+        guard let url else { return }
+        let isOther = languageChosen && language?.id != Language.of(url, text)?.id
+        State.shared.setLanguage(url, isOther ? language?.id ?? "" : nil)
+    }
     private var firstLineChanged = false
     /// Follows the file's name, or else its first line.
     private func detectLanguage() {
         firstLineChanged = false
         guard !languageChosen, storage.length <= Self.plainTextLimit else { return }
-        let l = Language.of(url, text)
+        use(Language.of(url, text))
+    }
+    /// Colours and servers follow at once.
+    private func use(_ l: Language?) {
         guard l?.id != language?.id else { return }
         language = l
         marksChanged(colours: true)
@@ -137,7 +152,12 @@ final class Document {
             ?? text.contains("\r\n")
         storage = NSTextStorage(string: text)
         lines = LineIndex(text as NSString)
-        language = saved.length > Self.plainTextLimit ? nil : Language.of(url, saved)
+        if saved.length <= Self.plainTextLimit {
+            let id = State.shared.language(url)
+            let picked = Language.all.first { $0.id == id }
+            languageChosen = id == "" || picked != nil
+            language = languageChosen ? picked : Language.of(url, saved)
+        }
         // Parsed on another core while the text is laid out here.
         if let language, saved.length > 2000, saved.length < Self.atOnce, let s = Syntax(language) {
             ahead = Ahead(s.parsing(saved.copy() as! NSString), language.id)
@@ -390,11 +410,12 @@ final class Document {
     func save(as new: URL) throws {
         let new = new.standardizedFileURL.resolvingSymlinksInPath()
         if let url { Self.open[url] = nil }
+        languageChosen = languageChosen && Language.isKept(from: url, to: new)
         url = new
         name = new.lastPathComponent
         Self.open[new] = Weak(document: self)
-        languageChosen = false
-        language = Language.of(new, text)
+        language = languageChosen ? language : Language.of(new, text)
+        rememberLanguage()
         (indentation, config) = Indentation.detect(text, url: new, language: language)
         try save()
         changed()
@@ -402,12 +423,16 @@ final class Document {
     /// The file moved, for example by being renamed in the file tree.
     func moved(to new: URL) {
         let new = new.standardizedFileURL.resolvingSymlinksInPath()
-        if let url { Self.open[url] = nil }
+        languageChosen = languageChosen && Language.isKept(from: url, to: new)
+        if let url {
+            Self.open[url] = nil
+            State.shared.setLanguage(url, nil)
+        }
         url = new
         name = new.lastPathComponent
         Self.open[new] = Weak(document: self)
-        languageChosen = false
         detectLanguage()
+        rememberLanguage()
         conflict = .none
         changed()
     }
@@ -426,10 +451,7 @@ final class Document {
             d.editors.forEach { $0.liveChanged() }
         }
     }
-    func extensionsChanged() {
-        languageChosen = false
-        detectLanguage()
-    }
+    func extensionsChanged() { detectLanguage() }
     /// Saves without being asked, so never over a file that changed or disappeared meanwhile.
     func autosave() throws {
         guard url != nil, isDirty else { return }

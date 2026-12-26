@@ -22,6 +22,11 @@ extension Language {
                 : all.first { Settings.language($0.id).extensions?.contains(e) ?? false }
                     ?? all.first { Settings.language($0.id).extensions == nil && $0.extensions.contains(e) })
     }
+    /// Whether a language picked for a file outlives its new name. It does not if that name now says another language.
+    static func isKept(from old: URL?, to new: URL) -> Bool {
+        let l = of(new)
+        return l == nil || l?.id == old.flatMap { of($0) }?.id
+    }
     /// By its name, or else by the program that its first line says to run it with.
     static func of(_ url: URL?, _ text: NSString) -> Language? {
         if let l = url.flatMap({ of($0) }) { return l }

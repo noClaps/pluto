@@ -310,8 +310,7 @@ final class AppTests: XCTestCase {
         w.save(nil)
         XCTAssertEqual(n.document.language?.id, "python")
         // What the user picked stays.
-        n.document.languageChosen = true
-        n.document.language = nil
+        n.document.choose(nil)
         type(n.textView, "\n")
         w.save(nil)
         XCTAssertNil(n.document.language)
@@ -321,6 +320,77 @@ final class AppTests: XCTestCase {
         t.moved(to: dir.appending(path: "ten.py"))
         XCTAssertEqual(t.language?.id, "python")
         XCTAssertEqual(Document(untitled: "#!/bin/sh\n").language?.id, "bash")
+    }
+    func testPickedLanguageStays() throws {
+        func file(_ p: String) -> URL { dir.appending(path: p).standardizedFileURL.resolvingSymlinksInPath() }
+        func language(_ p: String) throws -> String? {
+            // Closed first, so that this is what is remembered.
+            XCTAssertNil(Document.loaded(file(p)), p)
+            return try autoreleasepool { try Document.at(file(p)).language?.id }
+        }
+        func pick(_ p: String, _ id: String) throws {
+            try autoreleasepool { try Document.at(file(p)).choose(Language.named(id)) }
+        }
+        try write("src/a.conf", "x = 1\n")
+        try write("src/b.json", "{}\n")
+        try write("run", "#!/bin/bash\n")
+        try pick("src/a.conf", "toml")
+        try pick("src/b.json", "")
+        try pick("run", "python")
+        XCTAssertEqual(try language("src/a.conf"), "toml")
+        XCTAssertNil(try language("src/b.json"), "plain text is a choice too")
+        XCTAssertEqual(try language("run"), "python")
+        // Servers hear of it at once, and only when something changed.
+        try autoreleasepool {
+            let d = try Document.at(file("run"))
+            var heard = 0
+            let o = NotificationCenter.default.addObserver(
+                forName: Document.languageChanged, object: d, queue: nil
+            ) { _ in heard += 1 }
+            defer { NotificationCenter.default.removeObserver(o) }
+            d.choose(Language.named("rust"))
+            d.choose(Language.named("rust"))
+            XCTAssertEqual(heard, 1)
+        }
+        // Picking what it would have been anyway forgets the choice.
+        try pick("run", "bash")
+        XCTAssertNil(State.shared.language(file("run")))
+        XCTAssertEqual(try language("run"), "bash")
+        // Changed extensions leave the choice alone.
+        try autoreleasepool {
+            let d = try Document.at(file("src/a.conf"))
+            d.extensionsChanged()
+            XCTAssertEqual(d.language?.id, "toml")
+            // An open file that is renamed.
+            try FileManager.default.moveItem(at: file("src/a.conf"), to: file("src/c.conf"))
+            d.moved(to: file("src/c.conf"))
+            XCTAssertEqual(d.language?.id, "toml")
+        }
+        XCTAssertNil(State.shared.language(file("src/a.conf")))
+        // Closed ones in a folder that is renamed.
+        try FileManager.default.moveItem(at: file("src"), to: file("new"))
+        State.shared.moved(file("src"), to: file("new"))
+        XCTAssertEqual(try language("new/c.conf"), "toml")
+        XCTAssertNil(try language("new/b.json"))
+        // A name that says another language wins.
+        try FileManager.default.moveItem(at: file("new/c.conf"), to: file("new/c.py"))
+        State.shared.moved(file("new/c.conf"), to: file("new/c.py"))
+        XCTAssertEqual(try language("new/c.py"), "python")
+        XCTAssertNil(State.shared.language(file("new/c.py")))
+        // Untitled ones, when saved under a name that says nothing and when Pluto starts again.
+        try autoreleasepool {
+            let d = Document(untitled: "a = 1\n")
+            d.choose(Language.named("toml"))
+            try d.save(as: file("settings"))
+        }
+        XCTAssertEqual(try language("settings"), "toml")
+        let d = Document(untitled: "scratch")
+        d.choose(Language.named("rust"))
+        w.activePane.insert(Tab(d))
+        let s = try JSONDecoder().decode(State.WindowState.self, from: JSONEncoder().encode(w.state))
+        let again = ProjectWindow(root: dir, state: s)
+        defer { again.window?.close() }
+        XCTAssertEqual(again.activePane.editor?.document.language?.id, "rust")
     }
     /// A script without an extension takes part in everything its language has.
     func testHashbangServersAndSearch() throws {

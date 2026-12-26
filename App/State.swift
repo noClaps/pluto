@@ -4,7 +4,7 @@ import AppKit
 final class State {
     struct TabState: Codable {
         var path: String?, text: String?, name: String?, query: String?, mode: String?, preview: Bool?, source: Bool?,
-            temporary = false, cursor = 0
+            language: String?, temporary = false, cursor = 0
     }
     struct PaneState: Codable {
         var vertical: Bool?, sizes: [Double]?, children: [PaneState]?, tabs: [TabState]?, active: Int?, focused: Bool?
@@ -21,7 +21,7 @@ final class State {
     }
     private struct File: Codable {
         var recents: [String] = [], windows: [WindowState] = [], trusted: [String: Bool]?, declined: [String]?,
-            typstMain: [String: String]?
+            typstMain: [String: String]?, languages: [String: String]?
     }
 
     static let shared = State()
@@ -66,6 +66,24 @@ final class State {
         file.typstMain = (file.typstMain ?? [:]).filter { $0.key != root.path }
         if let u { file.typstMain![root.path] = u.path }
         save()
+    }
+    /// The language the user picked for a file, empty for plain text.
+    func language(_ u: URL) -> String? { file.languages?[u.path] }
+    func setLanguage(_ u: URL, _ id: String?) {
+        guard file.languages?[u.path] != id else { return }
+        file.languages = (file.languages ?? [:]).filter { $0.key != u.path }
+        if let id { file.languages![u.path] = id }
+        save()
+    }
+    /// A file or folder moved, and the languages picked for what is in it go along.
+    func moved(_ from: URL, to: URL) {
+        let from = from.standardizedFileURL.resolvingSymlinksInPath()
+        let to = to.standardizedFileURL.resolvingSymlinksInPath().path
+        for (p, id) in file.languages ?? [:] where p == from.path || p.hasPrefix(from.path + "/") {
+            let old = URL(filePath: p), new = URL(filePath: to + p.dropFirst(from.path.count))
+            setLanguage(old, nil)
+            if Language.isKept(from: old, to: new) { setLanguage(new, id) }
+        }
     }
     /// Language servers the user did not want.
     func declined(_ id: String) -> Bool { file.declined?.contains(id) ?? false }

@@ -641,8 +641,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         pop(m)
     }
     @objc private func setLanguage(_ i: NSMenuItem) {
-        activePane.tab?.document?.languageChosen = true
-        activePane.tab?.document?.language = (i.representedObject as? String).flatMap { Language.named($0) }
+        activePane.tab?.document?.choose((i.representedObject as? String).flatMap { Language.named($0) })
         refreshStatus()
     }
 
@@ -1124,7 +1123,9 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
                 ? nil
                 : .init(
                     path: d.url?.path, text: d.url == nil ? d.text as String : nil, name: d.url == nil ? d.name : nil,
-                    source: d.isLive ? nil : true, temporary: t.temporary, cursor: c)
+                    source: d.isLive ? nil : true,
+                    language: d.url == nil && d.languageChosen ? d.language?.id ?? "" : nil, temporary: t.temporary,
+                    cursor: c)
         case .list: return nil
         case .preview(let p): return p.document.url.map { .init(path: $0.path, preview: true) }
         case .search(let s): return .init(query: s.field.stringValue, mode: s.controls.chosen?.rawValue)
@@ -1144,7 +1145,9 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
             guard let root else { return nil }
             t = Tab(SearchView(root: root, query: q, mode: s.mode.flatMap(SearchMode.init)))
         } else {
-            t = Tab(Document(untitled: s.text ?? "", name: s.name))
+            let d = Document(untitled: s.text ?? "", name: s.name)
+            if let l = s.language { d.choose(Language.named(l)) }
+            t = Tab(d)
         }
         if s.source ?? false { t.document?.isLive = false }
         t.temporary = s.temporary
