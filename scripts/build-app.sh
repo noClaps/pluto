@@ -2,7 +2,7 @@
 # Builds build/Pluto.app.
 set -eu
 cd "$(dirname "$0")/.."
-cargo build --release --manifest-path core/Cargo.toml
+cargo build --release
 # For size, which measured as fast as for speed. Swift's checks for overlapping access cost a few percent of both.
 swift build -c release --product Pluto -Xswiftc -Osize -Xswiftc -enforce-exclusivity=unchecked \
     -Xlinker -exported_symbols_list -Xlinker /dev/null -Xlinker -no_function_starts

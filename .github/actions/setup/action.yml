@@ -17,8 +17,6 @@ runs:
       run: rustup component add rust-analyzer rust-src
 
     - uses: Swatinem/rust-cache@v2
-      with:
-        workspaces: core
 
     # Only a starting point: what changed in languages.json since is downloaded again.
     - name: Restore grammars and icons
@@ -27,7 +25,7 @@ runs:
         path: |
           build/grammars
           build/icons
-        key: languages-${{ hashFiles('languages.json', 'App/GrammarBuilder.swift') }}
+        key: languages-${{ hashFiles('languages.json', 'Sources/PlutoApp/Languages/GrammarBuilder.swift') }}
         restore-keys: languages-
 
     # Two grammars come without their generated parser.

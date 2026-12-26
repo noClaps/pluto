@@ -1,26 +1,6 @@
-[package]
-name = "pluto_core"
-version = "0.1.0"
-edition = "2024"
-publish = false
-
-[lib]
-crate-type = ["staticlib", "rlib"]
-
-[dependencies]
-ast-grep-core = "0.51.4"
-gix-imara-diff = "0.3"
-globset = "0.4"
-grep-matcher = "0.1"
-grep-regex = "0.1"
-grep-searcher = "0.1"
-htmlize = { version = "1.1.0", default-features = false, features = ["unescape"] }
-ignore = "0.4"
-libc = "0.2"
-nucleo-matcher = "0.3"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tree-sitter = "0.27"
+[workspace]
+members = ["crates/*"]
+resolver = "3"
 
 # Everything is built for size, except what is waited for: parsing, searching and comparing.
 [profile.release]
@@ -52,5 +32,5 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.tree-sitter]
 opt-level = 3
-[profile.release.package.pluto_core]
+[profile.release.package.pluto-core]
 opt-level = 3

@@ -1,6 +1,6 @@
 # Pluto design
 
-What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md), and the reasons behind the big choices are in [adr/](adr/). Exact sizes live in [Style.swift](../App/Style.swift).
+What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md), and the reasons behind the big choices are in [adr/](adr/). Exact sizes live in [Style.swift](../Sources/PlutoApp/Support/Style.swift).
 
 ## Scope
 

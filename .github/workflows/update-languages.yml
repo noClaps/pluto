@@ -27,7 +27,7 @@ jobs:
 
       - name: Build
         run: |
-          cargo build --release --quiet --manifest-path core/Cargo.toml
+          cargo build --release --quiet
           swift build --build-tests
 
       - name: Update languages.json

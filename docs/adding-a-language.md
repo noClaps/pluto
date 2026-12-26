@@ -84,7 +84,7 @@ Every Monday GitHub looks for newer commits of everything the file names, and ke
 Behaviour that is new to Pluto. Today that is:
 
 - **Live Markdown, Typst's preview and export, Emmet, and math.**
-- **Symbols and breadcrumbs:** `kinds` and `symbols(in:)` in `App/Syntax.swift` recognise declarations by the names the grammar gives them. Common names already work.
-- **Symbol search:** `defines` in `core/src/code.rs` does the same for project search.
-- **Pattern search:** `expando_char` in `core/src/code.rs` needs a letter for languages where `$` cannot be part of a name. `pattern` can wrap a pattern in a function if the language does not allow statements at the top of a file.
-- **Indentation:** a file keeps what it has, then follows its `.editorconfig`, then uses 4 spaces until a formatter writes something else. Return after a bracket indents. A language that starts blocks another way, like Python's colon, or Bash's `then`, needs adding to the check in `App/CodeTextView.swift`.
+- **Symbols and breadcrumbs:** `kinds` and `symbols(in:)` in `Sources/PlutoApp/Languages/Syntax.swift` recognise declarations by the names the grammar gives them. Common names already work.
+- **Symbol search:** `defines` in `crates/pluto-core/src/code.rs` does the same for project search.
+- **Pattern search:** `expando_char` in `crates/pluto-core/src/code.rs` needs a letter for languages where `$` cannot be part of a name. `pattern` can wrap a pattern in a function if the language does not allow statements at the top of a file.
+- **Indentation:** a file keeps what it has, then follows its `.editorconfig`, then uses 4 spaces until a formatter writes something else. Return after a bracket indents. A language that starts blocks another way, like Python's colon, or Bash's `then`, needs adding to the check in `Sources/PlutoApp/Editor/CodeTextView.swift`.

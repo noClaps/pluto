@@ -391,7 +391,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pluto_core"
+name = "pluto-core"
 version = "0.1.0"
 dependencies = [
  "ast-grep-core",

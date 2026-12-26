@@ -37,15 +37,16 @@ For a `pluto` command in the terminal, choose Pluto > Install “pluto” Comman
 
 | Folder | What is in it |
 | --- | --- |
-| `App` | The app: windows, editor, live Markdown, previews, installing language servers and grammars |
-| `Main` | The program that starts it |
-| `core` | The Rust core: search, comparing texts, talking to language servers |
+| `Sources/PlutoApp` | The app: windows, editor, live Markdown, previews, installing language servers and grammars |
+| `Sources/Pluto` | The program that starts it |
+| `Sources/LanguageList`, `Sources/LanguageTool`, `Plugins` | What reads `languages.json`, for the app and while building |
+| `Sources/CrashLog`, `Sources/CrashTest` | What writes a log when Pluto crashes, and a program that crashes for its tests |
+| `Sources/TreeSitter` | The header of the parser, whose code comes with the Rust core |
+| `crates/pluto-core` | The Rust core: search, comparing texts, talking to language servers |
 | `Packages/CodeEditTextView` | The text view, changed from the original for long lines and speed |
-| `languages.json` | Every language: its files, grammar, queries, icon and servers |
-| `LanguageList`, `LanguageTool`, `Plugins` | What reads that file, for the app and while building |
-| `CrashLog`, `CrashTest` | What writes a log when Pluto crashes, and a program that crashes for its tests |
-| `Resources` | The app icon, the terminal's files, and the names of math commands |
 | `Tests` | The app's tests, which run without showing windows |
+| `Resources` | The app icon, the terminal's files, and the names of math commands |
+| `languages.json` | Every language: its files, grammar, queries, icon and servers |
 
 `scripts/test.sh` runs every test. It downloads every language once, and LaTeX and Swift need the `tree-sitter` program for that: `npm install --global tree-sitter-cli@0.27.3`. On GitHub:
 

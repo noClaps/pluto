@@ -16,7 +16,7 @@ final class AppTests: XCTestCase {
         Unseen.start()
         LiveMarkdown.isDragging = { false }
     }
-    static let repo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    static let repo = URL(filePath: #filePath).appending(path: "../../..").standardizedFileURL
     /// The ones scripts/test.sh downloaded.
     private static func useGrammars() throws {
         guard Grammars.countsStarts else { return }
@@ -1539,8 +1539,7 @@ final class AppTests: XCTestCase {
     }
     /// The user's own snippets, turned into Pluto's format by scripts/convert-latex-suite.ts.
     func testConvertedSnippets() throws {
-        let u = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(
-            path: "build/latex-suite-snippets.json")
+        let u = Self.repo.appending(path: "build/latex-suite-snippets.json")
         guard let j = try? String(contentsOf: u, encoding: .utf8) else { throw XCTSkip("not converted") }
         try snippets(j)
         XCTAssertEqual(

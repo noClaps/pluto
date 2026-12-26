@@ -10,17 +10,16 @@ let package = Package(
     ],
     targets: [
         // Only the header: the code comes with the Rust core, so there is one copy of the parser.
-        .systemLibrary(name: "TreeSitter", path: "Packages/TreeSitter/include"),
+        .systemLibrary(name: "TreeSitter"),
         // Reads languages.json, for the build and for the app.
-        .target(name: "LanguageList", path: "LanguageList", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "LanguageList", swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(
-            name: "LanguageTool", dependencies: ["LanguageList"], path: "LanguageTool",
-            swiftSettings: [.swiftLanguageMode(.v5)]),
+            name: "LanguageTool", dependencies: ["LanguageList"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .plugin(name: "EmbedLanguages", capability: .buildTool(), dependencies: ["LanguageTool"]),
-        .systemLibrary(name: "PlutoCore", path: "core/include"),
-        .target(name: "CrashLog", path: "CrashLog"),
+        .systemLibrary(name: "PlutoCore", path: "crates/pluto-core/include"),
+        .target(name: "CrashLog"),
         // Crashes on purpose, for the tests.
-        .executableTarget(name: "CrashTest", dependencies: ["CrashLog"], path: "CrashTest"),
+        .executableTarget(name: "CrashTest", dependencies: ["CrashLog"]),
         // Ghostty as built by libghostty-spm 2.2.2026121401. The checksum pins it.
         .binaryTarget(
             name: "libghostty",
@@ -33,19 +32,17 @@ let package = Package(
                 "TreeSitter", "LanguageList", "PlutoCore", "CrashLog", "CodeEditTextView", "libghostty",
                 .product(name: "SwaTexRender", package: "SwaTex"),
             ],
-            path: "App",
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
-                .unsafeFlags(["-L\(Context.packageDirectory)/core/target/release"]), .linkedLibrary("pluto_core"),
+                .unsafeFlags(["-L\(Context.packageDirectory)/target/release"]), .linkedLibrary("pluto_core"),
                 .linkedLibrary("iconv"), .linkedLibrary("c++"), .linkedFramework("Carbon"),
             ],
             plugins: ["EmbedLanguages"]
         ),
         .executableTarget(
-            name: "Pluto", dependencies: ["PlutoApp"], path: "Main", swiftSettings: [.swiftLanguageMode(.v5)]),
+            name: "Pluto", dependencies: ["PlutoApp"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(
             name: "PlutoTests", dependencies: ["PlutoApp", "CrashTest", .product(name: "SwaTexRender", package: "SwaTex")],
-            path: "Tests",
             swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
 )

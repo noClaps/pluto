@@ -294,8 +294,8 @@ enum Resources {
         if let r = Bundle.main.resourceURL, FileManager.default.fileExists(atPath: r.appending(path: "terminal").path) {
             return r
         }
-        return URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(
-            path: "Resources")  // running from source
+        // Running from source.
+        return URL(filePath: #filePath).appending(path: "../../../../Resources").standardizedFileURL
     }()
     /// Downloaded while building.
     static let icons: URL =
