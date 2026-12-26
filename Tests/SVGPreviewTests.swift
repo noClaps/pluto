@@ -47,12 +47,12 @@ extension AppTests {
         XCTAssertEqual(width(p), fit, accuracy: 0.5)
         XCTAssertEqual(Settings.fontSize, size)
         // The last good drawing stays below an error.
-        type(e.textView, "<b>")
+        type(e.textView, "</b>")
         XCTAssertTrue(spin(5) { p.error != nil })
-        XCTAssertEqual(p.error, "a.svg:3: Opening and ending tag mismatch: b line 2 and svg")
+        XCTAssertEqual(p.error, "a.svg:2: Opening and ending tag mismatch: svg line 1 and b")
         XCTAssertEqual(width(p), fit, accuracy: 0.5)
         XCTAssertNil(p.message)
-        type(e.textView, "</b>")
+        for _ in 1...4 { e.textView.deleteBackward(nil) }
         XCTAssertTrue(spin(5) { p.error == nil })
         // Closing it and opening it again.
         w.focus(w.allPanes.last!)
@@ -69,6 +69,31 @@ extension AppTests {
             XCTAssertTrue(m?.text.contains(says) ?? false, "\(s): \(m?.text ?? "none")")
         }
         XCTAssertNil(SVGPreview.mistake(Data("<x:svg xmlns:x=\"http://www.w3.org/2000/svg\"/>".utf8)))
+    }
+    func testSVGColours() throws {
+        try write(
+            "a.svg",
+            "<svg id=\"x\">\n<!-- c -->\n<style>.f { fill: red }</style>\n<style><![CDATA[.g { fill: red }]]></style>\n"
+                + "<script>let a = 1</script>\n<text>words</text>\n</svg>\n")
+        let e = open("a.svg")
+        XCTAssertEqual(e.document.language?.id, "xml")
+        XCTAssertTrue(spin(10) { e.document.tree != nil })
+        e.colour()
+        func colour(_ s: String) -> NSColor? {
+            e.document.storage.attribute(
+                .foregroundColor, at: e.document.text.range(of: s).location, effectiveRange: nil) as? NSColor
+        }
+        for s in ["svg id", "id=", "x\"", "c --", "fill: red }<", "fill: red }]", "let a"] {
+            XCTAssertFalse(colour(s) === Theme.plain, s)
+        }
+        XCTAssertTrue(colour("words") === Theme.plain)
+        XCTAssertTrue(colour("let a") === Theme.keyword)
+        // Tags close themselves, also those that HTML leaves open.
+        for t in ["link", "a:b"] {
+            put(e, "<text>words")
+            type(e.textView, "<\(t)>")
+            XCTAssertTrue(e.document.text.contains("<\(t)></\(t)><text>"), e.textView.string)
+        }
     }
     /// A drawing can come from anyone, so it runs nothing and asks for nothing.
     func testSVGPreviewRunsNothing() throws {

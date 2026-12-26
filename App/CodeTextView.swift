@@ -191,7 +191,7 @@ final class CodeTextView: TextView {
             return
         }
         super.insertText(string, replacementRange: replacementRange)
-        if s == ">", language.closesTags { closeTag() }
+        if s == ">", language.closesTags { closeTag(leavingOpen: language.id != "xml") }
     }
     private static let blockWord = try! NSRegularExpression(
         pattern: #"(?:^|[;&|({]|\b(?:then|do|else)\s)\s*(if|fi|do|done)(?=$|[\s;&|<>)])"#)
@@ -237,18 +237,18 @@ final class CodeTextView: TextView {
         let w = doc.indentation.width
         return String(lead.dropLast(min(n, n % w == 0 ? w : n % w)))
     }
-    private func closeTag() {
+    private func closeTag(leavingOpen: Bool) {
         let empty: Set<String> = [
             "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
         ]
         let found = ranges.compactMap { r -> Change? in
             let a = doc.lines.start(doc.lines.line(at: r.location))
             let s = ns.substring(with: .init(location: a, length: r.location - a))
-            guard let m = s.range(of: #"<([A-Za-z][\w.\-]*)(?:\s[^<>]*)?>$"#, options: .regularExpression),
+            guard let m = s.range(of: #"<([A-Za-z][\w.:\-]*)(?:\s[^<>]*)?>$"#, options: .regularExpression),
                 !s.hasSuffix("/>"), !s.hasSuffix("=>")
             else { return nil }
             let tag = String(s[m].dropFirst().prefix { !$0.isWhitespace && $0 != ">" })
-            if empty.contains(tag.lowercased()) { return nil }
+            if leavingOpen, empty.contains(tag.lowercased()) { return nil }
             return .init(range: r, string: "</\(tag)>", select: .init(location: 0, length: 0))
         }
         if found.count == ranges.count { change(found) }

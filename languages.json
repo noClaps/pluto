@@ -1505,6 +1505,38 @@
         }
       ]
     },
+    "xml": {
+      "name": "XML",
+      "extensions": ["xml", "svg", "plist"],
+      "aliases": ["svg", "plist"],
+      "comment": {
+        "block": ["<!--", "-->"]
+      },
+      "pairs": ["()", "{}", "[]", "\"\"", "''"],
+      "closesTags": true,
+      "icon": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/xml/xml-original.svg",
+      "grammar": {
+        "url": "https://github.com/tree-sitter-grammars/tree-sitter-xml",
+        "revision": "5000ae8f22d11fbe93939b05c1e37cf21117162d",
+        "folder": "xml"
+      },
+      "queries": {
+        "highlights": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/xml/highlights.scm",
+        "injections": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/xml/injections.scm",
+        "folds": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/e5761b293d91875585ff3d96b60fb9d7d778d30a/runtime/queries/xml/folds.scm"
+      },
+      "example": [
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\" [",
+        "<!ENTITY b \"c\">",
+        "]>",
+        "<!-- c -->",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:d='e'>",
+        "  <style>.f { fill: red }</style><style><![CDATA[g > h { fill: red }]]></style>",
+        "  <d:i j=\"&amp;\"/><script>let a = 1</script><text>k &b; &#160;</text>",
+        "</svg>"
+      ]
+    },
     "yaml": {
       "name": "YAML",
       "extensions": ["yaml", "yml"],
@@ -1598,9 +1630,9 @@
       "url": "https://raw.githubusercontent.com/voidzero-dev/community-design-resources/55902097229cf01cf2a4ceb376f992f5cf306756/brand-assets/vite/vite-icon-color-bracketless.svg",
       "filenames": ["vite.config.ts", "vite.config.js"]
     },
-    "xml": {
-      "url": "https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/xml/xml-original.svg",
-      "extensions": ["xml", "plist"]
+    "svg": {
+      "symbol": "photo",
+      "extensions": ["svg"]
     }
   }
 }
