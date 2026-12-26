@@ -64,6 +64,12 @@ extension AppTests {
     }
     /// A repository's own settings can name programs. They run only in a trusted project.
     func testGitRunsNothingBeforeTrust() throws {
+        // Not in the open window's folder. It looks at Git whenever something changes, and on a slow machine the filters
+        // below could appear after it had read which ones to turn off, and before it asked for the status.
+        w.window?.close()
+        dir = dir.appending(path: "repository")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try write("notes.md", "# Notes\n")
         let ran = FileManager.default.temporaryDirectory.appending(path: "pluto-ran-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: ran) }
         func log() -> String { (try? String(contentsOf: ran, encoding: .utf8)) ?? "" }
@@ -104,7 +110,8 @@ extension AppTests {
         XCTAssertEqual(log(), "")
         try write("notes.md", "three\n")
         Toolbox.shared.usePath("/usr/bin:/bin")
-        w.refreshGit()
+        State.shared.trust(dir, false)
+        w = ProjectWindow(root: dir)
         XCTAssertTrue(spin { self.w.branch == "other" })
         var done = false
         w.switchTo(.init(name: "main")) { done = true }
