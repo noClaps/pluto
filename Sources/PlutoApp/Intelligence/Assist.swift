@@ -578,16 +578,6 @@ final class Assist: NSObject, NSTextFieldDelegate {
             MathPreview.shared.hide(for: self)
             return
         }
-        var r = rect(m.range.location)
-        let end = rect(
-            m.range.location
-                + min(
-                    m.range.length,
-                    max(
-                        0,
-                        editor.document.lines.content(editor.document.lines.line(at: m.range.location), in: ns)
-                            .upperBound - m.range.location)))
-        r.size.width = max(1, end.minX - r.minX)
         var tex = language == "markdown" ? MathScan.tex(ns, m.range) : ns.substring(with: m.range)
         let open = ns.substring(to: m.range.location) as NSString
         let b = open.range(of: "\\begin{", options: .backwards)
@@ -597,7 +587,36 @@ final class Assist: NSObject, NSTextFieldDelegate {
                 tex = "\\begin{\(e)}\(tex)\\end{\(e)}"
             }
         }
-        MathPreview.shared.show(tex, display: m.display, over: r, for: self)
+        previewed = m.range
+        text.layoutSubtreeIfNeeded()
+        MathPreview.shared.show(tex, display: m.display, for: self)
+    }
+    /// The formula that is being drawn.
+    private var previewed = NSRange()
+    /// The lines of that formula, and the part of the screen that shows this text.
+    func mathPlace() -> (block: NSRect, area: NSRect)? {
+        guard let window, let screen = window.screen ?? NSScreen.main,
+            let a = text.layoutManager.rectForOffset(min(previewed.location, ns.length)),
+            let b = text.layoutManager.rectForOffset(min(previewed.upperBound, ns.length))
+        else { return nil }
+        let all = NSRect(
+            x: min(a.minX, b.minX), y: a.minY, width: abs(a.minX - b.minX), height: max(a.height, b.maxY - a.minY))
+        func onScreen(_ r: NSRect, _ v: NSView) -> NSRect { window.convertToScreen(v.convert(r, to: nil)) }
+        return (onScreen(all, text), onScreen(editor.bounds, editor).intersection(screen.visibleFrame))
+    }
+    /// Where the longest visible line of that formula ends on screen.
+    func mathRight() -> CGFloat {
+        guard let window, let seen = text.visibleTextRange else { return 0 }
+        let l = editor.document.lines
+        func line(_ o: Int) -> Int { l.line(at: min(o, ns.length)) }
+        let first = max(line(previewed.location), line(seen.location))
+        let last = min(line(previewed.upperBound), line(seen.upperBound))
+        var x: CGFloat = 0
+        for i in first..<max(first, last + 1) {
+            let r = l.content(i, in: ns)
+            if r.length > 0 { x = max(x, text.layoutManager.rectsFor(range: r).map(\.maxX).max() ?? 0) }
+        }
+        return window.convertToScreen(text.convert(.init(x: x, y: 0, width: 0, height: 0), to: nil)).minX
     }
     private func mathTab() -> Bool {
         guard ranges.count == 1, ranges[0].isEmpty, let m = mathHere() else { return false }

@@ -305,49 +305,122 @@ enum MathScan {
     }
 }
 
-/// The formula being typed, drawn in a small panel above it.
+/// The formula being typed, drawn in a small panel at its edge that follows it when the text scrolls.
 final class MathPreview {
     static let shared = MathPreview()
     private let picture = NSImageView(), panel = FloatPanel()
-    private var wanted: (key: MathPictures.Key, rect: NSRect)?
+    private var wanted: MathPictures.Key?, drawn: MathPictures.Picture?
+    private static let inset: CGFloat = 8, gap: CGFloat = 4
     private(set) weak var owner: Assist?
     private init() {
         picture.imageScaling = .scaleNone
         picture.imageAlignment = .alignTopLeft
+        // So that the text under it can still be scrolled and clicked.
+        panel.ignoresMouseEvents = true
     }
-    func show(_ tex: String, display: Bool, over r: NSRect, for a: Assist) {
+    func show(_ tex: String, display: Bool, for a: Assist) {
         guard !tex.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             hide(for: a)
             return
         }
         if owner !== a {
             panel.hide()
+            drawn = nil
             owner = a
         }
-        wanted = (
-            .init(
-                tex: tex, display: display, size: Settings.fontSize + 3,
-                dark: a.window?.effectiveAppearance.isDark ?? false), r
-        )
-        draw()
+        let k = MathPictures.Key(
+            tex: tex, display: display, size: Settings.fontSize + 3,
+            dark: a.window?.effectiveAppearance.isDark ?? false)
+        // While a formula is half-typed and cannot be drawn, the last picture stays.
+        if k != wanted, let p = MathPictures.shared.picture(k) { drawn = p }
+        wanted = k
+        place()
     }
-    /// While a formula is half-typed and cannot be drawn, the last picture stays.
-    private func draw() {
-        guard let wanted, let w = owner?.window, let p = MathPictures.shared.picture(wanted.key)
-        else { return }
-        picture.image = p.image
-        panel.show(
-            picture, size: .init(width: min(720, p.size.width), height: min(400, p.size.height)), inset: 8,
-            at: wanted.rect, in: w, above: true)
+    /// The text of `a` scrolled, or was laid out differently.
+    func follow(_ a: Assist) {
+        if owner === a { place() }
+    }
+    private func place() {
+        guard let drawn, let a = owner, let w = a.window else { return }
+        guard let (block, area) = a.mathPlace() else {
+            panel.hide()
+            return
+        }
+        let size = NSSize(
+            width: min(720, drawn.size.width, 2 * (area.width - 2 * (Self.inset + Self.gap))),
+            height: min(400, drawn.size.height))
+        guard let (o, scale) = Self.spot(for: size, at: block, in: area, right: a.mathRight) else {
+            panel.hide()
+            return
+        }
+        let shown = NSSize(width: size.width * scale, height: size.height * scale)
+        let whole = NSSize(width: drawn.size.width * scale, height: drawn.size.height * scale)
+        if panel.isVisible, picture.image === image(whole), picture.frame.size == shown {
+            if panel.frame.origin != o { panel.setFrameOrigin(o) }
+            return
+        }
+        picture.image = image(whole)
+        panel.show(picture, size: shown, inset: Self.inset, at: o, in: w)
+    }
+    /// The last picture in the size it is shown in.
+    private var sized: (from: NSImage, image: NSImage)?
+    private func image(_ s: NSSize) -> NSImage? {
+        guard let i = drawn?.image else { return nil }
+        if s == i.size { return i }
+        if let sized, sized.from === i, sized.image.size == s { return sized.image }
+        let small = NSImage(size: s, flipped: false) {
+            i.draw(in: $0)
+            return true
+        }
+        sized = (i, small)
+        return small
+    }
+    /// Above the formula, or else below or beside it, always inside the editor and never over the formula itself.
+    /// Where there is too little room everywhere, the picture shrinks to as much as half its size.
+    /// Nil when that isn't enough, or when the formula is out of sight. All in screen coordinates.
+    static func spot(for size: NSSize, at block: NSRect, in area: NSRect, right: () -> CGFloat) -> (
+        origin: NSPoint, scale: CGFloat
+    )? {
+        let top = min(block.maxY, area.maxY)
+        guard top - max(block.minY, area.minY) >= 1 else { return nil }
+        func scale(_ width: CGFloat, _ height: CGFloat) -> CGFloat {
+            let around = 2 * (inset + gap)
+            return min(1, (width - around) / size.width, (height - around) / size.height)
+        }
+        func outer(_ s: CGFloat) -> NSSize {
+            .init(width: size.width * s + 2 * inset, height: size.height * s + 2 * inset)
+        }
+        func x(_ s: CGFloat) -> CGFloat {
+            max(area.minX + gap, min(block.minX, area.maxX - outer(s).width - gap))
+        }
+        let above = scale(area.width, area.maxY - block.maxY)
+        if above == 1 { return (.init(x: x(1), y: block.maxY + gap), 1) }
+        let below = scale(area.width, block.minY - area.minY)
+        if below == 1 { return (.init(x: x(1), y: block.minY - outer(1).height - gap), 1) }
+        let edge = right() + 2 * gap
+        let beside = scale(area.maxX - edge, area.height)
+        let best = max(above, below, beside)
+        guard best >= 0.5 else { return nil }
+        let o = outer(best)
+        if best == beside {
+            return (
+                .init(
+                    x: edge + gap, y: max(area.minY + gap, min(top, area.maxY - gap) - o.height)), best
+            )
+        }
+        return (.init(x: x(best), y: best == above ? block.maxY + gap : block.minY - o.height - gap), best)
     }
     func hide(for a: Assist) {
         if owner === a {
             owner = nil
             wanted = nil
+            drawn = nil
             panel.hide()
         }
     }
     var isShown: Bool { panel.isVisible }
+    /// Where it is on screen, while it is.
+    var shownAt: NSRect? { panel.place }
     /// For tests: whether anything can be seen in the picture, against the panel behind it.
     var isVisible: Bool {
         guard isShown, let d = picture.image?.tiffRepresentation, let b = NSBitmapImageRep(data: d) else {

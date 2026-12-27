@@ -88,7 +88,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 - Of two snippets with the same name or trigger, the project's goes before the one of the settings, and that before the built-in one.
 - Extra fields: `auto` (expands without Tab), `math` (`true`, `false`, `"display"` or `"inline"`), `regex`, `word` (not in the middle of a word) and `priority`. A regex's groups are `$MATCH_1`, `$MATCH_2` and so on.
 - In math, snippets stay out of commands typed by hand, and in Markdown a letter typed after a finished command gets a space first (`\alpha` then `x`).
-- Built in: Emmet in HTML, CSS, SCSS and TSX (never automatic); fractions, Tab out of brackets and matrix shortcuts in math; a rendered popup while typing math.
+- Built in: Emmet in HTML, CSS, SCSS and TSX (never automatic); fractions, Tab out of brackets and matrix shortcuts in math; a rendered popup while typing math. It is attached to the formula and scrolls with it: above, or else below or beside it, never over it. Where there is little room it shrinks, to half its size at most, and then goes away. Clicks and scrolling go through it.
 
 ## Markdown, LaTeX and Typst
 

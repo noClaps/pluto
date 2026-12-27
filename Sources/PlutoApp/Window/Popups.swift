@@ -37,10 +37,6 @@ final class FloatPanel: NSPanel {
     }
     /// Beside `r`, given in screen coordinates: below it, or above when asked or when there is no room.
     func show(_ v: NSView, size: NSSize, inset i: CGFloat = 0, at r: NSRect, in w: NSWindow, above: Bool = false) {
-        if v.superview !== back {
-            back.subviews.forEach { $0.removeFromSuperview() }
-            back.addSubview(v)
-        }
         let s = NSSize(width: size.width + 2 * i, height: size.height + 2 * i)
         let screen = (w.screen ?? NSScreen.main)?.visibleFrame ?? .infinite
         var o = NSPoint(x: min(r.minX, screen.maxX - s.width - 4), y: above ? r.maxY + 4 : r.minY - s.height - 4)
@@ -49,7 +45,16 @@ final class FloatPanel: NSPanel {
         } else if !above, o.y < screen.minY {
             o.y = r.maxY + 4
         }
-        setFrame(.init(origin: .init(x: max(screen.minX + 4, o.x), y: o.y), size: s), display: false)
+        show(v, size: size, inset: i, at: .init(x: max(screen.minX + 4, o.x), y: o.y), in: w)
+    }
+    /// With its lower left corner at `o` on screen.
+    func show(_ v: NSView, size: NSSize, inset i: CGFloat = 0, at o: NSPoint, in w: NSWindow) {
+        if v.superview !== back {
+            back.subviews.forEach { $0.removeFromSuperview() }
+            back.addSubview(v)
+        }
+        let s = NSSize(width: size.width + 2 * i, height: size.height + 2 * i)
+        setFrame(.init(origin: o, size: s), display: false)
         v.frame = .init(x: i, y: i, width: size.width, height: size.height)
         back.effectiveAppearance.performAsCurrentDrawingAppearance {
             back.layer?.borderColor = NSColor.separatorColor.cgColor
