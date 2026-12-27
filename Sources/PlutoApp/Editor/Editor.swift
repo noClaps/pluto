@@ -238,6 +238,8 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         coloured.shift(startingAt: range.upperBound, by: string.length - range.length)
         assist.edited(range, string.length)
         live.edited(range, string.length)
+        // Find searches again a moment later, but the text may be drawn before that.
+        if !textView.matches.isEmpty { textView.matches.follow(range, by: string.length - range.length) }
         let line = d.lines.full(d.lines.line(at: range.location))
         coloured.remove(integersIn: Range(line.union(.init(location: range.location, length: string.length)))!)
         if source !== self { textView.selectionManager.shift(for: range, replacementLength: string.length) }

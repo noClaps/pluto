@@ -9,5 +9,8 @@ void crash_log_start(const char *path, const char *about);
 /// `detail` may be null. The same step again is only counted, with its newest detail.
 void crash_log_step(const char *step, const char *detail);
 
+/// Remembers the exception that is about to end Pluto, for the log of that crash. Only the first one counts.
+void crash_log_exception(const char *what, const uintptr_t *stack, int count);
+
 /// Adds something that went wrong but did not end Pluto, along with the steps before it.
 void crash_log_problem(const char *what, const uintptr_t *stack, int count);

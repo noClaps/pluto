@@ -18,7 +18,8 @@ enum CrashLog {
         crash_log_start(
             file.path,
             "Pluto \(version), opened \(now.formatted(time))\nmacOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
-        NSSetUncaughtExceptionHandler { CrashLog.problem("Uncaught", $0) }
+        NSSetUncaughtExceptionHandler { CrashLog.ending($0) }
+        watchDrawing()
         DispatchQueue.global(qos: .utility).async {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             prune(folder)
@@ -33,9 +34,23 @@ enum CrashLog {
     }
 
     static func step(_ s: String, _ detail: String? = nil) { crash_log_step(s, detail) }
-    static func problem(_ kind: String, _ e: NSException) {
+    /// macOS ends Pluto here after an exception while drawing, without telling any handler or saying why.
+    static let end = class_getClassMethod(NSApplication.self, Selector(("_crashOnException:")))
+    private static func watchDrawing() {
+        guard let end else { return }
+        typealias End = @convention(c) (AnyObject, Selector, NSException) -> Void
+        let old = unsafeBitCast(method_getImplementation(end), to: End.self)
+        let new: @convention(block) (AnyObject, NSException) -> Void = { app, e in
+            ending(e)
+            old(app, method_getName(end), e)
+        }
+        method_setImplementation(end, imp_implementationWithBlock(new))
+    }
+    private static func ending(_ e: NSException) { write(e, crash_log_exception) }
+    static func problem(_ e: NSException) { write(e, crash_log_problem) }
+    private static func write(_ e: NSException, _ to: (UnsafePointer<CChar>, UnsafePointer<UInt>, Int32) -> Void) {
         let stack = e.callStackReturnAddresses.map { UInt($0.uintValue) }
-        crash_log_problem("\(kind) \(e.name.rawValue): \(e.reason ?? "no reason")", stack, Int32(stack.count))
+        to("Exception \(e.name.rawValue): \(e.reason ?? "no reason")", stack, Int32(stack.count))
     }
 }
 
@@ -57,7 +72,7 @@ final class PlutoApplication: NSApplication {
         return super.sendAction(action, to: target, from: sender)
     }
     override func reportException(_ e: NSException) {
-        CrashLog.problem("Exception", e)
+        CrashLog.problem(e)
         super.reportException(e)
     }
 }

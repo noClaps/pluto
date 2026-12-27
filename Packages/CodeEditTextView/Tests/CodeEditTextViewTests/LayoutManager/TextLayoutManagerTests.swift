@@ -156,6 +156,20 @@ struct TextLayoutManagerTests {
         layoutManager.lineStorage.validateInternalState()
     }
 
+    /// Asking for a character past the end of the text throws an exception, which ends the app while it draws.
+    @Test
+    func getRectsOutsideTheText() {
+        layoutManager.layoutLines(in: NSRect(x: 0, y: 0, width: 1000, height: 1000))
+        let length = textStorage.length
+        #expect(layoutManager.rectsFor(range: NSRange(location: length + 5, length: 3)).isEmpty)
+        #expect(layoutManager.rectsFor(range: NSRange(location: length, length: 1)).isEmpty)
+        #expect(layoutManager.rectsFor(range: NSRange(location: 0, length: 0)).isEmpty)
+        #expect(
+            layoutManager.rectsFor(range: NSRange(location: 0, length: length + 5))
+                == layoutManager.rectsFor(range: NSRange(location: 0, length: length))
+        )
+    }
+
     /// It's easy to iterate through lines by taking the last line's range, and adding one to the end of the range.
     /// However, that will always skip lines that are empty, but represent a line. This test ensures that when we
     /// iterate over a range, we'll always find those empty lines.

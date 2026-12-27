@@ -19,6 +19,7 @@ extension AppTests {
         for (way, signal, title) in [
             ("check", SIGTRAP, "SIGTRAP"), ("message", SIGTRAP, "SIGTRAP"), ("memory", SIGSEGV, "SIGSEGV"),
             ("stack", SIGSEGV, "SIGSEGV"), ("abort", SIGABRT, "SIGABRT"), ("thread", SIGABRT, "SIGABRT"),
+            ("exception", SIGABRT, "SIGABRT"),
         ] {
             let (p, log) = try crash(way)
             XCTAssertEqual(p.terminationReason, .uncaughtSignal, way)
@@ -32,10 +33,15 @@ extension AppTests {
             XCTAssertTrue(log.contains("The same with the names of the system's functions:\n  "), log)
             if way == "message" { XCTAssertTrue(log.contains("a reason to stop"), log) }
             if way == "check" { XCTAssertTrue(log.contains("Range requires lowerBound <= upperBound"), log) }
+            XCTAssertEqual(log.contains("Exception Test: thrown\n"), way == "exception", log)
+            XCTAssertEqual(
+                log.contains("Where the exception was thrown, the innermost first:\n  0x1\n  0x2\n"), way == "exception",
+                log)
             if way == "memory" { XCTAssertTrue(log.contains(" at 0x40\n"), log) }
         }
         XCTAssertTrue(try crash("problem").log.contains("Went on after "))
         XCTAssertEqual(try crash("nothing").log, "", "a normal end leaves no log")
+        XCTAssertNotNil(CrashLog.end, "macOS ends Pluto some other way now, so exceptions while drawing go unnamed")
     }
     func testOldCrashLogsGo() throws {
         let f = dir.appending(path: "logs")

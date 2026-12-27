@@ -42,6 +42,11 @@ static struct {
 } reasons[MESSAGES];
 static _Atomic int reasonCount;
 
+/// The exception that is about to end Pluto, and where it was thrown. macOS has left that place by the time it crashes.
+static char thrown[2048];
+static uintptr_t thrownStack[FRAMES];
+static _Atomic int thrownCount;
+
 static double now(void) { return (double)(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - began) / 1e9; }
 
 static const char *name(const char *path) {
@@ -210,7 +215,16 @@ static void crash(int s, siginfo_t *info, void *context) {
             text(f, "\n");
         }
     }
+    int count = atomic_load(&thrownCount);
+    if (count > 0) {
+        text(f, thrown);
+        text(f, "\n");
+    }
     writeSteps(f);
+    if (count > 0) {
+        text(f, "\nWhere the exception was thrown, the innermost first:\n");
+        writeStack(f, thrownStack, count, 0);
+    }
     uintptr_t stack[FRAMES];
     int n = walk(context, stack);
     text(f, "\nWhere it was, the innermost first:\n");
@@ -219,6 +233,10 @@ static void crash(int s, siginfo_t *info, void *context) {
     // Finding names takes a lock that the crash may have left closed, so everything else is written by now.
     text(f, "\nThe same with the names of the system's functions:\n");
     writeStack(f, stack, n, 1);
+    if (count > 0) {
+        text(f, "\nThe same for the exception:\n");
+        writeStack(f, thrownStack, count, 1);
+    }
     close(f);
     alarm(0);
 }
@@ -297,6 +315,14 @@ void crash_log_step(const char *step, const char *detail) {
         atomic_store(&made, n + 1);
     }
     os_unfair_lock_unlock(&adding);
+}
+
+void crash_log_exception(const char *what, const uintptr_t *stack, int count) {
+    if (count <= 0 || atomic_load(&thrownCount) > 0) return;
+    if (count > FRAMES) count = FRAMES;
+    strlcpy(thrown, what, sizeof thrown);
+    memcpy(thrownStack, stack, (size_t)count * sizeof *stack);
+    atomic_store(&thrownCount, count);
 }
 
 void crash_log_problem(const char *what, const uintptr_t *stack, int count) {

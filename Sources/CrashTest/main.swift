@@ -23,6 +23,9 @@ case "thread":
     var t: pthread_t?
     pthread_create(&t, nil, { _ in abort() }, nil)
     pthread_join(t!, nil)
+case "exception":
+    crash_log_exception("Exception Test: thrown", [1, 2], 2)
+    abort()
 case "problem": crash_log_problem("Exception Test: went on", [1], 1)
 default: break
 }

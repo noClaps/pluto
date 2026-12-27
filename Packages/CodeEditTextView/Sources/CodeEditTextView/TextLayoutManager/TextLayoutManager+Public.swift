@@ -241,9 +241,11 @@ extension TextLayoutManager {
     /// Calculates all text bounding rects that intersect with a given range.
     /// - Parameters:
     ///   - range: The range to calculate bounding rects for.
-    ///   - line: The line to calculate rects for.
     /// - Returns: Multiple bounding rects. Will return one rect for each line fragment that overlaps the given range.
+    ///            What lies outside the text has none.
     public func rectsFor(range: NSRange) -> [CGRect] {
+        guard let length = textStorage?.length,
+              let range = range.intersection(NSRange(location: 0, length: length)), range.length > 0 else { return [] }
         return linesInRange(range).flatMap { self.rectsFor(range: range, in: $0) }
     }
 

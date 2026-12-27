@@ -52,6 +52,54 @@ extension AppTests {
         XCTAssertTrue(e.textView.string.contains("add(1"))
         XCTAssertTrue(e.textView.string.contains("fn add"))
     }
+    /// The highlights stay on their text while an edit waits for the next search, also when the text is drawn by then.
+    func testFindFollowsEdits() throws {
+        try write("Makefile", "gallery:\n\techo gallery\n\techo gallery\n")
+        let e = open("Makefile")
+        let v = e.textView
+        w.window!.layoutIfNeeded()
+        w.showFind(nil)
+        func find(_ v: NSView) -> FindBar? { (v as? FindBar) ?? v.subviews.lazy.compactMap(find).first }
+        func field(_ v: NSView) -> NSSearchField? { (v as? NSSearchField) ?? v.subviews.lazy.compactMap(field).first }
+        let bar = try XCTUnwrap(find(w.window!.contentView!))
+        let f = try XCTUnwrap(field(bar))
+        f.stringValue = "gallery"
+        bar.controlTextDidChange(.init(name: NSControl.textDidChangeNotification, object: f))
+        XCTAssertEqual(v.matches.count, 3)
+        func check(_ n: Int, _ what: String) throws {
+            let found = v.matches.map { (v.string as NSString).substring(with: $0) }
+            XCTAssertEqual(found, .init(repeating: "gallery", count: n), what)
+            let b = try XCTUnwrap(v.bitmapImageRepForCachingDisplay(in: v.visibleRect))
+            v.cacheDisplay(in: v.visibleRect, to: b)
+        }
+        v.selectionManager.setSelectedRange(.init(location: 0, length: 0))
+        type(v, "my")
+        try check(3, "typed before them")
+        v.selectionManager.setSelectedRange(v.matches[1])
+        v.deleteBackward(nil)
+        try check(2, "one deleted")
+        v.selectionManager.setSelectedRange(v.matches[1])
+        v.deleteBackward(nil)
+        try check(1, "the last one deleted")
+        e.document.undo.undo()
+        try check(1, "undone")
+        XCTAssertTrue(spin { v.matches.count > 1 }, "the next search finds it again")
+    }
+    func testRangesFollowEdits() {
+        func at(_ a: [(Int, Int)]) -> [NSRange] { a.map { .init(location: $0.0, length: $0.1) } }
+        func after(_ r: NSRange, _ n: Int) -> [NSRange] {
+            var a = at([(2, 3), (5, 3), (10, 2)])
+            a.follow(r, by: n - r.length)
+            return a
+        }
+        XCTAssertEqual(after(.init(location: 0, length: 0), 4), at([(6, 3), (9, 3), (14, 2)]))
+        XCTAssertEqual(after(.init(location: 5, length: 0), 1), at([(2, 3), (6, 3), (11, 2)]), "between two")
+        XCTAssertEqual(after(.init(location: 6, length: 0), 1), at([(2, 3), (11, 2)]), "inside one")
+        XCTAssertEqual(after(.init(location: 4, length: 2), 0), at([(8, 2)]), "over two")
+        XCTAssertEqual(after(.init(location: 8, length: 2), 2), at([(2, 3), (5, 3), (10, 2)]), "in a gap")
+        XCTAssertEqual(after(.init(location: 0, length: 12), 0), [])
+        XCTAssertEqual(after(.init(location: 12, length: 0), 5), at([(2, 3), (5, 3), (10, 2)]), "after all")
+    }
     func within(
         _ s: String, _ lang: String, _ q: String, _ mode: String, kind: String = "", scope: String = "",
         with r: String? = nil

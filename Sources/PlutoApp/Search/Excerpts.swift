@@ -156,12 +156,6 @@ final class Excerpts: DocumentObserver {
             for k in parts[j].matches.indices { parts[j].matches[k].location += d }
         }
     }
-    private func adjustMatches(_ i: Int, _ r: NSRange, _ d: Int) {
-        parts[i].matches = parts[i].matches.compactMap { m in
-            if m.upperBound <= r.location { return m }
-            return m.location >= r.upperBound ? .init(location: m.location + d, length: m.length) : nil
-        }
-    }
     // The buffer changed: change the file.
     func bufferReplaced(_ r: NSRange, with s: NSString) {
         guard !busy, let i = part(r) else { return }
@@ -170,7 +164,7 @@ final class Excerpts: DocumentObserver {
         let at = NSRange(location: p.range.location + r.location - p.buffer.location, length: r.length)
         parts[i].range.length += d
         parts[i].buffer.length += d
-        adjustMatches(i, r, d)
+        parts[i].matches.follow(r, by: d)
         shift(after: i, by: d)
         for j in parts.indices where j != i && parts[j].source === p.source && parts[j].range.location > at.location {
             parts[j].range.location += d
@@ -196,7 +190,7 @@ final class Excerpts: DocumentObserver {
                 busy = false
                 parts[i].range.length += delta
                 parts[i].buffer.length += delta
-                adjustMatches(i, at, delta)
+                parts[i].matches.follow(at, by: delta)
                 shift(after: i, by: delta)
             } else if r.location < p.range.upperBound, r.upperBound > p.range.location {  // straddles an edge: this part can no longer be trusted
                 let gone = NSRange(location: p.header.location, length: p.header.length + p.buffer.length + 1)

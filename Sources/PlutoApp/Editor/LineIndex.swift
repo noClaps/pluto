@@ -88,3 +88,12 @@ extension RandomAccessCollection where Index == Int {
         return lo
     }
 }
+extension [NSRange] {
+    /// Keeps ranges that are in order with their text after an edit. The ones it changed go.
+    mutating func follow(_ edited: NSRange, by d: Int) {
+        let i = firstSorted { $0.upperBound > edited.location }
+        let j = firstSorted { $0.location >= edited.upperBound && $0.upperBound > edited.location }
+        if i < j { removeSubrange(i..<j) }
+        if d != 0 { for k in i..<count { self[k].location += d } }
+    }
+}

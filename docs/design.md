@@ -166,7 +166,7 @@ To try the servers Pluto downloads: run `testDownloading`, then the `testOwn…`
 
 - In `~/Library/Logs/Pluto`: one per crash, of which the last 20 stay, and one per language server from its last start. Nothing is sent anywhere.
 - A crash log has the reason, the last 200 steps (commands, clicks, tabs, windows and servers, with where the selections were) and the calls that led there. File paths are in it, but what is typed is not. The steps are only kept in memory until something goes wrong. macOS still makes its own report.
-- Exceptions that macOS catches, so that Pluto goes on, are logged the same way.
+- Exceptions that macOS catches, so that Pluto goes on, are logged the same way. One that ends Pluto is in the log of that crash, with its message and where it was thrown.
 - `scripts/crash.sh` shows the newest one with lines of the source. `scripts/build-app.sh` keeps the symbols of the last ten builds in `build/symbols` for it.
 
 ## Build order
