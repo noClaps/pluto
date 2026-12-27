@@ -158,10 +158,16 @@ extension AppTests {
         // By hand, with the pointer over it.
         let panel = try XCTUnwrap(NSApp.windows.first { $0.isVisible && $0.frame == MathPreview.shared.shownAt })
         let view = try XCTUnwrap(panel.contentView?.hitTest(.init(x: 40, y: 200))?.enclosingScrollView)
-        let wheel = CGEvent(
-            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 100, wheel2: 0, wheel3: 0)
-        view.scrollWheel(with: try XCTUnwrap(wheel.flatMap(NSEvent.init)))
-        XCTAssertTrue(spin(3) { MathPreview.shared.seen.part.minY < end.part.minY - 20 })
+        // A scroll view takes no wheel before the event loop has run, which a slow Mac may not have come to yet.
+        let moved = spin(3) {
+            let wheel = CGEvent(
+                scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 100, wheel2: 0, wheel3: 0)
+            if let e = wheel.flatMap(NSEvent.init) { view.scrollWheel(with: e) }
+            return MathPreview.shared.seen.part.minY < end.part.minY - 20
+        }
+        XCTAssertTrue(
+            moved,
+            "\(MathPreview.shared.seen) was \(end), panel \(panel.frame), visible \(panel.isVisible), view \(view.frame)")
         let v = try rust("$a|$", "small.md")
         w.window!.makeFirstResponder(v)
         type(v, "b")
