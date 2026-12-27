@@ -299,6 +299,32 @@ extension AppTests {
         XCTAssertEqual(y(e, "END"), was, accuracy: 0.6, "nothing jumps")
         XCTAssertTrue(colour(e, "fn a") === Theme.keyword)
     }
+    /// The parser counts the ">" of the next line as part of a block in a quote.
+    func testLiveBlocksEndInQuotes() throws {
+        func looks(_ s: String) throws -> [String] {
+            let e = try start(s + "\nEND\n")
+            let l = e.document.lines
+            return (0..<l.count).map { l.full($0) }.prefix { !e.document.text.substring(with: $0).hasPrefix("END") }.map {
+                guard $0.length > 0,
+                    let d = e.document.storage.attribute(.liveDecor, at: $0.location, effectiveRange: nil) as? LiveDecor
+                else { return "" }
+                return String(repeating: ">", count: d.bars.count) + (d.code == nil ? "" : d.isBottom ? "end" : "code")
+            }
+        }
+        let code = [">code", ">code", ">end", ">"]
+        XCTAssertEqual(try looks("> ```\n> a\n> ```\n> \n> some\n"), code + [">", ""])
+        XCTAssertEqual(try looks("> ```\n> a\n> ```\n>\n> some\n"), code + [">", ""])
+        XCTAssertEqual(try looks("> ```\n> a\n> ```\n> some\n"), code + [""])
+        XCTAssertEqual(try looks("> ```\n> a\n> ```\n"), code.dropLast() + [""])
+        XCTAssertEqual(try looks("> ```\n> >\n> ```\n> some\n"), code + [""], "a > in the code")
+        XCTAssertEqual(try looks(">     a\n>\n> some\n"), [">end", ">", ">", ""])
+        XCTAssertEqual(
+            try looks("> > ```\n> > a\n> > ```\n> > \n> some\n"), [">>code", ">>code", ">>end", ">>", ">", ""])
+        XCTAssertEqual(try looks("> > a\n>\n> some\n"), [">>", ">", ">", ""])
+        // Text after a list in a quote isn't moved with the list.
+        let e = try start("> first\n>\n> - a\n> - b\n>\n> some\n\nEND\n")
+        XCTAssertEqual(x(e, "some"), x(e, "first"), accuracy: 0.6)
+    }
     func testLiveHTML() throws {
         try picture("pic.png")
         let e = try start(

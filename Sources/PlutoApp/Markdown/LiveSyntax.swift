@@ -116,6 +116,8 @@ extension Syntax {
         }
         var tables: [NSRange] = []
         var paragraphs: [NSRange] = []
+        /// How many quotes are around the block that is being read.
+        var quotes = 0
         func block(_ n: TSNode, _ depth: Int, _ ends: [String]) {
             guard n.range.location <= range.upperBound, n.range.upperBound >= range.location else { return }
             let kids = n.namedChildren
@@ -251,7 +253,9 @@ extension Syntax {
                     if let title = callout?.title { out.append(.init(kind: .strong, range: title)) }
                 }
                 boxes.append(.init(kind: .quote(callout), lines: span(r.location, trimmed(r).upperBound)))
+                quotes += 1
                 kids.forEach { block($0, depth, ends) }
+                quotes -= 1
             case "list":
                 let items = kids.filter { $0.type == "list_item" }
                 let ends = [items.first, items.last].compactMap { $0.flatMap(marker) }.map(text.substring)
@@ -285,7 +289,20 @@ extension Syntax {
             var a = r.location
             var b = r.upperBound
             while a < b, [9, 10, 13, 32].contains(text.character(at: a)) { a += 1 }
-            while b > a, [9, 10, 13, 32].contains(text.character(at: b - 1)) { b -= 1 }
+            func blanks() { while b > a, [9, 10, 13, 32].contains(text.character(at: b - 1)) { b -= 1 } }
+            blanks()
+            // In a quote, a block goes on over the ">" of the next line, even when nothing of it is there.
+            while quotes > 0 {
+                var i = b
+                var marks = 0
+                while i > a, [9, 32, 62].contains(text.character(at: i - 1)) {
+                    i -= 1
+                    if text.character(at: i) == 62 { marks += 1 }
+                }
+                guard (1...quotes).contains(marks), i > a, [10, 13].contains(text.character(at: i - 1)) else { break }
+                b = i
+                blanks()
+            }
             return .init(location: a, length: b - a)
         }
         func note(_ l: NSRange, in line: NSRange) {
