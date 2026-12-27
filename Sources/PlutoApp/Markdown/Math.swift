@@ -307,18 +307,27 @@ enum MathScan {
 
 /// The formula being typed, drawn in a small panel at its edge that follows it when the text scrolls.
 final class MathPreview {
+    /// Starts at the top, so that a tall formula does too.
+    private final class Picture: NSImageView {
+        override var isFlipped: Bool { true }
+    }
     static let shared = MathPreview()
-    private let picture = NSImageView(), panel = FloatPanel()
+    private let picture = Picture(), scroll = NSScrollView(), panel = FloatPanel()
     private var wanted: MathPictures.Key?, drawn: MathPictures.Picture?
-    private static let inset: CGFloat = 8, gap: CGFloat = 4
+    private static let inset: CGFloat = 8, gap: CGFloat = 4, bar: CGFloat = 14
     private(set) weak var owner: Assist?
     private init() {
         picture.imageScaling = .scaleNone
         picture.imageAlignment = .alignTopLeft
-        // So that the text under it can still be scrolled and clicked.
-        panel.ignoresMouseEvents = true
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+        scroll.documentView = picture
     }
-    func show(_ tex: String, display: Bool, for a: Assist) {
+    /// `at` is how far into the formula the cursor is, from 0 to 1.
+    func show(_ tex: String, display: Bool, at: CGFloat, for a: Assist) {
         guard !tex.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             hide(for: a)
             return
@@ -335,6 +344,13 @@ final class MathPreview {
         if k != wanted, let p = MathPictures.shared.picture(k) { drawn = p }
         wanted = k
         place()
+        // Keeps what is being typed in the middle of a formula that is too tall to be seen whole.
+        let whole = picture.frame.height, seen = scroll.contentView.bounds.size.height
+        if panel.isVisible, whole > seen {
+            scroll.contentView.scroll(
+                to: .init(x: scroll.contentView.bounds.minX, y: max(0, min(whole - seen, whole * at - seen / 2))))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
     }
     /// The text of `a` scrolled, or was laid out differently.
     func follow(_ a: Assist) {
@@ -346,21 +362,29 @@ final class MathPreview {
             panel.hide()
             return
         }
+        let widest = min(720, 2 * (area.width - 2 * (Self.inset + Self.gap)))
+        // What doesn't fit can be scrolled to, with room for the scroll bar beside the formula.
         let size = NSSize(
-            width: min(720, drawn.size.width, 2 * (area.width - 2 * (Self.inset + Self.gap))),
-            height: min(400, drawn.size.height))
+            width: min(widest, drawn.size.width + (drawn.size.height > 400 ? Self.bar : 0)),
+            height: min(400, drawn.size.height + (drawn.size.width > widest ? Self.bar : 0)))
         guard let (o, scale) = Self.spot(for: size, at: block, in: area, right: a.mathRight) else {
             panel.hide()
             return
         }
         let shown = NSSize(width: size.width * scale, height: size.height * scale)
         let whole = NSSize(width: drawn.size.width * scale, height: drawn.size.height * scale)
-        if panel.isVisible, picture.image === image(whole), picture.frame.size == shown {
+        if panel.isVisible, picture.image === image(whole), scroll.frame.size == shown {
             if panel.frame.origin != o { panel.setFrameOrigin(o) }
             return
         }
         picture.image = image(whole)
-        panel.show(picture, size: shown, inset: Self.inset, at: o, in: w)
+        picture.frame.size = whole
+        panel.show(scroll, size: shown, inset: Self.inset, at: o, in: w)
+        // Unless there is something to scroll, the text under it can still be scrolled and clicked.
+        panel.ignoresMouseEvents = !canScroll
+    }
+    var canScroll: Bool {
+        picture.frame.width > scroll.frame.width || picture.frame.height > scroll.frame.height
     }
     /// The last picture in the size it is shown in.
     private var sized: (from: NSImage, image: NSImage)?
@@ -421,6 +445,8 @@ final class MathPreview {
     var isShown: Bool { panel.isVisible }
     /// Where it is on screen, while it is.
     var shownAt: NSRect? { panel.place }
+    /// The part of the picture that shows, from its top, and how large all of it is.
+    var seen: (part: NSRect, whole: NSSize) { (scroll.documentVisibleRect, picture.frame.size) }
     /// For tests: whether anything can be seen in the picture, against the panel behind it.
     var isVisible: Bool {
         guard isShown, let d = picture.image?.tiffRepresentation, let b = NSBitmapImageRep(data: d) else {

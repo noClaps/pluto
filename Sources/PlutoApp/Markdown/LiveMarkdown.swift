@@ -9,6 +9,8 @@ extension NSAttributedString.Key {
 final class LiveMarkdown {
     unowned let editor: EditorView
     var observers: [Any] = [], cursors: [NSRange] = [], waiting = IndexSet(), later = false, updating = false
+    /// Whether to scroll to the cursor once the mouse is up.
+    var reveals = false
     static let limit = 200_000, longLine = 8000
     /// The details that were folded, by where their tags start.
     var closed: Set<Int> = []
@@ -102,6 +104,10 @@ final class LiveMarkdown {
             } else {
                 later = false
                 moved()
+                if reveals {
+                    reveals = false
+                    view.scrollSelectionToVisible()
+                }
             }
         }
     }

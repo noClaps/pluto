@@ -41,6 +41,42 @@ extension LiveMarkdown {
         }
         return false
     }
+    /// Where to edit the formula drawn at a place: the end of its LaTeX, or of the row that is about as far down.
+    func formula(at p: NSPoint) -> Int? {
+        guard let m = mark(at: p), m.mark.key.hasPrefix("math ") else { return nil }
+        let text = doc.text
+        let all = (doc.lines.line(at: m.range.location)...doc.lines.line(at: m.range.upperBound - 1))
+        var rows = all.compactMap { l -> (tex: String, end: Int)? in
+            let r = NSIntersectionRange(doc.lines.content(l, in: text), m.range)
+            var s = Substring(text.substring(with: r))
+            if l > all.lowerBound { s = s.dropFirst(MathScan.quote(text, at: r.location).utf16.count) }
+            let isEnd = l == all.upperBound
+            if s.hasPrefix("```") || s.hasPrefix("~~~") { return nil }
+            var end = r.upperBound
+            if isEnd, s.hasSuffix("$") {
+                let k = s.hasSuffix("$$") ? 2 : 1
+                s = s.dropLast(k)
+                end -= k
+            }
+            if l == all.lowerBound { s = s.drop { $0 == "$" } }
+            while let c = s.last, c.isWhitespace {
+                s.removeLast()
+                end -= c.utf16.count
+            }
+            let tex = s.trimmingCharacters(in: .whitespaces)
+            return tex.isEmpty ? nil : (tex, end)
+        }
+        if rows.count > 1, rows[0].tex.hasPrefix("\\begin{") { rows.removeFirst() }
+        if rows.count > 1, rows.last!.tex.hasPrefix("\\end{") { rows.removeLast() }
+        guard !rows.isEmpty else { return nil }
+        let down = m.at.y / max(1, m.mark.height ?? 1)
+        return rows[max(0, min(rows.count - 1, Int(down * CGFloat(rows.count))))].end
+    }
+    /// Puts the cursor there. The source can be taller than the picture was, so the cursor may have to be scrolled to.
+    func edit(at o: Int) {
+        view.selectionManager.setSelectedRange(.init(location: o, length: 0))
+        if later { reveals = true } else { view.scrollSelectionToVisible() }
+    }
     /// Where details that were just opened reach to.
     private func bodiesOpen(_ head: NSRange, _ text: NSString) -> [(head: NSRange, body: NSRange)] {
         view.layoutManager.attachments.getAttachmentsStartingIn(

@@ -103,6 +103,36 @@ extension AppTests {
         XCTAssertEqual(boxes(), [.box(false), .box(true), .box(true)])
         XCTAssertTrue(colour(e, "done") === Theme.plain)
     }
+    func testLiveFormulaClicks() throws {
+        let e = try start(
+            "A $x+1$ b\n\n$$y^2$$\n\n$$\n\\begin{aligned}\nr &= 1 \\\\\ns &= 2 \\\\\nt &= 3\n\\end{aligned}\n$$\n\n> $$\n> q\n> $$\n\n```math\nm+n\n```\n\nEND\n")
+        w.window!.makeFirstResponder(e.textView)
+        /// Clicks on the formula that starts with `s`, that far down, and gives the text before the cursor.
+        func click(_ s: String, _ down: CGFloat = 0.5) throws -> String {
+            put(e, "END")
+            _ = spin(0.1) { false }
+            let m = try XCTUnwrap(marks(e).first { e.document.text.substring(with: $0.range).hasPrefix(s) }, s)
+            let r = try XCTUnwrap(e.textView.layoutManager.rectForOffset(m.range.location))
+            let p = NSPoint(x: r.minX + m.mark.width / 2, y: r.minY + r.height * down)
+            let event = try XCTUnwrap(
+                NSEvent.mouseEvent(
+                    with: .leftMouseDown, location: e.textView.convert(p, to: nil), modifierFlags: [], timestamp: 0,
+                    windowNumber: w.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            e.textView.mouseDown(with: event)
+            XCTAssertFalse(marks(e).contains { $0.range == m.range }, "\(s) shows its source")
+            XCTAssertTrue(spin(3) { MathPreview.shared.isShown } || s.hasPrefix("```"), s)
+            let row = e.document.lines.start(e.position.line)
+            return e.document.text.substring(with: .init(location: row, length: e.cursor - row))
+        }
+        XCTAssertEqual(try click("$x"), "A $x+1")
+        XCTAssertEqual(try click("$$y"), "$$y^2")
+        let block = "$$\n\\begin"
+        XCTAssertEqual(try click(block, 0.15), "r &= 1 \\\\")
+        XCTAssertEqual(try click(block, 0.5), "s &= 2 \\\\")
+        XCTAssertEqual(try click(block, 0.85), "t &= 3")
+        XCTAssertEqual(try click("$$\n> q"), "> q")
+        XCTAssertEqual(try click("```"), "m+n")
+    }
     func testLiveCallouts() throws {
         let e = try start(
             "> [!note] Prerequisites\n>\n> This post\n\n> [!Danger]- Of *very* `high` $x$ volts\n> zap\n> > [!faq]+\n> > inner\n\n> [!own thing]\n> mine\n\n> [!note](a.md) link\n\n> [!cite|x] Who\n\n[!tip] none\n\nEND\n")

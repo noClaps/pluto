@@ -81,6 +81,11 @@ extension CodeTextView {
             selectionManager.setSelectedRange(.init(location: o, length: 0))
             return
         }
+        if keys.isEmpty, e.clickCount == 1, let live = editor?.live, let o = live.formula(at: p) {
+            window?.makeFirstResponder(self)
+            live.edit(at: o)
+            return
+        }
         super.mouseDown(with: e)
     }
 }

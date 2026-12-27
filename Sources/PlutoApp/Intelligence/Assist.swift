@@ -589,7 +589,8 @@ final class Assist: NSObject, NSTextFieldDelegate {
         }
         previewed = m.range
         text.layoutSubtreeIfNeeded()
-        MathPreview.shared.show(tex, display: m.display, for: self)
+        let at = CGFloat(editor.cursor - m.range.location) / CGFloat(max(1, m.range.length))
+        MathPreview.shared.show(tex, display: m.display, at: at, for: self)
     }
     /// The formula that is being drawn.
     private var previewed = NSRange()

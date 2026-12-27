@@ -134,4 +134,38 @@ extension AppTests {
         scroll(0)
         XCTAssertTrue(MathPreview.shared.isShown, "back in sight")
     }
+    func testMathPreviewScrolls() throws {
+        let rows = (1...30).map { "x_{\($0)} &= \\frac{a}{b} \\\\" }
+        func at(_ row: Int) throws -> (part: NSRect, whole: NSSize) {
+            var all = rows
+            all[row] = "|" + all[row]
+            let v = try rust("$$\n\\begin{aligned}\n\(all.joined(separator: "\n"))\n\\end{aligned}\n$$", "s\(row).md")
+            w.window!.makeFirstResponder(v)
+            type(v, "y")
+            XCTAssertTrue(spin(15) { MathPreview.shared.isShown })
+            XCTAssertTrue(MathPreview.shared.canScroll)
+            shoot(NSApp.windows.first { $0.isVisible && $0.frame == MathPreview.shared.shownAt }, "math-row-\(row)")
+            return MathPreview.shared.seen
+        }
+        let top = try at(0)
+        XCTAssertGreaterThan(top.whole.height, 600)
+        XCTAssertEqual(top.part.height, 400)
+        XCTAssertEqual(top.part.minY, 0)
+        let middle = try at(15)
+        XCTAssertEqual(middle.part.midY, middle.whole.height / 2, accuracy: 40)
+        let end = try at(29)
+        XCTAssertEqual(end.part.maxY, end.whole.height, accuracy: 1)
+        // By hand, with the pointer over it.
+        let panel = try XCTUnwrap(NSApp.windows.first { $0.isVisible && $0.frame == MathPreview.shared.shownAt })
+        let view = try XCTUnwrap(panel.contentView?.hitTest(.init(x: 40, y: 200))?.enclosingScrollView)
+        let wheel = CGEvent(
+            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 100, wheel2: 0, wheel3: 0)
+        view.scrollWheel(with: try XCTUnwrap(wheel.flatMap(NSEvent.init)))
+        XCTAssertTrue(spin(3) { MathPreview.shared.seen.part.minY < end.part.minY - 20 })
+        let v = try rust("$a|$", "small.md")
+        w.window!.makeFirstResponder(v)
+        type(v, "b")
+        XCTAssertTrue(spin(15) { MathPreview.shared.isShown })
+        XCTAssertFalse(MathPreview.shared.canScroll, "the text under it can be clicked")
+    }
 }
