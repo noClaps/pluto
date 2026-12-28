@@ -37,6 +37,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 ## Editing
 
 - Conventional editing with Zed's shortcuts, including its multiple-cursor set (⌘D, ⇧⌘L, ⌥-click, ⌥⌘↑/↓). ⌃⌘→ and ⌃⌘← (or ⌃⇧→ and ⌃⇧←) expand the selection to the syntax around it and shrink it again; ⌃⌘↓ and ⌃⌘↑ select the next and previous sibling.
+- ⌥← and ⌥→ stop at the parts of names: `parse`, `HTTP` and `Response` in `parseHTTPResponse`, `snake` and `case` in `snake_case`. ⇧ selects and ⌥⌫ and ⌥⌦ delete up to the same places. Numbers like `0xFF` and `1_000` are one part. A double-click selects the whole name.
 - A held key repeats as fast as macOS is set to repeat it.
 - Cursor: 2 pt accent bar that glides on every move, travels steadily while a key repeats, sticks to the pointer while dragging, and blinks only at rest. Dragging always selects. Selections have rounded corners.
 - Gutter: git bar, line number, then a fold arrow on hover. Deleted lines are a red triangle.

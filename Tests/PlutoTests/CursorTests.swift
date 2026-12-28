@@ -25,6 +25,14 @@ extension AppTests {
             ("foo=bar+baz|\n", "moveWordLeft", "foo=bar+|baz\n"),
             ("|a🙂b c\n", "moveWordRight", "a|🙂b c\n"),
             ("foo=bar|\n", "deleteWordBackward", "foo=|\n"),
+            // The parts of names are words too, and ⇧ and ⌥⌫ stop at the same places.
+            ("|fooBar baz\n", "moveWordRight", "foo|Bar baz\n"),
+            ("fooBar| baz\n", "moveWordLeft", "foo|Bar baz\n"),
+            ("foo|_bar\n", "moveWordRight", "foo_bar|\n"),
+            ("foo_|bar\n", "moveWordLeft", "|foo_bar\n"),
+            ("|fooBar\n", "moveWordRightAndModifySelection 'x", "x|Bar\n"),
+            ("fooBar|\n", "deleteWordBackward", "foo|\n"),
+            ("|foo_bar\n", "deleteWordForward", "|_bar\n"),
             // Cursors that meet become one.
             ("|ab\n|ab\n", "moveToBeginningOfDocument 'x", "x|ab\nab\n"),
             ("a|b|\n", "moveToEndOfDocument 'x", "ab\nx|"),

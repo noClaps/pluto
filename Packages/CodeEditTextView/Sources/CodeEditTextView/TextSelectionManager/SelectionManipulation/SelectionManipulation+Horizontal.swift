@@ -86,7 +86,7 @@ package extension TextSelectionManager {
         return decomposeCharacters ? range : string.rangeOfComposedCharacterSequences(for: range)
     }
 
-    /// Extends the selection by one "word".
+    /// Extends the selection by one "word", or one part of a name like `camelCase` or `snake_case`.
     ///
     /// Words in this case begin after encountering an alphanumeric character, and extend until any other character.
     ///
@@ -112,7 +112,7 @@ package extension TextSelectionManager {
                 return
             }
 
-            if CharacterSet.codeIdentifierCharacters.isSuperset(of: CharacterSet(charactersIn: substring)) {
+            if Self.isInName(substring) {
                 hasFoundValidWordChar = true
             } else if hasFoundValidWordChar {
                 stop.pointee = true
@@ -125,7 +125,67 @@ package extension TextSelectionManager {
             }
         }
 
-        return rangeToDelete
+        return hasFoundValidWordChar ? firstPart(of: rangeToDelete, in: string, delta: delta) : rangeToDelete
+    }
+
+    private static func isInName(_ character: String) -> Bool {
+        character.unicodeScalars.allSatisfy(CharacterSet.codeIdentifierCharacters.contains)
+    }
+
+    /// Shortens a range that reaches to the end of a name, to only reach to the end of the first part on the way.
+    private func firstPart(of range: NSRange, in string: NSString, delta: Int) -> NSRange {
+        // The whole name, which also goes on behind where the range starts.
+        var start = delta > 0 ? range.max : range.location
+        var end = start
+        while start > 0 {
+            let character = string.rangeOfComposedCharacterSequence(at: start - 1)
+            guard Self.isInName(string.substring(with: character)) else { break }
+            start = character.location
+        }
+        while end < string.length {
+            let character = string.rangeOfComposedCharacterSequence(at: end)
+            guard Self.isInName(string.substring(with: character)) else { break }
+            end = character.max
+        }
+        let parts = Self.nameParts(string.substring(with: NSRange(start: start, end: end)))
+        if delta > 0 {
+            let stop = parts.first { start + $0.upperBound > range.location }
+            return NSRange(start: range.location, end: stop.map { start + $0.upperBound } ?? range.max)
+        } else {
+            let stop = parts.last { start + $0.lowerBound < range.max }
+            return NSRange(start: stop.map { start + $0.lowerBound } ?? range.location, end: range.max)
+        }
+    }
+
+    /// The parts of a name in UTF-16 offsets: `parse`, `HTTP` and `Response` in `parseHTTPResponse`.
+    ///
+    /// Underscores between two parts belong to neither, others to the part beside them. Numbers like `0xFF` and
+    /// `1_000` are one part.
+    static func nameParts(_ name: String) -> [Range<Int>] {
+        let characters = Array(name)
+        guard let first = characters.first, !first.isNumber else { return [0..<name.utf16.count] }
+        var parts: [Range<Int>] = []
+        var start = 0, end = 0, offset = 0 // where this part starts, and ends if another one follows
+        var hasLetters = false
+        for (index, character) in characters.enumerated() {
+            defer { offset += character.utf16.count }
+            if character == "_" { continue }
+            let previous = index > 0 ? characters[index - 1] : "_"
+            var isNewPart = previous == "_"
+            if !isNewPart, character.isUppercase {
+                let next = characters.dropFirst(index + 1).prefix(2)
+                // The last capital of several starts a word, but not in URLs.
+                let isPlural = next.first == "s" && !(next.dropFirst().first?.isLowercase ?? false)
+                isNewPart = !previous.isUppercase || (next.first?.isLowercase ?? false && !isPlural)
+            }
+            if isNewPart, hasLetters {
+                parts.append(start..<end)
+                start = offset
+            }
+            hasLetters = true
+            end = offset + character.utf16.count
+        }
+        return parts + [start..<offset]
     }
 
     /// Extends the selection by one visual line in the direction specified (eg one line fragment).

@@ -69,4 +69,33 @@ struct ExtendingSelectionTests {
             }
         }
     }
+
+    /// Every place where the cursor stops, from the start to the end and back.
+    @Test(arguments: [
+        ("parseHTTPResponse", "parse|HTTP|Response|", "|parse|HTTP|Response"),
+        ("foo_bar__baz = 1", "foo|_bar|__baz| = 1|", "|foo_|bar__|baz = |1"),
+        ("SNAKE_CASE", "SNAKE|_CASE|", "|SNAKE_|CASE"),
+        ("__init__(_fooBar)", "__init__|(_foo|Bar|)|", "|__init__(|_foo|Bar)"),
+        ("userIDs URLs utf8String", "user|IDs| URLs| utf8|String|", "|user|IDs |URLs |utf8|String"),
+        ("0xFF 1_000", "0xFF| 1_000|", "|0xFF |1_000"),
+        ("größeÄndern 💯aB", "größe|Ändern| 💯a|B|", "|größe|Ändern 💯|a|B"),
+        ("___ x", "___| x|", "|___ |x")
+    ])
+    func partsOfNames(text: String, forwards: String, backwards: String) {
+        let view = TextView(string: text)
+        for (isForwards, want) in [(true, forwards), (false, backwards)] {
+            let end = isForwards ? text.utf16.count : 0
+            var at = text.utf16.count - end
+            view.selectionManager.setSelectedRange(NSRange(location: at, length: 0))
+            var stops: [Int] = []
+            while at != end, stops.count < 20 {
+                if isForwards { view.moveWordRight(nil) } else { view.moveWordLeft(nil) }
+                at = selected(view)[0].location
+                stops.append(at)
+            }
+            let marked = NSMutableString(string: text)
+            for stop in stops.sorted(by: >) { marked.insert("|", at: stop) }
+            #expect(marked as String == want)
+        }
+    }
 }
