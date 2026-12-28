@@ -10,10 +10,12 @@ import AppKit
 
 public extension TextSelectionManager {
     class TextSelection: Hashable, Equatable {
-        public var range: NSRange
+        public var range: NSRange { didSet { suggestedXPos = nil } }
         weak var view: NSView?
         /// Where the cursor belongs, whether or not it has finished gliding there.
         var boundingRect: CGRect = .zero
+        /// Where moving up and down began, so that a short line in between doesn't change the column. Any other change of the
+        /// range forgets it.
         var suggestedXPos: CGFloat?
         /// The position this selection should 'rotate' around when modifying selections.
         ///

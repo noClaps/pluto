@@ -29,6 +29,7 @@ extension TextSelectionManager {
                 modifySelection: modifySelection
             )
         }
+        mergeSelections()
         updateSelectionViews()
         delegate?.setNeedsDisplay()
         NotificationCenter.default.post(Notification(name: Self.selectionChangedNotification, object: self))
@@ -69,15 +70,18 @@ extension TextSelectionManager {
             modifySelection: modifySelection
         )
 
+        // Going up or down stays in the column it began in.
+        var column: CGFloat?
+        if direction == .up || direction == .down, destination == .character || destination == .page {
+            column = (startLocation == selection.head ? selection.suggestedXPos : nil)
+                ?? layoutManager?.rectForOffset(startLocation)?.minX
+        }
         let range = rangeOfSelection(
             from: startLocation,
             direction: direction,
             destination: destination,
-            suggestedXPos: selection.suggestedXPos
+            suggestedXPos: column
         )
-
-        // Update the suggested x position
-        updateSelectionXPos(selection, newRange: range, direction: direction, destination: destination)
 
         // Update the selection range
         updateSelectionRange(
@@ -87,6 +91,29 @@ extension TextSelectionManager {
             direction: direction,
             destination: destination
         )
+        selection.suggestedXPos = column
+    }
+
+    /// Cursors that meet become one, or typing would insert everything twice there.
+    private func mergeSelections() {
+        guard textSelections.count > 1 else { return }
+        var merged: [TextSelection] = []
+        for next in textSelections.sorted(by: { ($0.range.location, $0.range.max) < ($1.range.location, $1.range.max) }) {
+            guard let last = merged.last,
+                  next.range.location < last.range.max
+                    || next.range.location == last.range.max && (next.range.isEmpty || last.range.isEmpty) else {
+                merged.append(next)
+                continue
+            }
+            next.view?.removeFromSuperview()
+            let union = last.range.union(next.range)
+            guard union != last.range else { continue }
+            let source = last.range.isEmpty ? next : last
+            let isBackwards = !source.range.isEmpty && source.head == source.range.location
+            last.range = union
+            last.pivot = isBackwards ? union.max : union.location
+        }
+        if merged.count < textSelections.count { textSelections = merged }
     }
 
     private func findSelectionStartLocation(
@@ -123,32 +150,6 @@ extension TextSelectionManager {
             selection.pivot = selection.range.location
         case .backward:
             selection.pivot = selection.range.max
-        }
-    }
-
-    private func updateSelectionXPos(
-        _ selection: TextSelectionManager.TextSelection,
-        newRange range: NSRange,
-        direction: TextSelectionManager.Direction,
-        destination: TextSelectionManager.Destination
-    ) {
-        switch direction {
-        case .up:
-            if destination != .line {
-                selection.suggestedXPos = selection.suggestedXPos ?? layoutManager?.rectForOffset(range.location)?.minX
-            } else {
-                selection.suggestedXPos = nil
-            }
-        case .down:
-            if destination == .line {
-                selection.suggestedXPos = layoutManager?.rectForOffset(range.max)?.minX
-            } else {
-                selection.suggestedXPos = selection.suggestedXPos ?? layoutManager?.rectForOffset(range.max)?.minX
-            }
-        case .forward:
-            selection.suggestedXPos = layoutManager?.rectForOffset(range.max)?.minX
-        case .backward:
-            selection.suggestedXPos = layoutManager?.rectForOffset(range.location)?.minX
         }
     }
 

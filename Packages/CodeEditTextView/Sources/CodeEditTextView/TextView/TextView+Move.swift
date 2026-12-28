@@ -61,6 +61,16 @@ extension TextView {
         updateAfterMove()
     }
 
+    /// Control-F, which goes the same way as the right arrow.
+    open override func moveForward(_ sender: Any?) { moveRight(sender) }
+
+    open override func moveForwardAndModifySelection(_ sender: Any?) { moveRightAndModifySelection(sender) }
+
+    /// Control-B, which goes the same way as the left arrow.
+    open override func moveBackward(_ sender: Any?) { moveLeft(sender) }
+
+    open override func moveBackwardAndModifySelection(_ sender: Any?) { moveLeftAndModifySelection(sender) }
+
     /// Moves the cursors left one word.
     open override func moveWordLeft(_ sender: Any?) {
         selectionManager.moveSelections(direction: .backward, destination: .word)

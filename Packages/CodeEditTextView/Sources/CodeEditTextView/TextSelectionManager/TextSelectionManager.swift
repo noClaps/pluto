@@ -93,7 +93,6 @@ public class TextSelectionManager: NSObject {
             .map { item in
                 let selection = TextSelection(range: item.range)
                 selection.pivot = item.pivot
-                selection.suggestedXPos = layoutManager?.rectForOffset(selection.head)?.minX
                 return selection
             }
         // Hand existing cursors over, so they glide instead of being replaced.

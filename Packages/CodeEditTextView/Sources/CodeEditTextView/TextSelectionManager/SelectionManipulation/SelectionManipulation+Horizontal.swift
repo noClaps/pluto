@@ -70,6 +70,12 @@ package extension TextSelectionManager {
         delta: Int,
         decomposeCharacters: Bool
     ) -> NSRange {
+        // A Windows line break is two characters, but one step.
+        let lineBreak = NSRange(location: delta > 0 ? offset : offset - 2, length: 2)
+        if lineBreak.location >= 0, lineBreak.max <= string.length, string.character(at: lineBreak.location) == 13,
+           string.character(at: lineBreak.location + 1) == 10 {
+            return lineBreak
+        }
         let range = delta > 0 ? NSRange(location: offset, length: 1) : NSRange(location: offset - 1, length: 1)
         if delta > 0 && offset == string.length {
             return NSRange(location: offset, length: 0)
@@ -82,8 +88,7 @@ package extension TextSelectionManager {
 
     /// Extends the selection by one "word".
     ///
-    /// Words in this case begin after encountering an alphanumeric character, and extend until either a whitespace
-    /// or punctuation character.
+    /// Words in this case begin after encountering an alphanumeric character, and extend until any other character.
     ///
     /// - Parameters:
     ///   - string: The reference string to use.
@@ -107,14 +112,11 @@ package extension TextSelectionManager {
                 return
             }
 
-            if hasFoundValidWordChar && CharacterSet.punctuationCharacters
-                .union(.whitespacesAndNewlines)
-                .subtracting(CharacterSet.codeIdentifierCharacters)
-                .isSuperset(of: CharacterSet(charactersIn: substring)) {
+            if CharacterSet.codeIdentifierCharacters.isSuperset(of: CharacterSet(charactersIn: substring)) {
+                hasFoundValidWordChar = true
+            } else if hasFoundValidWordChar {
                 stop.pointee = true
                 return
-            } else if CharacterSet.codeIdentifierCharacters.isSuperset(of: CharacterSet(charactersIn: substring)) {
-                hasFoundValidWordChar = true
             }
             rangeToDelete.length += substringRange.length
 

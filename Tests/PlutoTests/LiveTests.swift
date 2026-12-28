@@ -821,4 +821,33 @@ extension AppTests {
             }
         }
     }
+    /// The arrow keys go one row up or down, however tall the rows are.
+    func testArrowsPastHeadings() throws {
+        try write("a.md", "# One\nab\n\n## Two\n### Three\n\n# Four\n\ncd\n")
+        let v = open("a.md").textView
+        w.window!.makeFirstResponder(v)
+        _ = spin(0.5) { false }
+        let lines = v.editor!.document.lines
+        func line() -> Int { lines.line(at: v.selectedRange().location) }
+        for column in [0, 2] {
+            v.selectionManager.setSelectedRange(.init(location: column, length: 0))
+            var down = [line()]
+            for _ in 0..<8 {
+                v.moveDown(nil)
+                _ = spin(0.05) { false }
+                down.append(line())
+            }
+            XCTAssertEqual(down, Array(0...8), "down from column \(column)")
+            var up = [line()]
+            for _ in 0..<8 {
+                v.moveUp(nil)
+                _ = spin(0.05) { false }
+                up.append(line())
+            }
+            XCTAssertEqual(up, (0...8).reversed(), "up from column \(column)")
+        }
+        v.selectionManager.setSelectedRange(.init(location: 0, length: 0))
+        v.moveDownAndModifySelection(nil)
+        XCTAssertEqual(v.selectedRange(), .init(location: 0, length: lines.start(1)))
+    }
 }

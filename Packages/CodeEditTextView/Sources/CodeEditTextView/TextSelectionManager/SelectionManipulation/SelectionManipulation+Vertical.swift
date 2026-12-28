@@ -23,12 +23,9 @@ package extension TextSelectionManager {
         up: Bool,
         suggestedXPos: CGFloat?
     ) -> NSRange {
-        // If moving up and on first line, jump to beginning of the line
-        // If moving down and on last line, jump to end of document.
-        if up && layoutManager?.lineStorage.first?.range.contains(offset) ?? false {
-            return NSRange(location: 0, length: offset)
-        } else if !up && layoutManager?.lineStorage.last?.range.contains(offset) ?? false {
-            return NSRange(start: offset, end: (textStorage?.length ?? offset))
+        // From the first row up is the beginning of the document, and from the last one down is its end.
+        if destination == .character || destination == .page, isOnLastRow(offset, up: up) {
+            return up ? NSRange(location: 0, length: offset) : NSRange(start: offset, end: textStorage?.length ?? offset)
         }
 
         switch destination {
@@ -47,6 +44,17 @@ package extension TextSelectionManager {
         }
     }
 
+    /// Whether there is no row further up or down. A wrapped line has several rows.
+    private func isOnLastRow(_ offset: Int, up: Bool) -> Bool {
+        guard let layoutManager, let line = layoutManager.textLineForOffset(offset),
+              line.index == (up ? 0 : layoutManager.lineStorage.count - 1) else { return false }
+        layoutManager.restore(line)
+        let rows = line.data.typesetter.lineFragments
+        // The end of the document is behind the last row.
+        let row = rows.getLine(atOffset: offset - line.range.location)?.index ?? rows.count - 1
+        return up ? row <= 0 : row == rows.count - 1
+    }
+
     /// Extends the selection to the nearest character vertically.
     /// - Parameters:
     ///   - offset: The offset to extend from.
@@ -58,16 +66,22 @@ package extension TextSelectionManager {
         up: Bool,
         suggestedXPos: CGFloat?
     ) -> NSRange {
-        guard let layoutManager, let point = layoutManager.rectForOffset(offset)?.origin,
-              let newOffset = layoutManager.textOffsetAtPoint(
+        guard let layoutManager, let rect = layoutManager.rectForOffset(offset),
+              var newOffset = layoutManager.textOffsetAtPoint(
                 CGPoint(
-                    x: suggestedXPos ?? point.x,
-                    y: layoutManager.skippingSpace(
-                        point.y - layoutManager.estimateLineHeight() / 2 * (up ? 1 : -3), up: up
-                    )
+                    x: suggestedXPos ?? rect.minX,
+                    // Just past this row, since rows can have any height.
+                    y: layoutManager.skippingSpace(up ? rect.minY - 1 : rect.maxY + 1, up: up)
                 )
               ) else {
             return NSRange(location: offset, length: 0)
+        }
+        // Several lines drawn as one thing are entered from below at the last of them.
+        if up, let text = textStorage?.string as? NSString,
+           let block = layoutManager.attachments.getAttachmentsStartingIn(NSRange(location: newOffset, length: 1)).first,
+           !block.attachment.isAtomic, block.range.location == newOffset, block.range.max <= offset {
+            let last = text.lineRange(for: NSRange(location: block.range.max - 1, length: 0)).location
+            if last > newOffset { newOffset = last }
         }
 
         return NSRange(
@@ -76,43 +90,22 @@ package extension TextSelectionManager {
         )
     }
 
-    /// Extends the selection to the nearest line vertically.
-    ///
-    /// If moving up and the offset is in the middle of the line, it first extends it to the beginning of the line.
-    /// On the second call, it will extend it to the beginning of the previous line. When moving down, the
-    /// same thing will happen in the opposite direction.
+    /// Extends the selection to the beginning or end of the *entire* line, not the row. There, it stays.
     ///
     /// - Parameters:
     ///   - offset: The offset to extend from.
-    ///   - up: Set to true if extending up.
-    ///   - suggestedXPos: The suggested x position to stick to.
+    ///   - up: Set to true for the beginning of the line.
     /// - Returns: The range of the extended selection.
     private func extendSelectionVerticalLine(
         from offset: Int,
         up: Bool
     ) -> NSRange {
-        // Important distinction here, when moving up/down on a line and in the middle of the line, we move to the
-        // beginning/end of the *entire* line, not the line fragment.
-        guard let line = layoutManager?.textLineForOffset(offset) else {
+        guard let line = layoutManager?.textLineForOffset(offset),
+              let text = textStorage?.substring(from: line.range) else {
             return NSRange(location: offset, length: 0)
         }
-        if up && line.range.location != offset {
-            return NSRange(location: line.range.location, length: offset - line.index)
-        } else if !up && line.range.max - (layoutManager?.detectedLineEnding.length ?? 0) != offset {
-            return NSRange(
-                location: offset,
-                length: line.range.max - offset - (layoutManager?.detectedLineEnding.length ?? 0)
-            )
-        } else {
-            let nextQueryIndex = up ? max(line.range.location - 1, 0) : min(line.range.max, (textStorage?.length ?? 0))
-            guard let nextLine = layoutManager?.textLineForOffset(nextQueryIndex) else {
-                return NSRange(location: offset, length: 0)
-            }
-            return NSRange(
-                start: up ? nextLine.range.location : offset,
-                end: up ? offset : nextLine.range.max - (layoutManager?.detectedLineEnding.length ?? 0)
-            )
-        }
+        let end = line.range.max - (LineEnding(line: text)?.length ?? 0)
+        return up ? NSRange(start: line.range.location, end: offset) : NSRange(start: offset, end: max(offset, end))
     }
 
     /// Extends a selection one "page" long.
