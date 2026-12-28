@@ -9,6 +9,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 - Not included: AI, debugger, collaboration, plugins, command palette, minimap, git view, project-wide symbol search.
 - Finished when a full day of work on ncc, discuit or Pluto itself needs no other editor.
 - Fast enough when a window appears within half a second, a key takes under 16 ms and the first one after a pause under 33 ms, and a 10 MB file opens within 100 ms and stays smooth. So does a file that is one very long line, wrapped or not: only the part in view is laid out again and coloured. Slow parsing and colouring happen in the background, and the old colours stay until the new ones arrive.
+- Nothing may hold up the app, however strange a file is. What could take long is given up or moved to the background after 50 ms: colouring, embedded code, searching in a file and matching patterns. Named pipes and devices are never read, since that could wait forever.
 
 ## Window
 
@@ -54,7 +55,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 ## Finding
 
 - File finder (⌘P): a Spotlight-like panel, recent files first, `file:line`, ⌘-Return for a split.
-- Find (⌘F): a bar under the breadcrumbs with count, case, word and mode controls, and a button (or ⌥⌘F) for replace.
+- Find (⌘F): a bar under the breadcrumbs with count, case, word and mode controls, and a button (or ⌥⌘F) for replace. A regular expression that takes long is searched for in the background, and given up after 10 seconds with a note.
 - Project search (⇧⌘F): editable excerpts in a new tab each time, include and exclude filters, searching as you type if fast enough. Leaving the tab or ⌘S saves every changed file; undo spans files.
 - Modes in both: Text, Regex, Symbol (by kind, definitions or uses) and Pattern (`foo($A, $B)`). Pluto guesses only from clear signals (`$A`, `fn parse`, `/…/`), shows the guess, and one click overrides it. Replace works in every mode; a Pattern replacement can reuse `$A`.
 - Breadcrumbs show path then symbol. They stay as they are while typing, also when the code is unfinished for a moment. Clicking a symbol lists the file's symbols.

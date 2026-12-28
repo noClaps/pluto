@@ -53,14 +53,11 @@ final class Ghostty {
                 guard target.tag == GHOSTTY_TARGET_SURFACE, let s = target.target.surface,
                     let p = ghostty_surface_userdata(s), let work = Ghostty.read(action)
                 else { return false }
-                if Thread.isMainThread {
-                    guard let v = Ghostty.view(p) else { return false }
-                    work(v)
-                } else {
-                    // Only the main thread may hold the view, or another could be the last to let go of it.
-                    let l = Unmanaged<Link>.fromOpaque(p).takeUnretainedValue()
-                    DispatchQueue.main.async { l.view.map(work) }
-                }
+                // Never at once: Ghostty may hold its lock here, and would wait for itself forever if the work called it,
+                // as opening a clicked file does by taking the focus away. Also, only the main thread may hold the view, or
+                // another could be the last to let go of it.
+                let l = Unmanaged<Link>.fromOpaque(p).takeUnretainedValue()
+                DispatchQueue.main.async { l.view.map(work) }
                 return true
             },
             read_clipboard_cb: { p, _, request, _, _, _ in
@@ -469,7 +466,7 @@ final class TerminalView: NSView, NSTextInputClient {
     /// A web address goes to the browser. Anything that names a file opens in Pluto.
     func open(link s: String) {
         if let u = URL(string: s), ["http", "https", "mailto"].contains(u.scheme?.lowercased() ?? "") {
-            NSWorkspace.shared.open(u)
+            NSWorkspace.shared.hand(u)
             return
         }
         guard let (u, at) = file(s) else {

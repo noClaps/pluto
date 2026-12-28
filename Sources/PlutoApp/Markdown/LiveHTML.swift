@@ -24,7 +24,7 @@ struct HTMLTag {
     }
     init?(_ s: String) {
         let t = s as NSString
-        guard let m = Self.pattern.firstMatch(in: s, range: .init(location: 0, length: t.length)),
+        guard let m = Self.pattern.match(in: s, options: .anchored),
             m.range.length == t.length
         else { return nil }
         self.init(m, in: t)
@@ -155,7 +155,7 @@ struct HTMLPage {
     ]
     private init?(_ written: String, _ s: String, _ around: [HTMLSide]) {
         let t = s as NSString
-        let matches = HTMLTag.pattern.matches(in: s, range: .init(location: 0, length: t.length))
+        let matches = HTMLTag.pattern.matches(in: s, TimeLimit()) ?? []
         var style = HTMLStyle()
         sides = around
         var level = 0

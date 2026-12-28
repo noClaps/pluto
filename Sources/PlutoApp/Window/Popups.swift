@@ -120,7 +120,7 @@ enum Markup {
             ])
         if let x = l.flatMap(Syntax.init), s.utf16.count < 20_000 {
             let t = s as NSString
-            x.parse(t)
+            x.parse(t, within: TimeLimit.once)
             for (r, c) in x.colours(in: .init(location: 0, length: t.length), of: t, lines: LineIndex(t)) {
                 out.addAttribute(.foregroundColor, value: c, range: r)
             }

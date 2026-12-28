@@ -162,7 +162,7 @@ struct Snippet {
     }
     static func transform(_ s: String, _ t: Transform) -> String {
         let n = s as NSString
-        let found = t.regex.matches(in: s, range: .init(location: 0, length: n.length))
+        let found = t.regex.matches(in: s, TimeLimit()) ?? []
         var out = ""
         var at = 0
         for m in t.all ? found : Array(found.prefix(1)) {
@@ -342,7 +342,7 @@ struct UserSnippet {
                 } ?? false)
         }
         for r in regex {
-            if let m = r.firstMatch(in: before, range: .init(location: 0, length: n.length)), m.range.length > 0,
+            if let m = r.match(in: before), m.range.length > 0,
                 edge(m.range.location)
             {
                 return (

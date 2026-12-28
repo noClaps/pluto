@@ -140,8 +140,9 @@ struct Replacer {
         switch request.mode {
         case "regex":
             guard
-                let m = expression?.firstMatch(
-                    in: text as String, range: .init(location: r.location, length: text.length - r.location)),
+                let m = expression?.match(
+                    in: text as String, options: .anchored,
+                    range: .init(location: r.location, length: text.length - r.location)),
                 m.range == r
             else { return nil }
             return expression!.replacementString(for: m, in: text as String, offset: 0, template: with)

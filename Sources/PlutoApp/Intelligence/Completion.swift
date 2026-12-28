@@ -444,8 +444,7 @@ enum Emmet {
         d.tree?.node(at: at, length: 1)?.isInside(types) ?? false
     }
     private static func betweenTags(_ d: Document, _ at: Int) -> Bool {
-        var n = d.tree?.node(at: at, length: 1)
-        while let x = n {
+        for x in d.tree?.node(at: at, length: 1)?.outwards ?? [] {
             let t = x.type
             if ["jsx_element", "jsx_text", "jsx_fragment"].contains(t) { return true }
             if [
@@ -454,7 +453,6 @@ enum Emmet {
             ].contains(t) {
                 return false
             }
-            n = x.parent
         }
         return false
     }

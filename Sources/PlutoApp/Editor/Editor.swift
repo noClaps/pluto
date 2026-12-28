@@ -307,18 +307,20 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
             return
         }
         guard let tree = document.tree else { return }
-        if colourTime < 0.0025 || length < 20_000 || Document.patience > 1 {
+        if colourTime < 0.0025 || length < 20_000 && colourTime < TimeLimit.atOnce || Document.patience > 1 {
             let t = CACurrentMediaTime()
             let found = todo.map { document.colours(in: $0) ?? [] }
             colourTime = CACurrentMediaTime() - t
-            paint(todo, found)
-            return
+            if !tree.ranOut {
+                paint(todo, found)
+                return
+            }
         }
         guard !colouringLater else { return }
         colouringLater = true
         let version = document.version
         let work = tree.colouring(todo, of: document.text.copy() as! NSString, lines: document.lines)
-        DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+        inDepth { [weak self] in
             let t = CACurrentMediaTime()
             let found = work()
             let took = CACurrentMediaTime() - t

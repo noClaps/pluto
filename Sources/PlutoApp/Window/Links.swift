@@ -1,9 +1,14 @@
 import AppKit
 
+extension NSWorkspace {
+    /// Opens something in its app without waiting for that app, which may have to start first.
+    func hand(_ u: URL) { open(u, configuration: OpenConfiguration()) }
+}
+
 extension ProjectWindow {
     func open(link s: String, from document: Document) {
         if let u = URL(string: s), let scheme = u.scheme?.lowercased() {
-            if ["http", "https", "mailto"].contains(scheme) { NSWorkspace.shared.open(u) } else { NSSound.beep() }
+            if ["http", "https", "mailto"].contains(scheme) { NSWorkspace.shared.hand(u) } else { NSSound.beep() }
             return
         }
         if let f = file(s, from: document) { openLink(f, at: nil) } else { NSSound.beep() }

@@ -188,9 +188,12 @@ final class Server: @unchecked Sendable {
             return f.version == v && f.changes.isEmpty
         }
     }
+    private var waitedInVain = Date.distantPast
     /// For when the answer is needed before anything else may happen, like closing a file.
     func wait(_ method: String, _ params: [String: Any], seconds: Double) -> JSON? {
-        guard phase == .ready else { return nil }
+        // One that has just kept everything waiting in vain is not waited for again, or closing many files would take as many
+        // times as long.
+        guard phase == .ready, Date() > waitedInVain + 10 else { return nil }
         let done = DispatchSemaphore(value: 0)
         var answer: JSON?
         next += 1
@@ -203,6 +206,7 @@ final class Server: @unchecked Sendable {
         }
         send(["id": id, "method": method, "params": params])
         if done.wait(timeout: .now() + seconds) == .timedOut {
+            waitedInVain = Date()
             cancel(id)
             return nil
         }

@@ -45,20 +45,39 @@ extension TSNode {
     var type: String { String(cString: ts_node_type(self)) }
     var isNull: Bool { ts_node_is_null(self) }
     /// Whether this or something around it is one of these.
-    func isInside(_ types: [String]) -> Bool {
-        var n = self
-        while !n.isNull {
-            if types.contains(n.type) { return true }
-            n = ts_node_parent(n)
+    func isInside(_ types: [String]) -> Bool { !isNull && outwards.contains { types.contains($0.type) } }
+    /// This node and everything around it, from the inside out.
+    /// Tree-sitter finds each parent from the root down, so going up one by one takes ages in code nested thousands deep.
+    var outwards: [TSNode] {
+        var n = ts_tree_root_node(tree)
+        var out: [TSNode] = []
+        while !n.isNull, n.id != id {
+            out.append(n)
+            n = ts_node_child_with_descendant(n, self)
         }
-        return false
+        return [self] + out.reversed()
     }
+    /// For a single step. To go further, use `outwards`.
     var parent: TSNode? {
         let p = ts_node_parent(self)
         return p.isNull ? nil : p
     }
-    var children: [TSNode] { (0..<ts_node_child_count(self)).map { ts_node_child(self, $0) } }
-    var namedChildren: [TSNode] { (0..<ts_node_named_child_count(self)).map { ts_node_named_child(self, $0) } }
+    var children: [TSNode] {
+        var out: [TSNode] = []
+        eachChild {
+            out.append($0)
+            return true
+        }
+        return out
+    }
+    var namedChildren: [TSNode] { children.filter { ts_node_is_named($0) } }
+    /// Goes through the children until told to stop. Asking for them by number counts from the first one each time.
+    func eachChild(_ next: (TSNode) -> Bool) {
+        var c = ts_tree_cursor_new(self)
+        defer { ts_tree_cursor_delete(&c) }
+        guard ts_tree_cursor_goto_first_child(&c) else { return }
+        while next(ts_tree_cursor_current_node(&c)), ts_tree_cursor_goto_next_sibling(&c) {}
+    }
     /// The named children that reach into a range, found without going through all of them one by one.
     func namedChildren(in range: NSRange) -> [TSNode] {
         var out: [TSNode] = []
@@ -241,15 +260,33 @@ final class Query {
         return r
     }
 
-    func matches(_ root: TSNode, in range: NSRange, of text: NSString) -> [Match] {
+    /// All matches, or on the main thread those that were found in time.
+    func matches(
+        _ root: TSNode, in range: NSRange, of text: NSString, _ limit: TimeLimit? = .here()
+    ) -> [Match] {
         guard let cursor = ts_query_cursor_new() else { return [] }
         defer { ts_query_cursor_delete(cursor) }
         ts_query_cursor_set_match_limit(cursor, 4096)
         _ = ts_query_cursor_set_byte_range(cursor, UInt32(range.location * 2), UInt32(range.upperBound * 2))
-        ts_query_cursor_exec(cursor, query, root)
+        // Deep in nested code, each step takes as long as the nesting is deep.
+        var options = TSQueryCursorOptions(payload: limit.map { Unmanaged.passUnretained($0).toOpaque() }) {
+            Unmanaged<TimeLimit>.fromOpaque($0!.pointee.payload!).takeUnretainedValue().check()
+        }
+        return withExtendedLifetime(limit) {
+            withUnsafePointer(to: &options) {
+                if limit == nil {
+                    ts_query_cursor_exec(cursor, query, root)
+                } else {
+                    ts_query_cursor_exec_with_options(cursor, query, root, $0)
+                }
+                return read(cursor, text, limit)
+            }
+        }
+    }
+    private func read(_ cursor: OpaquePointer, _ text: NSString, _ limit: TimeLimit?) -> [Match] {
         var m = TSQueryMatch()
         var out: [Match] = []
-        while ts_query_cursor_next_match(cursor, &m) {
+        while limit?.check() != true, ts_query_cursor_next_match(cursor, &m) {
             let p = patterns[Int(m.pattern_index)]
             let found = UnsafeBufferPointer(start: m.captures, count: Int(m.capture_count))
             guard p.tests.allSatisfy({ holds($0, found, text) }) else { continue }
@@ -293,14 +330,11 @@ final class Query {
         case .within(let types, let directly):
             let found = captures.contains {
                 guard Int($0.index) == t.capture else { return false }
-                var p = $0.node.parent
-                while let n = p {
+                let around = directly ? $0.node.parent.map { [$0] } ?? [] : Array($0.node.outwards.dropFirst())
+                return around.contains { n in
                     let type = ts_node_type(n)!
-                    if types.contains(where: { strcmp($0, type) == 0 }) { return true }
-                    if directly { return false }
-                    p = n.parent
+                    return types.contains { strcmp($0, type) == 0 }
                 }
-                return false
             }
             return found != t.not
         }
@@ -431,6 +465,10 @@ final class Syntax {
     /// Called once embedded code that takes long was parsed in the background. Without it, everything is parsed at once.
     var embeddedCodeArrived: (() -> Void)?
     static let longEmbedded = 8000
+    /// How many seconds embedded code may take in the background. Without that, a strange paragraph could go on for hours.
+    private static let longest = 10.0
+    /// The edit after which some embedded code took too long, so that it isn't tried again until the next one.
+    private var hopeless = -1
     private var edits = 0
     private(set) var parsingInner = false
     /// What was found in the trees of paragraphs, for as long as they stay the same.
@@ -454,22 +492,31 @@ final class Syntax {
     /// The tree of some embedded code. It stays valid until the next call of `colours` or `live`.
     func inner(_ i: Injection, _ text: NSString, _ lines: LineIndex) -> OpaquePointer? {
         let k = place(of: i)
+        let isHere = Thread.isMainThread && Document.patience < 1
         if let k, !inners[k].isStale, inners[k].ranges == i.ranges { return inners[k].tree }
         // Until a long paragraph is parsed again, what was known of it moves along with the edits.
         // One that was just opened shows plain for a moment instead.
-        if let embeddedCodeArrived, k != nil || Document.patience < 1,
-            i.ranges.reduce(0, { $0 + $1.length }) > Self.longEmbedded
-        {
+        let isLong =
+            embeddedCodeArrived != nil && (k != nil || isHere)
+            && i.ranges.reduce(0, { $0 + $1.length }) > Self.longEmbedded
+        let new =
+            isLong
+            ? nil
+            : Self.parse(
+                i.ranges, i.language, text, lines, old: k.map { inners[$0].tree },
+                within: isHere ? limit?.left ?? TimeLimit.atOnce : Self.longest)
+        if new == nil, let embeddedCodeArrived, isLong || isHere {
             let shown = k.map { inners[$0].tree }
-            guard !parsingInner else { return shown }
+            guard !parsingInner, hopeless != edits else { return shown }
             parsingInner = true
             let start = edits
             let copy = text.copy() as! NSString
-            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
-                let new = Self.parse(i.ranges, i.language, copy, lines)
+            inDepth { [weak self] in
+                let new = Self.parse(i.ranges, i.language, copy, lines, within: Self.longest)
                 DispatchQueue.main.async { [weak self] in
                     guard let new else {
                         self?.parsingInner = false
+                        self?.hopeless = start
                         return
                     }
                     guard let self else {
@@ -490,9 +537,7 @@ final class Syntax {
             }
             return shown
         }
-        guard let new = Self.parse(i.ranges, i.language, text, lines, old: k.map { inners[$0].tree }) else {
-            return nil
-        }
+        guard let new else { return nil }
         if let k {
             old.append(inners[k].tree)
             inners.remove(at: k)
@@ -538,8 +583,14 @@ final class Syntax {
         return { ranges.map { twin.colours(in: $0, of: copy, lines: lines) } }
     }
 
+    /// What all the steps of colouring share on the main thread.
+    private var limit: TimeLimit?
+    /// Whether the last colours are incomplete, because the main thread could not wait for the rest.
+    private(set) var ranOut = false
     /// The colours for a range, as runs in order. Gaps are plain.
-    func colours(in range: NSRange, of text: NSString, lines: LineIndex) -> [(NSRange, NSColor)] {
+    func colours(
+        in range: NSRange, of text: NSString, lines: LineIndex, within seconds: Double = TimeLimit.atOnce
+    ) -> [(NSRange, NSColor)] {
         tidy()
         guard let root, range.length > 0 else { return [] }
         var palette: [NSColor] = []
@@ -558,7 +609,10 @@ final class Syntax {
             let b = min(r.upperBound, range.upperBound) - range.location
             if a < b { for i in a..<b { cells[i] = id } }
         }
+        limit = .here(seconds)
         highlight(root, language, in: range, text, lines, depth: 0, paint)
+        ranOut = limit?.isOver ?? false
+        limit = nil
         var out: [(NSRange, NSColor)] = []
         var i = 0
         while i < cells.count {
@@ -579,7 +633,7 @@ final class Syntax {
             // Markdown reads as prose: only its links are coloured, and the code, formulas and metadata inside it in their own way.
             let isProse = ["markdown", "markdown_inline"].contains(language.id)
             var hits: [(priority: Int, start: Int, length: Int, pattern: Int, colour: NSColor)] = []
-            for m in q.matches(root, in: range, of: text) {
+            for m in q.matches(root, in: range, of: text, limit ?? .here()) {
                 let priority = m.meta["priority"].flatMap(Int.init) ?? 100
                 for c in m.captures {
                     guard let colour = q.colours[c.name], !isProse || q.names[c.name].hasPrefix("markup.link")
@@ -594,7 +648,7 @@ final class Syntax {
             }
             for h in hits { paint(.init(location: h.start, length: h.length), h.colour) }
             if isProse, let q = Self.query(language, "symbols") {
-                for m in q.matches(root, in: range, of: text) {
+                for m in q.matches(root, in: range, of: text, limit ?? .here()) {
                     for c in m.captures {
                         if c.node.type == "emphasis_delimiter", c.node.parent?.type != "strikethrough" { continue }
                         var r = c.node.range
@@ -626,7 +680,7 @@ final class Syntax {
         var out: [Injection] = []
         var combined: [Int: Int] = [:]
         var seen: Set<String> = []
-        for m in q.matches(root, in: range, of: text) {
+        for m in q.matches(root, in: range, of: text, limit ?? .here()) {
             var name = m.meta["injection.language"]
             if let c = m.captures.first(where: { q.names[$0.name] == "injection.language" }) {
                 name = text.substring(with: c.node.range)
@@ -704,14 +758,15 @@ final class Syntax {
         guard r.length > 0 else { return [] }
         r = NSIntersectionRange(root.range, text.paragraphRange(for: r))
         guard text.range(of: "<", options: .literal, range: r).location != NSNotFound else { return [] }
-        return HTMLTag.pattern.matches(in: text as String, range: r).map(\.range).filter { t in
+        return (HTMLTag.pattern.matches(in: text as String, range: r, TimeLimit()) ?? []).map(\.range).filter { t in
             !ts_node_descendant_for_byte_range(root, UInt32(t.location * 2), UInt32((t.location + 1) * 2)).isInside([
                 "html_tag", "code_span", "latex_block", "uri_autolink", "backslash_escape",
             ])
         }
     }
     static func parse(
-        _ ranges: [NSRange], _ l: Language, _ text: NSString, _ lines: LineIndex, old: OpaquePointer? = nil
+        _ ranges: [NSRange], _ l: Language, _ text: NSString, _ lines: LineIndex, old: OpaquePointer? = nil,
+        within limit: Double? = nil
     ) -> OpaquePointer? {
         guard let g = l.grammar, let p = ts_parser_new() else { return nil }
         defer { ts_parser_delete(p) }
@@ -722,7 +777,7 @@ final class Syntax {
                 start_byte: UInt32($0.location * 2), end_byte: UInt32($0.upperBound * 2))
         }
         guard ts_parser_set_included_ranges(p, r, UInt32(r.count)) else { return nil }
-        return Reader(text).parse(p, old: old)
+        return Reader(text).parse(p, old: old, within: limit)
     }
 
     /// The language at a position, looking inside embedded code.
@@ -777,8 +832,7 @@ final class Syntax {
         while true {
             var best: TSNode?
             around(range, text, lines) { root in
-                var n = Self.holding(range, root)
-                while let c = n, c.range.length <= range.length { n = c.parent }
+                let n = Self.holding(range, root)?.outwards.first { $0.range.length > range.length }
                 if let n, n.range.length <= best?.range.length ?? .max { best = n }
             }
             guard let best else { return nil }
@@ -790,31 +844,29 @@ final class Syntax {
     func sibling(of range: NSRange, next: Bool, _ text: NSString, _ lines: LineIndex) -> NSRange? {
         var best: NSRange?
         around(range, text, lines) { root in
-            var n = Self.holding(range, root)
-            while let c = n {
-                let s = next ? ts_node_next_sibling(c) : ts_node_prev_sibling(c)
-                if !s.isNull {
-                    let r = s.range
-                    if best.map({ next ? r.location <= $0.location : r.upperBound >= $0.upperBound }) ?? true {
-                        best = r
-                    }
-                    return
-                }
-                n = c.parent
+            guard let n = Self.holding(range, root) else { return }
+            // A cursor remembers its way down, so going back up takes no time.
+            var c = ts_tree_cursor_new(root)
+            defer { ts_tree_cursor_delete(&c) }
+            while ts_tree_cursor_current_node(&c).id != n.id,
+                ts_tree_cursor_goto_first_child_for_byte(&c, ts_node_start_byte(n)) >= 0
+            {}
+            while !(next ? ts_tree_cursor_goto_next_sibling(&c) : ts_tree_cursor_goto_previous_sibling(&c)) {
+                if !ts_tree_cursor_goto_parent(&c) { return }
             }
+            let r = ts_tree_cursor_current_node(&c).range
+            if best.map({ next ? r.location <= $0.location : r.upperBound >= $0.upperBound }) ?? true { best = r }
         }
         return best
     }
     /// Whether typing here would be inside a comment or string.
     func isText(at offset: Int) -> Bool {
-        var n = node(at: max(0, offset - 1), length: 1)
-        while let c = n {
+        for c in node(at: max(0, offset - 1), length: 1)?.outwards ?? [] {
             let t = c.type
             if t.contains("comment") || t.contains("string") || t.contains("char_literal") {
                 let r = c.range
                 return offset > r.location && (offset < r.upperBound || t.contains("line_comment") || t == "comment")
             }
-            n = c.parent
         }
         return false
     }
@@ -823,29 +875,26 @@ final class Syntax {
         let pairs = ["(": ")", "[": "]", "{": "}"]
         let back = [")": "(", "]": "[", "}": "{"]
         guard let n = node(at: offset, length: 1), n.range.length == 1, let p = n.parent else { return nil }
-        // From the end where it should be, since a list can have a hundred thousand items.
+        func place(_ k: TSNode?) -> Int? { k.flatMap { $0.range.length == 1 ? $0.range.location : nil } }
         let t = n.type
-        let count = ts_node_child_count(p)
-        func child(_ i: UInt32) -> TSNode { ts_node_child(p, i) }
         if let close = pairs[t] {
-            var i = count
-            while i > 0 {
-                i -= 1
-                let k = child(i)
-                let r = k.range
-                if r.location <= offset { return nil }
-                if k.type == close { return r.length == 1 ? r.location : nil }
+            // First at the end where it should be, since a list can have a hundred thousand items.
+            let count = ts_node_child_count(p)
+            for i in 1...max(1, min(3, count)) where count > 0 {
+                let k = ts_node_child(p, count - i)
+                if k.range.location <= offset { return nil }
+                if k.type == close { return place(k) }
             }
+            return place(p.children.last { $0.type == close && $0.range.location > offset })
         }
         if let open = back[t] {
-            var i: UInt32 = 0
-            while i < count {
-                let k = child(i)
-                let r = k.range
-                if r.location >= offset { return nil }
-                if k.type == open { return r.length == 1 ? r.location : nil }
-                i += 1
+            var found: TSNode?
+            p.eachChild {
+                if $0.range.location >= offset { return false }
+                if $0.type == open { found = $0 }
+                return found == nil
             }
+            return place(found)
         }
         return nil
     }
@@ -853,7 +902,7 @@ final class Syntax {
     func folds(in range: NSRange, _ text: NSString, _ lines: LineIndex) -> [Int: Int] {
         guard let root, let q = Self.query(language, "folds") else { return [:] }
         var out: [Int: Int] = [:]
-        for m in q.matches(root, in: range, of: text) {
+        for m in q.matches(root, in: range, of: text, limit ?? .here()) {
             for c in m.captures where q.names[c.name] == "fold" {
                 let r = c.node.range
                 guard r.length > 0 else { continue }

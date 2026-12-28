@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// Serves a folder's files over HTTP as they are on disk, to this Mac only.
 final class WebServer {
     /// Opens an address in the default browser.
-    static var openInBrowser: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    static var openInBrowser: (URL) -> Void = { NSWorkspace.shared.hand($0) }
     struct NoPort: LocalizedError {
         var errorDescription: String? { "The folder could not be served, since no port from 8000 to 8099 is free." }
     }

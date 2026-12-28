@@ -125,7 +125,7 @@ struct SplitTable {
         var end: Int?
         func count(_ r: NSRange) {
             let part = text.substring(with: r)
-            for m in HTMLTag.pattern.matches(in: part, range: .init(location: 0, length: r.length)) {
+            for m in HTMLTag.pattern.matches(in: part, TimeLimit()) ?? [] {
                 if let g = HTMLTag(m, in: part as NSString), g.name == "table" {
                     depth = max(0, depth + (g.isClosing ? -1 : 1))
                 }

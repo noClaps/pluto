@@ -18,8 +18,7 @@ struct Globs {
     func match(_ path: String) -> Bool {
         all.contains {
             path.hasPrefix($0.start)
-                && $0.expression.firstMatch(
-                    in: path, options: .anchored, range: .init(location: 0, length: path.utf16.count)) != nil
+                && $0.expression.match(in: path, options: .anchored) != nil
         }
     }
     private static func compile(_ s: String) -> NSRegularExpression? {

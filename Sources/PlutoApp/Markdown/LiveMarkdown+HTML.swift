@@ -90,8 +90,9 @@ extension LiveMarkdown {
             let start = s.firstMatch(of: #/^\s*<\/([\w:-]+)/#).map { "<\($0.1)>" } ?? ""
             let t = (start + s) as NSString
             let own = NSRange(location: start.utf16.count, length: s.utf16.count)
-            x.parse(t)
-            for (r, c) in x.colours(in: .init(location: 0, length: t.length), of: t, lines: LineIndex(t)) {
+            x.parse(t, within: TimeLimit.once)
+            let all = NSRange(location: 0, length: t.length)
+            for (r, c) in x.colours(in: all, of: t, lines: LineIndex(t), within: TimeLimit.once) {
                 let r = NSIntersectionRange(r, own)
                 guard r.length > 0 else { continue }
                 out.addAttribute(
@@ -173,7 +174,7 @@ extension LiveMarkdown {
     /// A picture for a cell. Nil while it is loading, after which the text at `r` is drawn again.
     func cellPicture(_ p: HTMLPage.Picture, _ r: NSRange, _ key: inout String) -> NSTextAttachment? {
         guard let u = address(p.source) else { return nil }
-        guard let i = LivePictures.shared.picture(u) else {
+        guard let i = LivePictures.shared.picture(u, for: self) else {
             waiting.insert(integersIn: Range(r)!)
             return nil
         }

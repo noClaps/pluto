@@ -24,7 +24,10 @@ final class LiveMarkdown {
                 [weak self] _ in self?.arrived()
             })
     }
-    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+    deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        DispatchQueue.main.async { LivePictures.shared.editorClosed() }
+    }
     var doc: Document { editor.document }
     var view: CodeTextView { editor.textView }
     var isWanted: Bool { doc.isLive && editor.isMarkdown }
@@ -304,7 +307,7 @@ final class LiveMarkdown {
                 let whole = i.alone ?? i.range
                 if touches(lines(whole)) { continue }
                 guard let u = address(to) else { continue }
-                guard let p = LivePictures.shared.picture(u) else {
+                guard let p = LivePictures.shared.picture(u, for: self) else {
                     waiting.insert(integersIn: Range(whole)!)
                     continue
                 }
@@ -356,7 +359,7 @@ final class LiveMarkdown {
                 add(i.range, ends ? "break" : "hidden") { ends ? LiveBreak("break") : LiveMark("hidden") }
             case .picture(let p) where !touches(i.range):
                 guard let u = address(p.source) else { continue }
-                guard let image = LivePictures.shared.picture(u) else {
+                guard let image = LivePictures.shared.picture(u, for: self) else {
                     waiting.insert(integersIn: Range(i.range)!)
                     continue
                 }
@@ -615,6 +618,7 @@ final class LiveMarkdown {
         if widthsSize != Settings.fontSize { (widths, widthsSize) = ([:], Settings.fontSize) }
         if let w = widths[s] { return w }
         let w = (s as NSString).size(withAttributes: [.font: font(Settings.fontSize)]).width
+        if widths.count > 2000 { widths = [:] }
         widths[s] = w
         return w
     }

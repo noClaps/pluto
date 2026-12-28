@@ -46,7 +46,7 @@ final class Changes {
         guard let language = editor.document.language, let old, old.text.length < 300_000 else { return nil }
         if let parsed, parsed.language.id == language.id { return parsed }
         parsed = Syntax(language)
-        parsed?.parse(old.text)
+        parsed?.parse(old.text, within: TimeLimit.once)
         return parsed
     }
     private struct Shown {
@@ -136,7 +136,7 @@ final class Changes {
         let s = NSMutableAttributedString(string: old!.text.substring(with: range), attributes: text.typingAttributes)
         s.addAttribute(.foregroundColor, value: Theme.plain, range: .init(location: 0, length: s.length))
         if let syntax = oldSyntax {
-            for (r, c) in syntax.colours(in: range, of: old!.text, lines: old!.lines) {
+            for (r, c) in syntax.colours(in: range, of: old!.text, lines: old!.lines, within: TimeLimit.once) {
                 guard let r = r.intersection(range) else { continue }
                 s.addAttribute(
                     .foregroundColor, value: c, range: .init(location: r.location - range.location, length: r.length))

@@ -5,7 +5,7 @@ private final class ByteFile: @unchecked Sendable {
     private let handle: Int32
     private(set) var size = 0
     init(_ u: URL) {
-        handle = Darwin.open(u.path, O_RDONLY | O_CLOEXEC)
+        handle = u.isPlain ? Darwin.open(u.path, O_RDONLY | O_CLOEXEC) : -1
         measure()
     }
     deinit { if handle >= 0 { close(handle) } }

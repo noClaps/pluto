@@ -20,7 +20,8 @@ final class FindBar: FillView, NSSearchFieldDelegate {
     private weak var editor: EditorView?
     private let field = NSSearchField(), with = NSTextField(), count = label("", size: 11), second: NSStackView
     private let controls = SearchControls()
-    private var origin = 0, request = Core.Request(), note: String?, generation = 0, pending = false, closed = false
+    private var origin = 0, request = Core.Request(), note: String?, generation = 0, pending = false, closed = false,
+        slow: TimeLimit?
     init(_ p: PaneView) {
         pane = p
         second = hstack([], spacing: 6)
@@ -74,7 +75,10 @@ final class FindBar: FillView, NSSearchFieldDelegate {
     }
     /// Takes the highlights away. Project search keeps its own.
     private func clear() { editor?.textView.matches = editor?.excerpts?.allMatches ?? [] }
-    func shutDown() { closed = true }
+    func shutDown() {
+        closed = true
+        slow?.stop()
+    }
     func show(replace: Bool) {
         guard let editor else { return }
         if let r = editor.textView.selectionManager.textSelections.last?.range {
@@ -113,20 +117,25 @@ final class FindBar: FillView, NSSearchFieldDelegate {
     private func search(move: Bool) {
         guard isShown, let editor else { return }
         generation += 1
+        slow?.stop()
+        slow = nil
         request = controls.request(field.stringValue)
         note = nil
         field.textColor = .labelColor
         let d = editor.document
         let text = d.text
         guard request.isCode else {
-            var found: [NSRange] = []
-            do {
-                found =
-                    try request.expression()?.matches(
-                        in: text as String, range: .init(location: 0, length: text.length)
-                    ).map(\.range) ?? []
-            } catch { field.textColor = .systemRed }
-            show(found, move: move)
+            let e: NSRegularExpression?
+            do { e = try request.expression() } catch {
+                field.textColor = .systemRed
+                e = nil
+            }
+            let s = text as String
+            if let found = e.map({ $0.matches(in: s, TimeLimit()) }) ?? [] {
+                show(found.map(\.range), move: move)
+            } else if let e {
+                search(e, in: String(text), move: move)
+            }
             return
         }
         guard let l = d.language, !l.prose else {
@@ -143,20 +152,51 @@ final class FindBar: FillView, NSSearchFieldDelegate {
             }
             show(r.matches.map { $0.range(d.lines) }, move: move)
         }
-        if text.length < 200_000 {
-            finish(Core.search(text: text as String, l, q))
-            return
-        }
-        // Larger files take long enough to notice.
         let copy = String(text)
         let version = d.version
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        let done = DispatchSemaphore(value: 0)
+        var found: (matches: [Core.Match], error: String?)?
+        inDepth { [weak self] in
             let r = Core.search(text: copy, l, q)
+            found = r
+            done.signal()
             DispatchQueue.main.async { [weak self] in
-                if let self, !closed, g == generation, version == d.version, self.editor === editor { finish(r) }
+                guard let self, !closed, g == generation, version == d.version, self.editor === editor else { return }
+                // Not if it was in time below.
+                if slow != nil {
+                    slow = nil
+                    finish(r)
+                }
+            }
+        }
+        // Nearly always it is done at once. Large or deeply nested code takes long enough to notice.
+        if text.length < 200_000, done.wait(timeout: .now() + TimeLimit.atOnce) == .success, let found {
+            finish(found)
+        } else {
+            slow = TimeLimit()
+        }
+    }
+    /// Finds in the background what would hold up the app, and gives up after a while.
+    private func search(_ e: NSRegularExpression, in copy: String, move: Bool) {
+        guard let editor else { return }
+        let limit = TimeLimit(Self.longest)
+        let version = editor.document.version
+        slow = limit
+        count.stringValue = "Searching…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, weak editor] in
+            let found = e.matches(in: copy, limit)?.map(\.range)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !closed, slow === limit, let editor, self.editor === editor,
+                    version == editor.document.version
+                else { return }
+                slow = nil
+                if found == nil { note = "This takes too long to find" }
+                show(found ?? [], move: move)
             }
         }
     }
+    /// How many seconds an expression may take.
+    static var longest = 10.0
     private func show(_ found: [NSRange], move: Bool) {
         guard let editor else { return }
         editor.textView.matches = found.filter { $0.length > 0 && (editor.excerpts?.mayEdit($0) ?? true) }

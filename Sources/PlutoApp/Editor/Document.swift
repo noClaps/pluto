@@ -137,6 +137,10 @@ final class Document {
         open[url] = Weak(document: d)
         return d
     }
+    deinit {
+        guard let url else { return }
+        DispatchQueue.main.async { if let w = Self.open[url], w.document == nil { Self.open[url] = nil } }
+    }
     static func loaded(_ url: URL) -> Document? { open[url.real]?.document }
     static var all: [Document] { open.values.compactMap(\.document) }
 
@@ -181,17 +185,17 @@ final class Document {
         Self.everyone.add(self)
     }
     static func read(_ url: URL) throws -> (String, String.Encoding) {
+        let notText = CocoaError(
+            .fileReadCorruptFile,
+            userInfo: [NSLocalizedDescriptionKey: "\(url.lastPathComponent) is not a text file."])
+        if !url.isPlain, FileManager.default.fileExists(atPath: url.path) { throw notText }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]),
             let s = String(data: data, encoding: .utf16)
         {
             return (s, .utf16)
         }
-        if data.prefix(8000).contains(0) {
-            throw CocoaError(
-                .fileReadCorruptFile,
-                userInfo: [NSLocalizedDescriptionKey: "\(url.lastPathComponent) is not a text file."])
-        }
+        if data.prefix(8000).contains(0) { throw notText }
         if let s = String(data: data, encoding: .utf8) { return (s, .utf8) }
         guard let s = String(data: data, encoding: .isoLatin1) else {
             throw CocoaError(.fileReadInapplicableStringEncoding)
@@ -285,7 +289,7 @@ final class Document {
         parsingLater = true
         let start = version
         let work = s.parsing(text.copy() as! NSString)
-        DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+        inDepth { [weak self] in
             let t = CACurrentMediaTime()
             let new = work()
             let took = CACurrentMediaTime() - t
@@ -330,7 +334,7 @@ final class Document {
             }
             let copy = text.copy() as! NSString
             let start = version
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            inDepth { [weak self] in
                 new.parse(copy)
                 DispatchQueue.main.async { [weak self] in
                     guard let self, syntax === s else { return }
@@ -476,7 +480,7 @@ final class Document {
             seen = now
             if conflict == .deleted { conflict = .none }
         }
-        if let w = written, let d = try? Data(contentsOf: url), d == w { return unchanged() }
+        if let w = written, url.isPlain, let d = try? Data(contentsOf: url), d == w { return unchanged() }
         guard let (disk, _) = try? Self.read(url) else { return }
         if saved.isEqual(to: disk) { return unchanged() }
         if text.isEqual(to: disk) {
@@ -527,7 +531,7 @@ private final class Ahead: @unchecked Sendable {
     private var tree: OpaquePointer?, time = 0.0
     init(_ work: @escaping () -> OpaquePointer?, _ l: String) {
         language = l
-        DispatchQueue.global(qos: .userInteractive).async { [self] in
+        inDepth { [self] in
             let t = CACurrentMediaTime()
             tree = work()
             time = CACurrentMediaTime() - t

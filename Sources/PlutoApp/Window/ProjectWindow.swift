@@ -376,7 +376,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     func terminalFocused() { if let t = activePane?.tab { autosave(t) } }
     func openLink(_ u: URL, at p: (Int, Int)?) {
         if (try? u.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false {
-            NSWorkspace.shared.open(u)
+            NSWorkspace.shared.hand(u)
             return
         }
         if content.panes.isHidden { expandTerminal(nil) }

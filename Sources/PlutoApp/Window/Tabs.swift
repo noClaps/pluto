@@ -264,8 +264,9 @@ final class TabStrip: FillView, NSDraggingSource {
             NSApp.sendAction(a, to: target, from: self)
         }
     }
-    private let capsule = Capsule(), start = NSLayoutGuide(), newTab: Selector, target: AnyObject, newTip: String,
-        buttons: [NSButton]
+    private let capsule = Capsule(), start = NSLayoutGuide(), newTab: Selector, newTip: String, buttons: [NSButton]
+    /// The pane or panel that holds the strip.
+    private weak var target: AnyObject?
     lazy var startInset = start.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6)
     private lazy var height = heightAnchor.constraint(equalToConstant: Metrics.topRowHeight)
     private var extras: [NSView] = []
@@ -414,7 +415,7 @@ final class OtherFileView: FillView {
         super.init(Theme.background)
         translatesAutoresizingMaskIntoConstraints = true
         seen = url.modified
-        let type = UTType(filenameExtension: url.pathExtension)
+        let type = url.isPlain ? UTType(filenameExtension: url.pathExtension) : nil
         if type?.conforms(to: .pdf) ?? false, let d = PDFDocument(url: url), d.pageCount > 0 {
             let v = PDFView()
             v.autoScales = true
@@ -442,7 +443,7 @@ final class OtherFileView: FillView {
         let now = url.modified
         let was = isDeleted
         isDeleted = now == nil
-        guard let now, now != seen else { return was != isDeleted }
+        guard let now, now != seen, url.isPlain else { return was != isDeleted }
         seen = now
         hex?.reload()
         // A file that is still being written keeps its last good look until the next change.

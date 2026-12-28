@@ -112,6 +112,11 @@ extension URL {
         var d: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &d) && !d.boolValue
     }
+    /// Whether this is a file with an end. Reading a pipe or a device could wait forever.
+    var isPlain: Bool {
+        var s = stat()
+        return stat(path, &s) == 0 && s.st_mode & S_IFMT == S_IFREG
+    }
     var isFolder: Bool {
         var d: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &d) && d.boolValue
