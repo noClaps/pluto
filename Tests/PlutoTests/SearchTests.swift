@@ -313,6 +313,109 @@ extension AppTests {
         w.goForward(nil)
         XCTAssertEqual(w.activePane.tab?.name, "other.rs")
     }
+    /// The name of the open tab and the line of its cursor.
+    private var place: String {
+        "\(w.activePane.tab?.name ?? "nothing"):\(w.activePane.tab?.document == nil ? 0 : w.activePane.editor!.position.line)"
+    }
+    private func numbered(_ n: String...) throws {
+        for n in n { try write(n, (0..<200).map { "\(n) line \($0)\n" }.joined()) }
+    }
+    func testGoingBackFromJumps() throws {
+        try numbered("a.txt", "b.txt")
+        open("a.txt").reveal(line: 50)
+        // To a line of another file, and to one nearby: each is one step.
+        w.openFound(dir.appending(path: "b.txt"), at: (100, 0), split: false)
+        w.show(.init(url: dir.appending(path: "b.txt"), start: .init(line: 103, column: 0), end: .init()))
+        XCTAssertEqual(place, "b.txt:103")
+        w.goBack(nil)
+        XCTAssertEqual(place, "b.txt:100")
+        w.goBack(nil)
+        XCTAssertEqual(place, "a.txt:50")
+        // Moving a little keeps the way forward.
+        w.activePane.editor!.reveal(line: 52)
+        w.goForward(nil)
+        w.goForward(nil)
+        XCTAssertEqual(place, "b.txt:103")
+        XCTAssertFalse(w.history.canGoForward)
+        // Text added above moves the places with it, also in a file that isn't shown.
+        let a = try Document.at(dir.appending(path: "a.txt"))
+        a.replace(.init(location: 0, length: 0), with: "new\nnew\n", from: nil)
+        a.finish()
+        w.goBack(nil)
+        w.goBack(nil)
+        XCTAssertEqual(place, "a.txt:54")
+    }
+    func testGoingBackToTabs() throws {
+        try numbered("a.txt", "b.txt", "c.txt")
+        w.window!.setContentSize(.init(width: 900, height: 600))
+        open("a.txt").reveal(line: 50)
+        let s = SearchView(root: dir, query: "")
+        w.activePane.insert(Tab(s))
+        let b = try Document.at(dir.appending(path: "b.txt"))
+        w.open(b, at: b.lines.start(100))
+        // Back to the results, and from there to where the search began.
+        w.goBack(nil)
+        XCTAssertTrue(w.activePane.tab?.view === s)
+        w.goBack(nil)
+        XCTAssertEqual(place, "a.txt:50")
+        w.goForward(nil)
+        w.goForward(nil)
+        XCTAssertEqual(place, "b.txt:100")
+        // Closed results can't be shown again, so they are passed over.
+        w.activePane.close(w.activePane.tabs.firstIndex { $0.view === s }!)
+        w.goBack(nil)
+        XCTAssertEqual(place, "a.txt:50")
+        // A tab in another pane is shown there, not opened twice.
+        let left = w.activePane!, right = w.split(left, .maxXEdge)
+        right.open(dir.appending(path: "c.txt"), keep: true)
+        w.goBack(nil)
+        XCTAssertTrue(w.activePane === left)
+        XCTAssertEqual(place, "a.txt:50")
+        XCTAssertEqual(right.tabs.count, 1)
+        // The arrows are the window's, so the ones of the other pane do the same.
+        right.goForward()
+        XCTAssertTrue(w.activePane === right)
+        XCTAssertEqual(place, "c.txt:0")
+        left.goBack()
+        XCTAssertEqual(place, "a.txt:50")
+    }
+    func testGoingBackToClosedFiles() throws {
+        try numbered("a.txt", "b.txt", "c.txt")
+        for (n, l) in [("a.txt", 50), ("b.txt", 60), ("c.txt", 70)] {
+            w.activePane.open(dir.appending(path: n), keep: false)!.editor!.reveal(line: l)
+        }
+        XCTAssertEqual(w.activePane.tabs.map(\.name), ["c.txt"])
+        // Passing over a deleted file, and still in the temporary tab.
+        try FileManager.default.removeItem(at: dir.appending(path: "b.txt"))
+        w.goBack(nil)  // to the top of c.txt, where it opened
+        w.goBack(nil)
+        XCTAssertEqual(place, "a.txt:50")
+        XCTAssertEqual(w.activePane.tabs.map(\.temporary), [true])
+        // With nothing open, the last place comes first.
+        w.activePane.close(0)
+        XCTAssertEqual(place, "nothing:0")
+        XCTAssertTrue(w.history.canGoBack)
+        w.goBack(nil)
+        XCTAssertEqual(place, "a.txt:50")
+    }
+    func testGoingBackFromMatches() throws {
+        try numbered("a.txt")
+        let e = open("a.txt")
+        e.reveal(line: 20)
+        w.showFind(nil)
+        for l in [45, 70, 95] { e.step(to: .init(location: e.document.lines.start(l), length: 3)) }
+        XCTAssertEqual(place, "a.txt:95")
+        w.goBack(nil)
+        XCTAssertEqual(place, "a.txt:20", "the matches on the way are one step")
+        w.goForward(nil)
+        XCTAssertEqual(place, "a.txt:95")
+        // Stopping at a match to do something makes it a place of its own.
+        e.step(to: .init(location: e.document.lines.start(120), length: 3))
+        type(e.textView, "new")
+        e.step(to: .init(location: e.document.lines.start(150), length: 3))
+        w.goBack(nil)
+        XCTAssertEqual(place, "a.txt:120")
+    }
     func testFuzzy() {
         func order(_ t: String, _ n: [String]) -> [String] {
             n.compactMap { x in Fuzzy.match(t, x).map { (x, $0.score) } }.sorted { $0.1 > $1.1 }.map(\.0)

@@ -3,38 +3,16 @@ import CodeEditTextView
 
 extension ProjectWindow {
     // MARK: History
-    func record() {
-        guard !travelling, let e = activePane.editor, let u = activePane.tab?.document?.url else { return }
-        let l = e.position.line
-        // Small moves update the current place; far ones, and other files, are new places.
-        if history.indices.contains(at), history[at].url == u, abs(history[at].line - l) < 10 {
-            history[at] = (u, e.cursor, l)
-        } else {
-            history = Array(history.prefix(at + 1).suffix(99)) + [(u, e.cursor, l)]
-            at = history.count - 1
-        }
-        updateArrows()
-    }
-    private func travel(_ d: Int) {
-        guard history.indices.contains(at + d) else {
-            NSSound.beep()
-            return
-        }
-        at += d
-        let h = history[at]
-        travelling = true
-        activePane.open(h.url, keep: true)?.editor?.reveal(.init(location: h.offset, length: 0))
-        travelling = false
-        updateArrows()
-    }
-    private func updateArrows() {
+    /// Goes somewhere in one step, so that going back once undoes it.
+    @discardableResult func jump<T>(_ m: History.Move = .jump, _ go: () -> T) -> T { history.hold(m, go) }
+    func updateArrows() {
         for p in allPanes {
-            p.strip.canGoBack = at > 0
-            p.strip.canGoForward = at < history.count - 1
+            p.strip.canGoBack = history.canGoBack
+            p.strip.canGoForward = history.canGoForward
         }
     }
-    @objc func goBack(_ s: Any?) { travel(-1) }
-    @objc func goForward(_ s: Any?) { travel(1) }
+    @objc func goBack(_ s: Any?) { history.travel(-1) }
+    @objc func goForward(_ s: Any?) { history.travel(1) }
 
     // MARK: State
     static func state(of t: Tab) -> State.TabState? {

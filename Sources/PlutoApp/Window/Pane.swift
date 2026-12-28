@@ -223,14 +223,8 @@ final class PaneView: NSView {
         window_.focus(self)
         window_.newTab(nil)
     }
-    @objc func goBack() {
-        window_.focus(self)
-        window_.goBack(nil)
-    }
-    @objc func goForward() {
-        window_.focus(self)
-        window_.goForward(nil)
-    }
+    @objc func goBack() { window_.goBack(nil) }
+    @objc func goForward() { window_.goForward(nil) }
 
     // MARK: Breadcrumbs
     private var symbols: (version: Int, id: ObjectIdentifier, tree: OpaquePointer?, all: [Syntax.Symbol])?,
@@ -366,7 +360,7 @@ final class PaneView: NSView {
         m.popUp(positioning: nil, at: .init(x: 14, y: 0), in: crumbs)
     }
     @objc private func pickSymbol(_ i: NSMenuItem) {
-        if let r = i.representedObject as? NSRange { editor?.reveal(.init(location: r.location, length: 0)) }
+        if let r = i.representedObject as? NSRange { editor?.jump(to: r.location) }
     }
 
     // MARK: Bars
@@ -564,7 +558,7 @@ final class PaneView: NSView {
         let z = zone(s)
         if let (from, t) = Self.dragged {
             Self.dragged = nil
-            return drop(t, from: from, z)
+            return window_.jump(.any) { drop(t, from: from, z) }
         }
         let urls =
             (s.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])

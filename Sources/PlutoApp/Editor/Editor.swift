@@ -432,6 +432,12 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         textView.scrollToRange(r)
         if focus { window?.makeFirstResponder(textView) }
     }
+    /// Goes to a place in this file that going back returns from, however near it is.
+    func jump(to o: Int, _ m: History.Move = .jump) { step(to: .init(location: o, length: 0), m, focus: true) }
+    func step(to r: NSRange, _ m: History.Move = .step, focus: Bool = false) {
+        guard let w = window?.delegate as? ProjectWindow else { return reveal(r, focus: focus) }
+        w.jump(m) { reveal(r, focus: focus) }
+    }
     func reveal(line: Int, column: Int = 0) {
         reveal(.init(location: document.lines.offset(line: line, column: column, in: document.text), length: 0))
     }

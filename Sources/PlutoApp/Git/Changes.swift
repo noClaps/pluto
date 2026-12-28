@@ -311,7 +311,7 @@ final class Changes {
         let line = h?.start ?? lines.line(at: min(editor.cursor, lines.length))
         let to = d > 0 ? all.first { $0.start > line } ?? all[0] : all.last { $0.start < line } ?? all[all.count - 1]
         if h != nil { open([to]) }
-        editor.reveal(.init(location: lines.start(min(to.start, lines.count - 1)), length: 0))
+        editor.jump(to: lines.start(min(to.start, lines.count - 1)), .step)
     }
     func revert(_ h: Core.Hunk) { editor.revert(h) }
 }

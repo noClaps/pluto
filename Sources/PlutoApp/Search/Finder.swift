@@ -153,7 +153,7 @@ final class FileFinder: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NS
         guard results.indices.contains(table.selectedRow), let root = owner.root else {
             if let p = position, field.stringValue.hasPrefix(":") {
                 hide()
-                owner.activePane.editor?.reveal(line: p.0, column: p.1)
+                owner.jump { owner.activePane.editor?.reveal(line: p.0, column: p.1) }
             }
             return
         }

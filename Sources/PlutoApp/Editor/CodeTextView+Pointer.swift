@@ -67,7 +67,7 @@ extension CodeTextView {
     /// Goes to a place in this file, or opens what the link names.
     private func follow(_ link: String) {
         if let o = editor?.live.target(link) {
-            editor?.reveal(.init(location: o, length: 0))
+            editor?.jump(to: o)
         } else {
             (window?.delegate as? ProjectWindow)?.open(link: link, from: doc)
         }
@@ -95,7 +95,7 @@ extension CodeTextView {
             selectionManager.setSelectedRange(.init(location: o, length: 0))
             link = nil
             if let n = editor?.live.note(at: o) {
-                editor?.reveal(.init(location: n, length: 0))
+                editor?.jump(to: n)
                 return
             }
             if let l = editor?.live.link(at: o) {

@@ -57,7 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ n: Notification) { Settings.load() }
     func applicationSupportsSecureRestorableState(_ a: NSApplication) -> Bool { true }
 
-    func open(_ urls: [URL]) {
+    /// Files open at line and column `p`, counted from 0.
+    func open(_ urls: [URL], at p: (Int, Int)? = nil) {
         for u in urls.map({ $0.real }) {
             var folder: ObjCBool = false
             guard FileManager.default.fileExists(atPath: u.path, isDirectory: &folder) else { continue }
@@ -70,7 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     $0.root == nil
                 } ?? add(ProjectWindow(root: nil))
             home.window?.makeKeyAndOrderFront(nil)
-            home.activePane.open(u, keep: true)
+            home.jump {
+                let t = home.activePane.open(u, keep: true)
+                if let p { t?.editor?.reveal(line: p.0, column: p.1) }
+            }
         }
     }
     @discardableResult private func add(_ w: ProjectWindow) -> ProjectWindow {

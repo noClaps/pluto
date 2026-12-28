@@ -298,13 +298,7 @@ extension AppDelegate {
     /// What the `pluto` command asked for. Without anything, Pluto only comes forward.
     func open(_ items: [Command.Item]) {
         for i in items {
-            open([URL(filePath: i.path)])
-            if let l = i.line {
-                windows.first {
-                    $0.window?.isKeyWindow ?? false
-                        || $0.activePane.tab?.url?.path == URL(filePath: i.path).resolvingSymlinksInPath().path
-                }?.activePane.editor?.reveal(line: max(0, l - 1), column: max(0, (i.column ?? 1) - 1))
-            }
+            open([URL(filePath: i.path)], at: i.line.map { (max(0, $0 - 1), max(0, (i.column ?? 1) - 1)) })
         }
         NSApp.activate()
     }

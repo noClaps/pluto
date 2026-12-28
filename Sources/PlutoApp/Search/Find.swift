@@ -203,7 +203,7 @@ final class FindBar: FillView, NSSearchFieldDelegate {
         if move,
             let m = editor.textView.matches.first(where: { $0.location >= origin }) ?? editor.textView.matches.first
         {
-            editor.reveal(m, focus: false)
+            editor.step(to: m)
         }
         showCount()
     }
@@ -244,7 +244,7 @@ final class FindBar: FillView, NSSearchFieldDelegate {
             ? all.firstIndex { $0.location >= (all.contains(r) ? r.upperBound : r.location) } ?? 0
             : all.lastIndex { $0.location < r.location } ?? all.count - 1
         origin = all[i].location
-        editor.reveal(all[i], focus: false)
+        editor.step(to: all[i])
         showCount()
     }
     @objc private func next() { step(1) }

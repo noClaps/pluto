@@ -30,8 +30,10 @@ extension ProjectWindow {
             return
         }
         tab.temporary = false
-        activePane.insert(tab, at: i)
-        tab.editor?.reveal(.init(location: t.cursor, length: 0))
+        jump {
+            activePane.insert(tab, at: i)
+            tab.editor?.reveal(.init(location: t.cursor, length: 0))
+        }
     }
     @objc func pickTab(_ i: NSMenuItem) {
         inTerminal ? terminal.shortcut(i.tag) : activePane.shortcut(i.tag)
@@ -47,6 +49,9 @@ extension ProjectWindow {
         recentPaths = Array(recentPaths.prefix(100))
     }
     func openFound(_ u: URL, at p: (Int, Int)?, split s: Bool) {
+        jump { show(found: u, at: p, split: s) }
+    }
+    private func show(found u: URL, at p: (Int, Int)?, split s: Bool) {
         // ⌘T's empty tab gives way to the file picked over it.
         let pane = activePane!
         let blank = pane.tab.flatMap { t in
@@ -93,7 +98,7 @@ extension ProjectWindow {
     }
     func open(_ d: Document, at offset: Int) {
         guard let u = d.url else { return }
-        activePane.open(u, keep: true)?.editor?.reveal(.init(location: offset, length: 0))
+        jump { activePane.open(u, keep: true)?.editor?.reveal(.init(location: offset, length: 0)) }
     }
     @objc func toggleSidebar(_ s: Any?) { top.toggle() }
     // These reach the active pane even while the file tree has the focus.
@@ -104,8 +109,8 @@ extension ProjectWindow {
     @objc func showSymbols(_ s: Any?) { activePane.showSymbols(s) }
     func validateMenuItem(_ i: NSMenuItem) -> Bool {
         switch i.action {
-        case #selector(goBack(_:)): at > 0
-        case #selector(goForward(_:)): at < history.count - 1
+        case #selector(goBack(_:)): history.canGoBack
+        case #selector(goForward(_:)): history.canGoForward
         case #selector(reopenTab(_:)): !closedTabs.isEmpty
         case #selector(goToFile(_:)), #selector(searchProject(_:)), #selector(toggleSidebar(_:)): root != nil
         case #selector(save(_:)), #selector(saveWithoutFormatting(_:)), #selector(saveAsPanel(_:)):

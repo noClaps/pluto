@@ -20,7 +20,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     weak var placeLabel: NSTextField?
     var scanning = false, scanAgain = false, gitBusy = false, gitAgain = false
     var closedTabs: [(State.TabState, Int)] = []
-    var history: [(url: URL, offset: Int, line: Int)] = [], at = -1, travelling = false
+    private(set) lazy var history = History(self)
     var restored: [(Tab, Int)] = []
 
     init(root r: URL?, state: State.WindowState? = nil) {
@@ -129,8 +129,10 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         }
     }
     func show(_ l: Location) {
-        guard let e = activePane.open(l.url, keep: false)?.editor else { return }
-        e.reveal(.init(location: e.document.offset(l.start), length: 0))
+        jump {
+            guard let e = activePane.open(l.url, keep: false)?.editor else { return }
+            e.reveal(.init(location: e.document.offset(l.start), length: 0))
+        }
     }
     func show(list: ListView) {
         let e = list.editor
@@ -192,7 +194,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         let at = e.cursor
         let all = e.problems().filter { $0.value.severity <= 3 }.map(\.range.location).sorted()
         if let o = d > 0 ? all.first(where: { $0 > at }) ?? all.first : all.last(where: { $0 < at }) ?? all.last {
-            e.reveal(.init(location: o, length: 0))
+            jump(.step) { e.reveal(.init(location: o, length: 0)) }
             e.assist.showProblem(at: o)
             return
         }
@@ -311,7 +313,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         window?.representedURL = nil
         window?.title = [p.tab?.name, root?.lastPathComponent].compactMap { $0 }.joined(separator: " – ")
         intelligence?.update()
-        record()
+        history.record()
         stateChanged()
     }
     func cursorMoved(in p: PaneView) {
@@ -319,7 +321,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         if p !== activePane, let v = p.editor?.textView, window?.firstResponder === v { focus(p) }
         guard p === activePane else { return }
         refreshStatus()
-        record()
+        history.record()
     }
     func stateChanged() {
         if ready {
@@ -380,9 +382,11 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
             return
         }
         if content.panes.isHidden { expandTerminal(nil) }
-        guard let t = activePane.open(u, keep: true) else { return }
-        focus(activePane)
-        if let p { t.editor?.reveal(line: p.0, column: p.1) }
+        jump {
+            guard let t = activePane.open(u, keep: true) else { return }
+            focus(activePane)
+            if let p { t.editor?.reveal(line: p.0, column: p.1) }
+        }
     }
 
     // MARK: Code intelligence
