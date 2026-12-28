@@ -316,6 +316,7 @@ final class MathPreview {
     private var wanted: MathPictures.Key?, drawn: MathPictures.Picture?
     private static let inset: CGFloat = 8, gap: CGFloat = 4, bar: CGFloat = 14
     private(set) weak var owner: Assist?
+    private var start = 0
     private init() {
         picture.imageScaling = .scaleNone
         picture.imageAlignment = .alignTopLeft
@@ -326,16 +327,17 @@ final class MathPreview {
         scroll.scrollerStyle = .overlay
         scroll.documentView = picture
     }
-    /// `at` is how far into the formula the cursor is, from 0 to 1.
-    func show(_ tex: String, display: Bool, at: CGFloat, for a: Assist) {
+    /// `start` is where in the text the formula begins, and `at` how far into it the cursor is, from 0 to 1.
+    func show(_ tex: String, display: Bool, start: Int, at: CGFloat, for a: Assist) {
         guard !tex.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             hide(for: a)
             return
         }
-        if owner !== a {
-            panel.hide()
+        if owner !== a || start != self.start {
             drawn = nil
+            wanted = nil
             owner = a
+            self.start = start
         }
         let k = MathPictures.Key(
             tex: tex, display: display, size: Settings.fontSize + 3,
@@ -357,7 +359,10 @@ final class MathPreview {
         if owner === a { place() }
     }
     private func place() {
-        guard let drawn, let a = owner, let w = a.window else { return }
+        guard let drawn, let a = owner, let w = a.window else {
+            panel.hide()
+            return
+        }
         guard let (block, area) = a.mathPlace() else {
             panel.hide()
             return

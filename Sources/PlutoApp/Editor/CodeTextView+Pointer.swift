@@ -16,7 +16,7 @@ extension CodeTextView {
         let p = convert(e.locationInWindow, from: nil)
         follow(p, e.modifierFlags)
         editor?.changes.pointer = p
-        if link == nil { editor?.assist.pointer(at: p) }
+        if link == nil { editor?.assist.pointer(at: p) } else { editor?.assist.pointerLeft() }
     }
     override func mouseExited(with e: NSEvent) {
         super.mouseExited(with: e)

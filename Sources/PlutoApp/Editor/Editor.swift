@@ -90,10 +90,10 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         }
         textView.layoutManager.didLayOutLines = { [weak self] in
             self?.changes.place()
-            self?.followMath()
+            self?.madeAssist?.follow()
         }
         on(NSView.boundsDidChangeNotification, scroll.contentView) {
-            $0.followMath()
+            $0.madeAssist?.follow()
             $0.colour()
             $0.gutter.needsDisplay = true
         }
@@ -168,10 +168,11 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         colour()
         gutter.needsDisplay = true
         comeBack()
-        followMath()
+        madeAssist?.follow()
     }
-    private func followMath() {
-        if let madeAssist { MathPreview.shared.follow(madeAssist) }
+    override func viewDidHide() {
+        super.viewDidHide()
+        madeAssist?.leave()
     }
     /// What was in view when another tab was shown: the cursor or else the first line, and how far below the top it was.
     private var place: (offset: Int?, below: CGFloat, x: CGFloat)?, isBack = false

@@ -18,6 +18,11 @@ extension TextView {
 
     open override func resignFirstResponder() -> Bool {
         isFirstResponder = false
+        if isOptionPressed {
+            // Letting go of the key is no longer seen here.
+            isOptionPressed = false
+            window?.invalidateCursorRects(for: self)
+        }
         selectionManager.removeCursors()
         needsDisplay = true
         return super.resignFirstResponder()

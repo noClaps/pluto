@@ -137,7 +137,8 @@ final class Completion: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         let at = e.cursor
         let moved = at - origin
         let text = e.document.text
-        guard at >= origin - (all.map(\.before).max() ?? 0), moved < 200 else {
+        // Without a letter left of the word it was about, it would list everything.
+        guard at == origin || at > origin - (all.map(\.before).max() ?? 0), moved < 200 else {
             close()
             return
         }
@@ -192,6 +193,16 @@ final class Completion: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         r.origin.x -= 31
         panel.show(scroll, size: size, at: r, in: w)
         table.tableColumns[0].width = size.width
+    }
+
+    /// Stays with the text when that scrolls.
+    func follow() {
+        guard isOpen else { return }
+        let was = panel.frame.origin
+        place()
+        guard side.isVisible, panel.frame.origin != was else { return }
+        side.setFrameOrigin(
+            .init(x: side.frame.minX + panel.frame.minX - was.x, y: side.frame.minY + panel.frame.minY - was.y))
     }
 
     // MARK: Documentation

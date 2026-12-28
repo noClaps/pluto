@@ -38,6 +38,15 @@ final class FloatPanel: NSPanel {
     /// Beside `r`, given in screen coordinates: below it, or above when asked or when there is no room.
     func show(_ v: NSView, size: NSSize, inset i: CGFloat = 0, at r: NSRect, in w: NSWindow, above: Bool = false) {
         let s = NSSize(width: size.width + 2 * i, height: size.height + 2 * i)
+        show(v, size: size, inset: i, at: Self.spot(s, at: r, in: w, above: above), in: w)
+    }
+    /// Along with the text it is about, which is at `r` on screen by now.
+    func move(to r: NSRect, above: Bool = false) {
+        guard isVisible, let w = parent else { return }
+        let o = Self.spot(frame.size, at: r, in: w, above: above)
+        if o != frame.origin { setFrameOrigin(o) }
+    }
+    private static func spot(_ s: NSSize, at r: NSRect, in w: NSWindow, above: Bool) -> NSPoint {
         let screen = (w.screen ?? NSScreen.main)?.visibleFrame ?? .infinite
         var o = NSPoint(x: min(r.minX, screen.maxX - s.width - 4), y: above ? r.maxY + 4 : r.minY - s.height - 4)
         if above, o.y + s.height > screen.maxY {
@@ -45,10 +54,12 @@ final class FloatPanel: NSPanel {
         } else if !above, o.y < screen.minY {
             o.y = r.maxY + 4
         }
-        show(v, size: size, inset: i, at: .init(x: max(screen.minX + 4, o.x), y: o.y), in: w)
+        return .init(x: max(screen.minX + 4, o.x), y: o.y)
     }
     /// With its lower left corner at `o` on screen.
     func show(_ v: NSView, size: NSSize, inset i: CGFloat = 0, at o: NSPoint, in w: NSWindow) {
+        // Nothing would ever hide it again.
+        guard w.isVisible else { return hide() }
         if v.superview !== back {
             back.subviews.forEach { $0.removeFromSuperview() }
             back.addSubview(v)

@@ -175,6 +175,7 @@ final class PaneView: NSView {
             (t.view as? OtherFileView)?.hex?.moved = {}
             t.editor?.moved = {}
             t.editor?.edited = {}
+            t.editor?.madeAssist?.close()
             if case .search(let s) = t.kind { s.shutDown() }
             if case .list(let l) = t.kind { l.shutDown() }
             if case .preview(let p) = t.kind { p.shutDown() }

@@ -123,6 +123,15 @@ final class CodeTextView: TextView {
         type(string, replacementRange)
         if s.count == 1 { a.typed(s) }
     }
+    // Both also happen when the window gets or loses the keyboard.
+    override func becomeFirstResponder() -> Bool {
+        DispatchQueue.main.async { [weak self] in self?.editor?.madeAssist?.cameBack() }
+        return super.becomeFirstResponder()
+    }
+    override func resignFirstResponder() -> Bool {
+        editor?.madeAssist?.leave()
+        return super.resignFirstResponder()
+    }
     override func doCommand(by s: Selector) {
         CrashLog.step(NSStringFromSelector(s), state)
         if !(editor?.assist.handle(s) ?? false) { super.doCommand(by: s) }
@@ -466,6 +475,7 @@ final class CodeTextView: TextView {
         }
     }
     override func menu(for event: NSEvent) -> NSMenu? {
+        editor?.madeAssist?.makeRoom()
         let m = NSMenu()
         if let w = window?.delegate as? ProjectWindow, w.intelligence?.trusted == true {
             if let o = layoutManager.textOffsetAtPoint(convert(event.locationInWindow, from: nil)),

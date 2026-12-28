@@ -9,7 +9,9 @@ final class Assist: NSObject, NSTextFieldDelegate {
     private let hover = FloatPanel(), signature = FloatPanel(), hoverText = ProseView(), signatureText = ProseView()
     private var asking = 0, hoverAt: NSRange?, hoverTimer: DispatchWorkItem?, idle: DispatchWorkItem?,
         hoverNext: NSRange?, hoverEnd: DispatchWorkItem?, hoverDistance = CGFloat.infinity,
-        field: NSTextField?, renaming: Spot?, justTyped = false
+        field: NSTextField?, renaming: Spot?
+    /// Goes up whenever the text loses the keyboard, so that what was asked for before then no longer shows.
+    private var visits = 0, wasMath = false, lastCursor = 0, following = false, hoverFromKeys = false
     init(_ e: EditorView) {
         editor = e
         super.init()
@@ -26,16 +28,60 @@ final class Assist: NSObject, NSTextFieldDelegate {
     /// A character's place on screen.
     func rect(_ o: Int) -> NSRect {
         text.layoutSubtreeIfNeeded()
+        return place(o)
+    }
+    private func place(_ o: Int) -> NSRect {
         let r = text.layoutManager.rectForOffset(min(o, ns.length)) ?? .zero
         guard let window else { return r }
         return window.convertToScreen(text.convert(r, to: nil))
     }
-    func close() {
+    /// The keyboard is somewhere else now, or the text is out of sight.
+    func leave() {
+        visits += 1
+        makeRoom()
+        hideSignature()
+        wasMath = wasMath || MathPreview.shared.owner === self
+        MathPreview.shared.hide(for: self)
+    }
+    func cameBack() {
+        if wasMath { previewMath() }
+        wasMath = false
+    }
+    /// For a menu at the pointer.
+    func makeRoom() {
         dismissCompletion()
         hideHover()
-        signature.hide()
+    }
+    /// The text scrolled or was laid out differently, so what is shown beside it has to move too.
+    func follow() {
+        MathPreview.shared.follow(self)
+        guard !following, hover.isVisible || signature.isVisible || completion.isOpen else { return }
+        following = true
+        // Not before the layout is done and what is being typed was scrolled to.
+        DispatchQueue.main.async { [weak self] in
+            self?.following = false
+            self?.placePopups()
+        }
+    }
+    private func placePopups() {
+        guard let window else { return }
+        let clip = editor.scroll.contentView
+        let area = window.convertToScreen(clip.convert(clip.bounds, to: nil))
+        func inSight(_ r: NSRect) -> Bool { r.maxY > area.minY + 1 && r.minY < area.maxY - 1 }
+        let at = place(editor.cursor)
+        if signature.isVisible { inSight(at) ? signature.move(to: at, above: true) : hideSignature() }
+        if completion.isOpen { inSight(at) ? completion.follow() : dismissCompletion() }
+        if hover.isVisible, let r = hoverAt {
+            let at = place(r.location)
+            guard inSight(at) else { return hideHover() }
+            let was = hover.frame.origin
+            hover.move(to: at)
+            if !hoverFromKeys, hover.frame.origin != was { endHover() }
+        }
+    }
+    func close() {
+        leave()
         sessions = []
-        MathPreview.shared.hide(for: self)
         idle?.cancel()
         field?.removeFromSuperview()
         field = nil
@@ -55,6 +101,8 @@ final class Assist: NSObject, NSTextFieldDelegate {
         settle()
     }
     func moved() {
+        if lastCursor != editor.cursor { hideHover() }
+        lastCursor = editor.cursor
         while let s = sessions.last,
             !ranges.allSatisfy({ r in s.ranges.contains { $0.location <= r.location && r.upperBound <= $0.upperBound } }
             )
@@ -65,7 +113,11 @@ final class Assist: NSObject, NSTextFieldDelegate {
         }
         previewMath()
         settle()
-        if signature.isVisible { askSignature() }
+        guard signature.isVisible else { return }
+        // While typing, the syntax tree is only current afterwards.
+        DispatchQueue.main.async { [weak self] in
+            if let self, signature.isVisible { askSignature() }
+        }
     }
     /// Once the cursor rests: other uses of the name, and whether its line has a fix.
     private func settle() {
@@ -130,15 +182,14 @@ final class Assist: NSObject, NSTextFieldDelegate {
         case #selector(NSResponder.insertBacktab(_:)): return step(-1)
         case #selector(NSResponder.insertNewline(_:)): return mathReturn(exit: shift)
         case #selector(NSResponder.cancelOperation(_:)):
+            asking += 1  // what is still on its way
             if hover.isVisible {
                 hideHover()
                 return true
             }
-            if signature.isVisible {
-                signature.hide()
-                asking += 1
-                return true
-            }
+            let wasVisible = signature.isVisible
+            hideSignature()
+            if wasVisible { return true }
             if !sessions.isEmpty {
                 sessions.removeLast()
                 let r = ranges[0]
@@ -459,6 +510,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
     }
     /// Replaces each range with the snippet and starts filling it in, all as one undo step.
     @discardableResult func expand(_ s: Snippet, _ rs: [NSRange], _ extra: [String: String] = [:]) -> Bool {
+        dismissCompletion()
         let d = editor.document
         var stops: [Snippet.Stop] = []
         var delta = 0
@@ -590,7 +642,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
         previewed = m.range
         text.layoutSubtreeIfNeeded()
         let at = CGFloat(editor.cursor - m.range.location) / CGFloat(max(1, m.range.length))
-        MathPreview.shared.show(tex, display: m.display, at: at, for: self)
+        MathPreview.shared.show(tex, display: m.display, start: m.range.location, at: at, for: self)
     }
     /// The formula that is being drawn.
     private var previewed = NSRange()
@@ -651,16 +703,65 @@ final class Assist: NSObject, NSTextFieldDelegate {
     }
 
     // MARK: Signatures
-    private var signatureTurn = 0
+    private var signatureTurn = 0, answered = 0
+    /// Also when the help is still on its way.
+    private func hideSignature() {
+        signatureTurn += 1
+        signature.hide()
+    }
+    /// Whether the cursor is inside something in the call that goes over several lines, like an object or a function.
+    /// Servers still have help with the call there, but it would cover what is being written for as long as that takes.
+    private var isPastCall: Bool {
+        let at = editor.cursor
+        let line = editor.document.lines.start(editor.document.lines.line(at: at))
+        let tree = editor.document.tree
+        var closed = 0, types = 0, isInside = false
+        for i in stride(from: at - 1, through: max(0, at - 20_000), by: -1) {
+            let c = ns.character(at: i)
+            switch c {
+            case 0x29, 0x5D, 0x7D, 0x28, 0x5B, 0x7B:  // ) ] } ( [ {
+                // Before and after it, since the last character of a string is next to its end.
+                if let tree, tree.isText(at: i) || tree.isText(at: i + 1) { continue }
+                if c == 0x29 || c == 0x5D || c == 0x7D {
+                    closed += 1
+                } else if closed > 0 {
+                    closed -= 1
+                } else if c == 0x28 {
+                    return isInside && i < line
+                } else {
+                    isInside = true
+                }
+            // The types of a call on this line, as in `call<`.
+            case 0x3E where i >= line && closed == 0 && i > 0 && ![0x2D, 0x3D].contains(ns.character(at: i - 1)):
+                types += 1
+            case 0x3C where i >= line && closed == 0 && i > 0:
+                if types > 0 {
+                    types -= 1
+                } else if !isInside, CodeTextView.isWord(ns.substring(with: .init(location: i - 1, length: 1))) {
+                    return false
+                }
+            default: break
+            }
+        }
+        return false
+    }
     private func askSignature() {
-        guard let i = intelligence, let (d, at) = i.place(editor), let s = i.server(d, "signatureHelpProvider") else {
-            signature.hide()
+        guard let i = intelligence, let (d, at) = i.place(editor), let s = i.server(d, "signatureHelpProvider"),
+            !isPastCall
+        else {
+            hideSignature()
             return
         }
         signatureTurn += 1
         let turn = signatureTurn
+        // Without an answer, what is shown is about somewhere else.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, turn == signatureTurn, answered != turn else { return }
+            signature.hide()
+        }
         s.ask("textDocument/signatureHelp", s.about(d, at: at)) { [weak self] j in
             guard let self, turn == signatureTurn, let w = window else { return }
+            answered = turn
             guard let j, let g = j.signatures.array, !g.isEmpty else {
                 signature.hide()
                 return
@@ -703,6 +804,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
         hoverDistance = .infinity
         hoverAt = nil
         hoverNext = nil
+        hoverFromKeys = false
         hover.hide()
     }
     private var overHovered: Bool {
@@ -737,6 +839,8 @@ final class Assist: NSObject, NSTextFieldDelegate {
         else {
             hoverTimer?.cancel()
             hoverNext = nil
+            // An answer that comes later would show beside a name the pointer has left.
+            if !hover.isVisible { hoverAt = nil }
             if hover.isVisible, closer || hoverEnd?.isCancelled ?? true { endHover() }
             return
         }
@@ -746,6 +850,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
             hoverNext = nil
             return
         }
+        if !hover.isVisible { hoverAt = nil }
         if hover.isVisible, closer || hoverEnd?.isCancelled ?? true { endHover() }
         if r == hoverNext, !closer { return }
         hoverTimer?.cancel()
@@ -808,7 +913,13 @@ final class Assist: NSObject, NSTextFieldDelegate {
     }
     func showProblem(at o: Int) {
         if let p = editor.problems().first(where: { $0.range.location == o }) {
-            DispatchQueue.main.async { [weak self] in self?.showHover(p.range, at: o, problemOnly: true) }
+            let visit = visits
+            DispatchQueue.main.async { [weak self] in
+                guard let self, visit == visits else { return }
+                hideHover()
+                hoverFromKeys = true
+                showHover(p.range, at: o, problemOnly: true)
+            }
         }
     }
     var hovered: String { hover.isVisible ? hoverText.string : "" }
@@ -847,11 +958,12 @@ final class Assist: NSObject, NSTextFieldDelegate {
             ask(w, ns.substring(with: w))
             return
         }
-        let here = Spot(editor.document, editor.cursor, in: w)
+        let here = Spot(editor.document, editor.cursor, in: w), visit = visits
         s.askSteadily("textDocument/prepareRename") {
             spot.offset.map { s.about(d, at: $0) }
         } then: { [weak self] j in
-            guard let self, editor.cursor == here.offset, field == nil, let w = text.wordRange(at: editor.cursor)
+            guard let self, visit == visits, editor.cursor == here.offset, field == nil,
+                let w = text.wordRange(at: editor.cursor)
             else { return }
             guard let j else {
                 NSSound.beep()
@@ -948,12 +1060,12 @@ final class Assist: NSObject, NSTextFieldDelegate {
             NSSound.beep()
             return
         }
-        let v = d.version
+        let v = d.version, visit = visits, cursor = editor.cursor
         let r =
             ranges.last.map { NSRange(location: at - (editor.cursor - $0.location), length: $0.length) }
             ?? .init(location: at, length: 0)
         actions(d, r) { [weak self] found in
-            guard let self, d.version == v, window != nil else { return }
+            guard let self, d.version == v, visit == visits, cursor == editor.cursor, window != nil else { return }
             guard !found.isEmpty else {
                 NSSound.beep()
                 return

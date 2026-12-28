@@ -414,7 +414,14 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     @objc func complete(_ s: Any?) { activePane.editor?.assist.complete(asked: true) }
 
     // MARK: Window
-    func windowDidResignKey(_ n: Notification) { autosaveAll() }
+    func windowDidResignKey(_ n: Notification) {
+        autosaveAll()
+        // The pointer can show help and links in text that hasn't got the keyboard.
+        for e in allPanes.compactMap(\.editor) {
+            e.madeAssist?.leave()
+            e.textView.link = nil
+        }
+    }
     func windowDidBecomeKey(_ n: Notification) {
         Document.all.forEach { $0.checkDisk() }
         checkOthers()
