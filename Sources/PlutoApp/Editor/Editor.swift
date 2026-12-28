@@ -436,6 +436,29 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         reveal(.init(location: document.lines.offset(line: line, column: column, in: document.text), length: 0))
     }
 
+    // MARK: Excerpts
+    /// Opens the file that is shown here. From its name, that is at its first result.
+    func openSource(at offset: Int) {
+        guard let x = excerpts, let w = window?.delegate as? ProjectWindow else { return }
+        let i = x.parts.firstIndex { $0.header.location == offset && $0.name > 0 }
+        guard let (d, at) = x.source(of: i.flatMap { x.parts[$0].matches.first?.location } ?? offset) else { return }
+        w.open(d, at: at)
+    }
+    /// Shows more of the file around this line. The cursor and what is on screen stay.
+    func showMore(_ line: Int) {
+        guard let x = excerpts else { return }
+        let at = x.source(of: cursor), origin = scroll.contentView.bounds.origin
+        guard x.expand(line) else { return }
+        textView.matches = x.allMatches
+        if let (d, o) = at, let r = x.cursor(for: d, o) {
+            textView.selectionManager.setSelectedRange(r)
+        }
+        layoutSubtreeIfNeeded()
+        textView.scroll(origin)
+        recolour()
+        gutter.needsDisplay = true
+    }
+
     // MARK: Git
     func loadBase() {
         guard excerpts == nil, let url = document.url, document.storage.length < 2_000_000 else { return }
@@ -565,10 +588,38 @@ struct Digits {
     }
 }
 
-/// Git bar, line number, then a fold arrow while the pointer is over it.
+/// Git bar, line number, then a fold arrow while the pointer is over it. Beside excerpts, the arrow is always there, the
+/// numbers open the file, and small arrows show more of it.
 final class Gutter: NSView {
     weak var editor: EditorView?
     private var hover = false { didSet { if hover != oldValue { needsDisplay = true } } }
+    private enum Target: Equatable { case fold(Int), more(Int), number(Int) }
+    /// What a click would do beside excerpts.
+    private var pointed: Target? {
+        didSet {
+            guard pointed != oldValue else { return }
+            needsDisplay = true
+            (pointed == nil ? NSCursor.arrow : .pointingHand).set()
+            toolTip =
+                switch pointed {
+                case .fold(let l):
+                    (editor?.excerpts?.isCollapsed(l) ?? false ? "Show" : "Hide") + " Results (⌥ for All Files)"
+                case .more: "Show More Lines"
+                case .number: "Open File at This Line"
+                case nil: nil
+                }
+        }
+    }
+    private func target(at p: NSPoint) -> Target? {
+        guard let editor, let x = editor.excerpts, bounds.contains(p), p.y + top >= 0,
+            let l = editor.textView.layoutManager.textLineForPosition(p.y + top)
+        else { return nil }
+        let line = editor.document.lines.line(at: l.range.location)
+        if x.name(on: line) != nil { return .fold(line) }
+        let more = x.more(line)
+        if more.up || more.down, x.isHeader(line) || p.x > bounds.width - 20 { return .more(line) }
+        return x.sourceLine(line) == nil || p.x > bounds.width - 20 ? nil : .number(line)
+    }
     override init(frame: NSRect) {
         super.init(frame: frame)
         // The number of a line that is partly scrolled away would show in the bars above.
@@ -579,10 +630,14 @@ final class Gutter: NSView {
     override var mouseDownCanMoveWindow: Bool { false }
     override func updateTrackingAreas() {
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(.init(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self))
+        addTrackingArea(.init(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow], owner: self))
     }
     override func mouseEntered(with e: NSEvent) { hover = true }
-    override func mouseExited(with e: NSEvent) { hover = false }
+    override func mouseMoved(with e: NSEvent) { pointed = target(at: convert(e.locationInWindow, from: nil)) }
+    override func mouseExited(with e: NSEvent) {
+        hover = false
+        pointed = nil
+    }
     private var top: CGFloat { (editor?.scroll.contentView.bounds.minY ?? 0) }
     override func mouseDown(with e: NSEvent) {
         guard let editor else { return }
@@ -590,19 +645,22 @@ final class Gutter: NSView {
         let text = editor.textView
         guard let l = text.layoutManager.textLineForPosition(max(0, p.y + top)) else { return }
         let line = editor.document.lines.line(at: l.range.location)
-        if let x = editor.excerpts {
-            // Above the first lines of a gap, or below the last ones.
-            if x.expand(header: line)
-                || (p.y + top > l.yPos + l.height / 2 && p.x > bounds.width - 20 && x.expandBelow(line: line))
-            {
-                text.matches = x.allMatches
-                editor.recolour()
-                needsDisplay = true
-                return
-            }
-        }
         if editor.madeAssist?.fixes.contains(line) ?? false, p.x >= 14, p.x <= bounds.width - 20 {
             editor.assist.showActions()
+            return
+        }
+        if let x = editor.excerpts {
+            let target = target(at: p)
+            pointed = nil
+            window?.makeFirstResponder(text)
+            switch target {
+            case .fold(let l):
+                x.collapse(
+                    !x.isCollapsed(l), at: e.modifierFlags.contains(.option) ? nil : editor.document.lines.start(l))
+            case .more(let l): editor.showMore(l)
+            case .number(let l): editor.openSource(at: editor.document.lines.start(l))
+            case nil: break
+            }
             return
         }
         if p.x < 14, let h = editor.hunk(at: line) {
@@ -635,6 +693,22 @@ final class Gutter: NSView {
         let currents = Set(selections.map { doc.lines.line(at: min($0.head, doc.lines.length)) })
         let plain = selections.allSatisfy { $0.range.isEmpty }
         let normal = layout.estimateLineHeight()
+        func arrow(_ y: CGFloat, folded: Bool) {
+            let p = NSBezierPath()
+            let m = NSPoint(x: w - 12, y: y)
+            if folded {
+                p.move(to: .init(x: m.x - 1.5, y: m.y - 3.5))
+                p.line(to: .init(x: m.x + 2, y: m.y))
+                p.line(to: .init(x: m.x - 1.5, y: m.y + 3.5))
+            } else {
+                p.move(to: .init(x: m.x - 3.5, y: m.y - 2))
+                p.line(to: .init(x: m.x, y: m.y + 1.5))
+                p.line(to: .init(x: m.x + 3.5, y: m.y - 2))
+            }
+            NSColor.secondaryLabelColor.setStroke()
+            p.lineWidth = 1.3
+            p.stroke()
+        }
         for l in layout.linesStartingAt(max(0, top), until: top + bounds.height) {
             let line = doc.lines.line(at: l.range.location)
             let y = l.textY - top
@@ -642,14 +716,28 @@ final class Gutter: NSView {
             layout.restore(l)
             let h = l.data.lineFragments.first?.height ?? height
             let current = currents.contains(line)
-            if editor.excerpts?.isHeader(line) ?? false {
-                Theme.guide.setFill()
+            let isHeader = editor.excerpts?.isHeader(line) ?? false
+            if isHeader || current && plain {
+                (isHeader ? Theme.guide : Theme.currentLine).setFill()
                 NSRect(x: 0, y: y, width: w, height: height).fill()
-                continue
             }
-            if current && plain {
-                Theme.currentLine.setFill()
-                NSRect(x: 0, y: y, width: w, height: height).fill()
+            if let x = editor.excerpts {
+                let more = x.more(line)
+                if x.name(on: line) != nil {
+                    arrow(y + h / 2, folded: x.isCollapsed(line))
+                } else if more.up || more.down {
+                    let i = image(
+                        more.up && more.down ? "arrow.up.and.down" : more.up ? "arrow.up" : "arrow.down",
+                        "Show More Lines"
+                    ).withSymbolConfiguration(
+                        .init(pointSize: 9, weight: .medium).applying(
+                            .init(paletteColors: [pointed == .more(line) ? .labelColor : .secondaryLabelColor])))!
+                    let s = i.size
+                    i.draw(
+                        in: .init(x: w - 12 - s.width / 2, y: y + (h - s.height) / 2, width: s.width, height: s.height),
+                        from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                }
+                if isHeader { continue }
             }
             // Below the last excerpt there is no line to count.
             guard let number = editor.excerpts.map({ $0.sourceLine(line) }) ?? line else { continue }
@@ -672,28 +760,13 @@ final class Gutter: NSView {
                     at = y + (f.scaledHeight + f.height) / 2 - f.descent - digits.ascender
                 }
                 context.saveGState()
-                context.setFillColor(current ? strong : grey)
+                context.setFillColor(current || pointed == .number(line) ? strong : grey)
                 context.textMatrix = .init(scaleX: 1, y: -1)
                 digits.draw(number + 1, endingAt: w - 22, y: at, in: context)
                 context.restoreGState()
             }
             let folded = editor.textView.isFolded(line)
-            if folded || (folds[line] != nil) {
-                let p = NSBezierPath()
-                let m = NSPoint(x: w - 12, y: y + h / 2)
-                if folded {
-                    p.move(to: .init(x: m.x - 1.5, y: m.y - 3.5))
-                    p.line(to: .init(x: m.x + 2, y: m.y))
-                    p.line(to: .init(x: m.x - 1.5, y: m.y + 3.5))
-                } else {
-                    p.move(to: .init(x: m.x - 3.5, y: m.y - 2))
-                    p.line(to: .init(x: m.x, y: m.y + 1.5))
-                    p.line(to: .init(x: m.x + 3.5, y: m.y - 2))
-                }
-                NSColor.secondaryLabelColor.setStroke()
-                p.lineWidth = 1.3
-                p.stroke()
-            }
+            if folded || folds[line] != nil { arrow(y + h / 2, folded: folded) }
             for hunk in editor.hunks {
                 let isOpen = editor.changes.isOpen(hunk)
                 let isAdded = hunk.count > 0 && line >= hunk.start && line < hunk.start + hunk.count

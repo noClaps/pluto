@@ -530,7 +530,29 @@ final class CodeTextView: TextView {
         needsDisplay = true
         editor?.gutter.needsDisplay = true
     }
+    /// Hides what the collapsed files have, and shows the rest.
+    func foldExcerpts() {
+        guard let x = editor?.excerpts else { return }
+        let want = x.folds
+        let have = layoutManager.attachments.getAttachmentsOverlapping(.init(location: 0, length: ns.length)).filter {
+            $0.attachment is FoldMark
+        }.map(\.range)
+        guard want != have else { return }
+        let old = Set(have), new = Set(want)
+        for r in have where !new.contains(r) { layoutManager.attachments.remove(atOffset: r.location) }
+        for r in want where !old.contains(r) {
+            if ranges.contains(where: { $0.upperBound > r.location && $0.location <= r.upperBound }) {
+                selectionManager.setSelectedRange(.init(location: r.location, length: 0))
+            }
+            layoutManager.attachments.add(FoldMark(), for: r)
+        }
+        refreshFolds()
+    }
     @objc func foldHere(_ sender: Any?) {
+        if let x = editor?.excerpts {
+            x.collapse(true, at: ranges.last?.location ?? 0)
+            return
+        }
         let l = doc.lines.line(at: ranges.last?.location ?? 0)
         guard
             let all = doc.tree?.folds(
@@ -541,10 +563,18 @@ final class CodeTextView: TextView {
         }
     }
     @objc func unfoldHere(_ sender: Any?) {
+        if let x = editor?.excerpts {
+            x.collapse(false, at: ranges.last?.location ?? 0)
+            return
+        }
         let l = doc.lines.line(at: ranges.last?.location ?? 0)
         if isFolded(l) { toggleFold(line: l) }
     }
     @objc func foldAll(_ sender: Any?) {
+        if let x = editor?.excerpts {
+            x.collapse(true)
+            return
+        }
         guard let all = doc.tree?.folds(in: .init(location: 0, length: ns.length), ns, doc.lines) else { return }
         var end = -1
         for (a, b) in all.sorted(by: { $0.key < $1.key }) where a > end {
@@ -553,6 +583,10 @@ final class CodeTextView: TextView {
         }
     }
     @objc func unfoldAll(_ sender: Any?) {
+        if let x = editor?.excerpts {
+            x.collapse(false)
+            return
+        }
         var shown: NSRange?
         for f in layoutManager.attachments.getAttachmentsOverlapping(.init(location: 0, length: ns.length))
         where f.attachment is FoldMark {
@@ -566,6 +600,10 @@ final class CodeTextView: TextView {
             $0.attachment is FoldMark && $0.range.location < offset && offset < $0.range.upperBound
         }
         guard !all.isEmpty else { return }
+        if let x = editor?.excerpts {
+            x.collapse(false, at: offset)
+            return
+        }
         all.forEach { layoutManager.attachments.remove(atOffset: $0.range.location) }
         refreshFolds(all.dropFirst().reduce(all[0].range) { $0.union($1.range) })
     }

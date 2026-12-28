@@ -6,9 +6,13 @@ final class Excerpts: DocumentObserver {
     struct Part {
         let source: Document
         var range: NSRange, buffer: NSRange, header: NSRange, matches: [NSRange]
+        /// How long the file's name in the header is. A gap within a file has none.
+        let name: Int
     }
     let document: Document, root: URL?
     private(set) var parts: [Part] = []
+    /// Files of which only the name is shown.
+    private(set) var collapsed: Set<URL> = []
     private var touched: Set<ObjectIdentifier> = [], observed: [ObjectIdentifier: Document] = [:], busy = false
     /// Text for an excerpt's header line, given what it was made for.
     var note: ((Document, [NSRange]) -> String?)?
@@ -50,8 +54,9 @@ final class Excerpts: DocumentObserver {
             observed[ObjectIdentifier(d)] = d
             for (i, g) in groups.enumerated() {
                 let header = NSRange(location: out.length, length: 0)
+                let name = i == 0 ? title(d) : ""
                 out.append(
-                    (i == 0 ? title(d) : "⋯") + (note?(d, g.1).map { $0.isEmpty ? "" : "   " + $0 } ?? "") + "\n")
+                    (i == 0 ? name : "⋯") + (note?(d, g.1).map { $0.isEmpty ? "" : "   " + $0 } ?? "") + "\n")
                 let range = d.lines.content(g.0, in: text)
                 let at = out.length
                 out.append(text.substring(with: range))
@@ -60,7 +65,8 @@ final class Excerpts: DocumentObserver {
                     .init(
                         source: d, range: range, buffer: .init(location: at, length: range.length),
                         header: .init(location: header.location, length: at - header.location),
-                        matches: g.1.map { .init(location: $0.location - range.location + at, length: $0.length) }))
+                        matches: g.1.map { .init(location: $0.location - range.location + at, length: $0.length) },
+                        name: name.utf16.count))
             }
         }
         busy = true
@@ -68,22 +74,71 @@ final class Excerpts: DocumentObserver {
         document.finish()
         busy = false
         document.undo.clearStack()
+        refold()
     }
-    /// Shows ten more lines on either side of the gap above a part, or before a file's first part.
-    /// Undo in this buffer starts afresh, because its positions change.
-    func expand(header line: Int) -> Bool {
-        let o = document.lines.start(line)
-        guard let i = parts.firstIndex(where: { $0.header.contains(o) }) else { return false }
-        expand(above: i, below: i > 0 && parts[i - 1].source === parts[i].source ? i - 1 : nil)
-        return true
+
+    // MARK: Collapsing
+    func isCollapsed(_ line: Int) -> Bool {
+        header(line).flatMap { parts[$0].source.url }.map(collapsed.contains) ?? false
     }
-    /// Shows ten more lines below the part that ends on this line.
-    func expandBelow(line: Int) -> Bool {
+    /// Collapses or opens the file that this position is in, or all of them.
+    func collapse(_ on: Bool, at offset: Int? = nil) {
+        let urls = offset.map { [source(of: $0)?.0.url] } ?? sources.map(\.url)
+        if on { collapsed.formUnion(urls.compactMap(\.self)) } else { collapsed.subtract(urls.compactMap(\.self)) }
+        refold()
+    }
+    /// What is hidden: from the end of a collapsed file's name to the end of its last part.
+    var folds: [NSRange] {
+        var out: [NSRange] = []
+        for (i, p) in parts.enumerated() where p.source.url.map(collapsed.contains) ?? false {
+            if p.name > 0 {
+                out.append(.init(location: p.header.upperBound - 1, length: p.buffer.upperBound - p.header.upperBound + 1))
+            } else if i > 0, parts[i - 1].source === p.source, let l = out.last {
+                out[out.count - 1].length = p.buffer.upperBound - l.location
+            }
+        }
+        return out
+    }
+    /// An edit opens the fold that it is in, so they are put back.
+    private func refold() { document.editors.forEach { $0.textView.foldExcerpts() } }
+
+    /// The part whose header is on this line.
+    private func header(_ line: Int) -> Int? {
         let o = document.lines.start(line)
-        guard let i = part(.init(location: o, length: 0)), document.lines.line(at: parts[i].buffer.upperBound) == line
-        else { return false }
-        let next = i + 1 < parts.count && parts[i + 1].source === parts[i].source
-        expand(above: next ? i + 1 : nil, below: i)
+        let i = parts.firstSorted { $0.header.upperBound > o }
+        return i < parts.count && parts[i].header.contains(o) ? i : nil
+    }
+    /// The file's name on this line, if it is there.
+    func name(on line: Int) -> NSRange? {
+        header(line).flatMap {
+            parts[$0].name > 0 ? .init(location: parts[$0].header.location, length: parts[$0].name) : nil
+        }
+    }
+    /// Which way more of the file can be shown from this line: both in a gap, up from a file's first line and down from
+    /// its last.
+    func more(_ line: Int) -> (up: Bool, down: Bool) {
+        if let i = header(line) { return parts[i].name > 0 ? (false, false) : (true, true) }
+        guard let i = part(.init(location: document.lines.start(line), length: 0)) else { return (false, false) }
+        let p = parts[i], l = p.source.lines
+        return (
+            (i == 0 || parts[i - 1].source !== p.source) && document.lines.line(at: p.buffer.location) == line
+                && l.line(at: p.range.location) > 0,
+            (i == parts.count - 1 || parts[i + 1].source !== p.source)
+                && document.lines.line(at: p.buffer.upperBound) == line
+                && l.line(at: p.range.upperBound) < l.count - 1
+        )
+    }
+    /// Shows ten more lines each way that there are more from this line. Undo in this buffer starts afresh, because its
+    /// positions change.
+    func expand(_ line: Int) -> Bool {
+        let m = more(line)
+        guard m.up || m.down else { return false }
+        if let i = header(line) {
+            expand(above: i, below: i > 0 && parts[i - 1].source === parts[i].source ? i - 1 : nil)
+        } else {
+            let i = part(.init(location: document.lines.start(line), length: 0))
+            expand(above: m.up ? i : nil, below: m.down ? i : nil)
+        }
         return true
     }
     private func expand(above: Int?, below: Int?) {
@@ -135,6 +190,13 @@ final class Excerpts: DocumentObserver {
             .init(location: r.location - $0.range.location + $0.buffer.location, length: r.length)
         }
     }
+    /// Where the cursor goes for a position in a file: beside its name when it is collapsed.
+    func cursor(for d: Document, _ offset: Int) -> NSRange? {
+        guard let r = buffer(of: d, .init(location: offset, length: 0)) else { return nil }
+        return folds.first { $0.location < r.location && r.location <= $0.upperBound }.map {
+            .init(location: $0.location, length: 0)
+        } ?? r
+    }
     func problems(in range: NSRange) -> [(range: NSRange, value: Problem)] {
         parts.filter { $0.buffer.location < range.upperBound && $0.buffer.upperBound > range.location }.flatMap { p in
             p.source.problems.list().compactMap { m in
@@ -176,6 +238,7 @@ final class Excerpts: DocumentObserver {
         let t = touched
         touched = []
         for id in t { observed[id]?.finish() }
+        refold()
     }
     // A file changed elsewhere: change the buffer.
     func document(_ d: Document, replaced r: NSRange, with s: NSString, from source: AnyObject?) {
@@ -205,7 +268,11 @@ final class Excerpts: DocumentObserver {
             }
         }
     }
-    func documentDidFinishEdit(_ d: Document) { if touched.isEmpty { document.finish() } }
+    func documentDidFinishEdit(_ d: Document) {
+        guard touched.isEmpty else { return }
+        document.finish()
+        refold()
+    }
     func documentStateDidChange(_ d: Document) { document.editors.first?.edited() }
     func documentMarksDidChange(_ d: Document) {
         document.editors.forEach {
@@ -235,6 +302,7 @@ final class Excerpts: DocumentObserver {
         guard let v = view.visibleTextRange else { return }
         Theme.guide.setFill()
         for p in parts where p.header.location < v.upperBound && p.header.upperBound > v.location {
+            if p.name == 0, p.source.url.map(collapsed.contains) ?? false { continue }
             if let r = view.layoutManager.rectForOffset(p.header.location) {
                 NSRect(x: 0, y: r.minY, width: view.bounds.width, height: r.height).fill()
             }

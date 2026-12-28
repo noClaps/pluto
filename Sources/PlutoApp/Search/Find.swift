@@ -448,6 +448,7 @@ final class SearchView: FillView, NSSearchFieldDelegate {
                 guard let self, current() else { return }
                 isSearching = false
                 field.textColor = error == nil ? .labelColor : .systemRed
+                excerpts.collapse(false)
                 excerpts.set(
                     files.compactMap { f in (try? Document.at(root.appending(path: f.path))).map { ($0, f.matches) } })
                 editor.textView.matches = excerpts.allMatches

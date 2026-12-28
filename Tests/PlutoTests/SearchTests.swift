@@ -194,15 +194,107 @@ extension AppTests {
         XCTAssertTrue(spin { !s.isSearching })
         let x = s.excerpts
         XCTAssertEqual(x.parts.count, 2)
-        XCTAssertTrue(x.expand(header: 0))
+        XCTAssertFalse(x.expand(0), "the file's name")
+        XCTAssertFalse(x.expand(2), "neither the first line nor the last")
+        XCTAssertTrue(x.expand(1))
         XCTAssertEqual(x.sourceLine(1), 28)
         XCTAssertEqual(x.allMatches.count, 2)
         let gap = x.document.lines.line(at: x.parts[1].header.location)
-        XCTAssertTrue(x.expand(header: gap))
+        XCTAssertTrue(x.expand(gap))
         XCTAssertEqual(x.parts.count, 1, "the parts meet")
         XCTAssertEqual(x.allMatches.map { (x.document.text as NSString).substring(with: $0) }, ["line 40", "line 60"])
-        XCTAssertTrue(x.expandBelow(line: x.document.lines.count - 2))
+        XCTAssertTrue(x.expand(x.document.lines.count - 2))
         XCTAssertEqual(x.parts[0].source.lines.line(at: x.parts[0].range.upperBound), 72)
+    }
+    /// Clicking in the results: names, numbers, and the arrows beside them.
+    func testClickingResults() throws {
+        for n in ["one.rs", "two.rs"] {
+            try write(n, (0..<100).map { "// line \($0)" }.joined(separator: "\n") + "\n")
+        }
+        w.searchProject(nil)
+        let s = w.activePane.tab!.view as! SearchView
+        s.field.stringValue = "/line (40|60)$/"
+        s.search()
+        XCTAssertTrue(spin { !s.isSearching })
+        let x = s.excerpts, v = s.editor.textView, g = s.editor.gutter
+        s.layoutSubtreeIfNeeded()
+        func y(_ line: Int) -> CGFloat { v.layoutManager.rectForOffset(x.document.lines.start(line))!.midY }
+        func press(_ view: NSView, _ p: NSPoint, _ keys: NSEvent.ModifierFlags = []) throws {
+            view.mouseDown(
+                with: try XCTUnwrap(
+                    NSEvent.mouseEvent(
+                        with: .leftMouseDown, location: view.convert(p, to: nil), modifierFlags: keys, timestamp: 0,
+                        windowNumber: w.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+        func gutter(_ line: Int, arrow: Bool, _ keys: NSEvent.ModifierFlags = []) throws {
+            try press(g, .init(x: arrow ? g.bounds.width - 12 : 24, y: y(line) - s.editor.scroll.contentView.bounds.minY), keys)
+        }
+        func line(_ text: String, last: Bool = false) -> Int {
+            x.document.lines.line(at: x.document.text.range(of: text, options: last ? .backwards : []).location)
+        }
+        func here() -> String {
+            let e = w.activePane.editor!
+            return "\(e.document.url!.lastPathComponent):\(e.position.line)"
+        }
+        func isHidden(_ line: Int) -> Bool { y(line) == y(0) }
+        // A name opens the file at its first result, and a number at its line.
+        try press(v, .init(x: 10, y: y(line("two.rs"))))
+        XCTAssertEqual(here(), "two.rs:40")
+        w.activePane.select(w.activePane.tabs.firstIndex { $0.view === s }!)
+        try gutter(line("line 61", last: true), arrow: false)
+        XCTAssertEqual(here(), "two.rs:61")
+        w.activePane.select(w.activePane.tabs.firstIndex { $0.view === s }!)
+        // The arrow at a name hides the file's results. They are still there to be replaced.
+        let second = line("two.rs"), below = y(second)
+        try gutter(0, arrow: true)
+        XCTAssertTrue(isHidden(3))
+        XCTAssertLessThan(y(second), below - 100)
+        XCTAssertFalse(x.isCollapsed(second))
+        s.with.stringValue = "LINE"
+        s.replaceAll()
+        XCTAssertTrue(isHidden(3), "still hidden after a change inside")
+        XCTAssertEqual(x.document.text.components(separatedBy: "LINE").count, 5)
+        x.document.undo.undo()
+        XCTAssertEqual(x.document.text.components(separatedBy: "LINE").count, 1)
+        XCTAssertTrue(isHidden(3))
+        // Going to a result inside opens it.
+        s.editor.reveal(x.document.text.range(of: "line 40"))
+        XCTAssertFalse(isHidden(3))
+        XCTAssertEqual(y(second), below)
+        // With ⌥, all of them.
+        try gutter(0, arrow: true, .option)
+        XCTAssertTrue(isHidden(3))
+        XCTAssertEqual(y(second), y(0) + v.layoutManager.estimateLineHeight(), accuracy: 1)
+        XCTAssertTrue(x.isCollapsed(second))
+        // Showing more elsewhere leaves them hidden.
+        try gutter(second, arrow: true)
+        XCTAssertFalse(x.isCollapsed(second))
+        v.selectionManager.setSelectedRange(.init(location: x.document.lines.start(second + 3), length: 0))
+        try gutter(second + 1, arrow: true)
+        XCTAssertTrue(isHidden(3))
+        XCTAssertEqual(x.sourceLine(second + 1), 28)
+        XCTAssertEqual(x.document.lines.line(at: v.selectedRange().location), second + 13, "the cursor stays")
+        v.selectionManager.setSelectedRange(.init(location: 6, length: 0))
+        s.editor.showMore(second + 1)
+        XCTAssertEqual(v.selectedRange().location, 6, "beside the name of a hidden file, not inside it")
+        // A gap opens from anywhere on its line, until the parts meet.
+        let gap = line("⋯", last: true)
+        XCTAssertGreaterThan(gap, second)
+        try press(v, .init(x: 200, y: y(gap)))
+        XCTAssertLessThan(line("⋯", last: true), second)
+        // Below the last line, down to the end of the file, where nothing more is offered.
+        for _ in 0..<4 {
+            v.scrollToRange(.init(location: x.parts.last!.buffer.upperBound, length: 0))
+            try gutter(x.document.lines.line(at: x.parts.last!.buffer.upperBound), arrow: true)
+        }
+        XCTAssertFalse(x.more(x.document.lines.line(at: x.parts.last!.buffer.upperBound)).down)
+        v.unfoldAll(nil)
+        XCTAssertFalse(isHidden(3))
+        // The next search starts with everything shown.
+        v.foldAll(nil)
+        s.search()
+        XCTAssertTrue(spin { !s.isSearching })
+        XCTAssertFalse(isHidden(3))
     }
     func testFinderAndHistory() throws {
         XCTAssertTrue(spin { w.files != nil })

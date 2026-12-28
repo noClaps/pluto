@@ -30,6 +30,16 @@ extension CodeTextView {
     }
     /// While ⌘ is held, names under the pointer look like the links they are.
     private func follow(_ p: NSPoint, _ f: NSEvent.ModifierFlags) {
+        switch f.isDisjoint(with: [.shift, .option, .control]) && visibleRect.contains(p) ? header(at: p) : nil {
+        case .name(let r):
+            link = r
+            return
+        // Nothing to underline, but it can be clicked.
+        case .gap(let l):
+            link = .init(location: doc.lines.start(l), length: 0)
+            return
+        default: break
+        }
         guard f.intersection([.command, .shift, .option, .control]) == .command,
             (window?.delegate as? ProjectWindow)?.intelligence?.servers.isEmpty == false, visibleRect.contains(p),
             let o = layoutManager.textOffsetAtPoint(p), let r = wordRange(at: o),
@@ -39,6 +49,20 @@ extension CodeTextView {
             return
         }
         link = r
+    }
+    private enum Header { case name(NSRange), gap(Int), fold(Int) }
+    /// What there is to click on the grey lines between excerpts.
+    private func header(at p: NSPoint) -> Header? {
+        guard let x = editor?.excerpts, p.y >= 0, let l = layoutManager.textLineForPosition(p.y) else { return nil }
+        let line = doc.lines.line(at: l.range.location)
+        guard x.isHeader(line) else { return nil }
+        guard let name = x.name(on: line) else { return .gap(line) }
+        if layoutManager.rectsFor(range: name).contains(where: { $0.contains(p) }) { return .name(name) }
+        let end = doc.lines.content(line, in: ns).upperBound
+        if isFolded(line), let r = layoutManager.rectForOffset(end), p.x >= r.minX, p.x < r.minX + 26 {
+            return .fold(end)
+        }
+        return nil
     }
     /// Goes to a place in this file, or opens what the link names.
     private func follow(_ link: String) {
@@ -51,6 +75,16 @@ extension CodeTextView {
     override func mouseDown(with e: NSEvent) {
         let keys = e.modifierFlags.intersection([.command, .shift, .option, .control])
         let p = convert(e.locationInWindow, from: nil)
+        if keys.isEmpty || keys == .command, let h = header(at: p) {
+            window?.makeFirstResponder(self)
+            link = nil
+            switch h {
+            case .name(let r): editor?.openSource(at: r.location)
+            case .gap(let l): editor?.showMore(l)
+            case .fold(let o): editor?.excerpts?.collapse(false, at: o)
+            }
+            return
+        }
         if keys == .command, e.clickCount == 1, let o = layoutManager.textOffsetAtPoint(p) {
             if let l = editor?.live.drawnLink(at: p) {
                 link = nil

@@ -85,11 +85,15 @@ extension ProjectWindow {
     }
     /// From an excerpt to the file it shows.
     @objc func openExcerpt(_ s: Any?) {
-        if let e = activePane.editor, let (d, at) = e.excerpts?.source(of: e.cursor), let u = d.url {
-            activePane.open(u, keep: true)?.editor?.reveal(.init(location: at, length: 0))
+        if let e = activePane.editor, let (d, at) = e.excerpts?.source(of: e.cursor) {
+            open(d, at: at)
         } else {
             NSSound.beep()
         }
+    }
+    func open(_ d: Document, at offset: Int) {
+        guard let u = d.url else { return }
+        activePane.open(u, keep: true)?.editor?.reveal(.init(location: offset, length: 0))
     }
     @objc func toggleSidebar(_ s: Any?) { top.toggle() }
     // These reach the active pane even while the file tree has the focus.

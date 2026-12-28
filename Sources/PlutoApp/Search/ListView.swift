@@ -84,7 +84,7 @@ final class ListView: FillView {
         let at = editor.document.storage.length > 0 ? excerpts.source(of: editor.cursor) : nil
         let scroll = editor.scroll.contentView.bounds.origin
         fill(i.problems.mapValues { $0.map { ($0.start, $0.end) } })
-        if let (d, o) = at, let r = excerpts.buffer(of: d, .init(location: o, length: 0)) {
+        if let (d, o) = at, let r = excerpts.cursor(for: d, o) {
             editor.textView.selectionManager.setSelectedRange(r)
             editor.layoutSubtreeIfNeeded()
             editor.textView.scroll(scroll)
