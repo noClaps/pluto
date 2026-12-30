@@ -18,6 +18,12 @@ import Testing
         Unseen.start()
         LiveMarkdown.isDragging = { false }
     }()
+    /// Tests that run at the same time share the clipboard, so whichever asks for it first keeps it until it ends.
+    static let clipboard: NSPasteboard = {
+        flock(
+            Darwin.open(NSTemporaryDirectory() + "pluto-tests-clipboard", O_CREAT | O_RDWR | O_CLOEXEC, 0o600), LOCK_EX)
+        return .general
+    }()
     static let repo = URL(filePath: #filePath).appending(path: "../../..").standardizedFileURL
     /// The ones scripts/test.sh downloaded.
     private static func useGrammars() throws {

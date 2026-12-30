@@ -212,9 +212,10 @@ extension AppTests {
         #expect(hidden(e).filter { $0 == "**" }.count == 4)
         #expect(drawn(e).count == 5)
         // Copying takes the source.
+        let p = Self.clipboard
         v.selectAll(nil)
         v.copy(v)
-        #expect(NSPasteboard.general.string(forType: .string) == Self.lively)
+        #expect(p.string(forType: .string) == Self.lively)
         // Links
         #expect(e.live.link(at: e.document.text.range(of: "link").location)?.to == "src/main.rs")
         #expect(e.live.link(at: 0) == nil)

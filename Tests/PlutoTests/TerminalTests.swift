@@ -218,12 +218,13 @@ extension AppTests {
     }
     /// Programs may put text on the clipboard, but not look at what is there.
     @Test func testTerminalClipboard() throws {
-        let t = try startTerminal(), p = NSPasteboard.general
+        let t = try startTerminal(), p = Self.clipboard
         let old = p.string(forType: .string)
         defer { p.put(old ?? "") }
         p.put("secret")
         run(t, "clear; printf '\\e]52;c;?\\a'; read -s -t 1 -k 40 x; echo \"got ${(V)x}.\"")
-        #expect(spin { t.read().contains("got ") && !t.isBusy })
+        // With the dot, because the command itself can be seen too. What is typed before it ends would be read by it.
+        #expect(spin { t.read().contains("got .") && !t.isBusy }, "\(t.read())")
         #expect(!t.read().contains("c2VjcmV0"), "\(t.read())")
         t.copy(self)
         #expect(p.string(forType: .string) == "secret", "nothing is selected")

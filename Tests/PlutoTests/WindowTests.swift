@@ -200,7 +200,7 @@ extension AppTests {
         #expect(h.selection == 5...9)
         h.find("48 65")
         #expect(spin { h.matches == [5..<7] })
-        let p = NSPasteboard.general
+        let p = Self.clipboard
         let old = p.string(forType: .string)
         defer {
             p.clearContents()

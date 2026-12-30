@@ -74,8 +74,9 @@ extension AppTests {
         #expect(disk("notes.md") == "# Notes\n\n- one\n")
         #expect(disk("moved.rs") == "")
         w.window!.attachedSheet.map { w.window!.endSheet($0) }
+        let p = Self.clipboard
         pick("notes.md", "copyPath")
-        #expect(NSPasteboard.general.string(forType: .string) == dir.appending(path: "notes.md").path)
+        #expect(p.string(forType: .string) == dir.appending(path: "notes.md").path)
         open("notes copy.md")
         #expect(spin { row("notes copy.md") >= 0 })
         pick("notes copy.md", "trash")

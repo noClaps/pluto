@@ -82,7 +82,7 @@ extension AppTests {
         #expect(c.string == "a-b\nc-d\ne-f")
     }
     @Test func testClipboard() throws {
-        let p = NSPasteboard.general
+        let p = Self.clipboard
         let before = p.string(forType: .string)
         defer {
             p.clearContents()
