@@ -6,8 +6,9 @@ app=build/Pluto.app
 bin=$(swift build -c release --show-bin-path)
 cargo build --release
 # For size, which measured as fast as for speed. Swift's checks for overlapping access cost a few percent of both.
+# Exporting only `main` leaves out all other names. SwiftPM warns about `-no_exported_symbols`, which does the same.
 swift build -c release -Xswiftc -Osize -Xswiftc -enforce-exclusivity=unchecked \
-    -Xlinker -no_exported_symbols -Xlinker -no_function_starts
+    -Xlinker -exported_symbol -Xlinker _main -Xlinker -no_function_starts
 "$bin/LanguageTool" icons languages.json build/icons
 
 # Nothing that an earlier version brought along may stay.
