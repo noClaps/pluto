@@ -171,6 +171,7 @@ extension AppTests {
             #expect(dim(n) == false, "\(n) is not ignored")
         }
         for n in ["out", ".cache", "logs", "old"] { #expect(spin { dim(n) == true }, "\(n) is ignored") }
+        #expect(spin { row("link") >= 0 }, "the link shows up")
         for n in [".gitignore", ".github", "half", "empty", "src", "link"] {
             #expect(dim(n) == false, "\(n) is still not ignored")
         }
@@ -180,7 +181,6 @@ extension AppTests {
         c.backgroundStyle = .emphasized
         #expect(m.textColor == .white)
         // A link to a folder opens like one, and is not a file to find.
-        #expect(spin { row("link") >= 0 })
         let n = tree.item(atRow: row("link")) as! Node
         #expect(n.isFolder)
         #expect(n.kids.map(\.name).sorted() == ["main.rs", "new.rs", "other.rs"])

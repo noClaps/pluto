@@ -33,7 +33,7 @@ sh "$out/run" --filter "$name\\(" > "$log" 2>&1
 status=$?
 if [ $status != 0 ] || ! grep -q 'Test run with 1 test ' "$log"; then
     echo "$name: error: failed with status $status"
-    grep -E '✘ Test .* recorded|atal error' "$log" || tail -5 "$log"
+    grep -A 4 -E '✘ Test .* recorded|atal error' "$log" || tail -5 "$log"
 fi
 END
 app_tests() {
@@ -51,7 +51,7 @@ cargo test --quiet > "$out/core" 2>&1 & core=$!
 app_tests > "$out/app" 2>&1 & app=$!
 bad=0
 for t in core:$core text:$text app:$app; do
-  if wait "${t#*:}"; then echo "${t%%:*}: passed"; else bad=1; echo "${t%%:*}: FAILED"; grep -E 'error:|atal error|✘ Test .* recorded|panicked|^test .*FAILED' "$out/${t%%:*}" | cut -c1-500 | head -60; fi
+  if wait "${t#*:}"; then echo "${t%%:*}: passed"; else bad=1; echo "${t%%:*}: FAILED"; grep -E 'error:|atal error|✘ Test .* recorded|^↳|panicked|^test .*FAILED' "$out/${t%%:*}" | cut -c1-500 | head -60; fi
 done
 grep -hoE 'Test run with [1-9][0-9]* tests.* passed|test result: ok. [1-9][0-9]* passed|[0-9]+ app tests passed.*' "$out/core" "$out/text" "$out/app"
 exit $bad
