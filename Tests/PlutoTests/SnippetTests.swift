@@ -72,7 +72,41 @@ extension AppTests {
         key(v, enter)
         #expect(v.string == "forr\n")
     }
-    /// The user's own snippets, turned into Pluto's format by scripts/convert-latex-suite.ts.
+    @Test func testConvertingLatexSuite() throws {
+        let source = #"""
+            // Math
+            export default [
+                {trigger: "@q", replacement: "\\alpha", options: "mA"},
+                {trigger: /([a-z]{2})(${GREEK})}/, replacement: "\\[[0]]{$0}[[1]]$1", options: "mA", priority: 2},
+                {trigger: "U", replacement: "\\under{${VISUAL}}_{${0:x}}", options: "m", description: "Under"},
+                {trigger: /x/, replacement: m => m[0], options: "mA", description: "Code"},
+                {trigger: /b/, replacement: () => 1, options: "mA", description: "N x N identity matrix"},
+            ]
+            """#
+        try JSONSerialization.data(withJSONObject: ["snippets": source, "snippetVariables": ["${GREEK}": "pi|mu"]])
+            .write(to: dir.appending(path: "data.json"))
+        let p = Process()
+        let said = Pipe()
+        p.executableURL = Bundle(for: AppTests.self).bundleURL.deletingLastPathComponent().appending(path: "LanguageTool")
+        p.arguments = ["latex-suite", dir.appending(path: "data.json").path, dir.appending(path: "out.json").path]
+        p.standardOutput = said
+        try p.run()
+        let report = String(decoding: said.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        p.waitUntilExit()
+        #expect(report == "12 snippets written\nleft out: Code\n")
+        let all = JSON(data: Data(disk("out.json").utf8)).object
+        func check(_ name: String, _ prefix: String, _ body: String, at: SourceLocation = #_sourceLocation) {
+            #expect(all[name]?.prefix.string == prefix, sourceLocation: at)
+            #expect(all[name]?.body.string == body, sourceLocation: at)
+        }
+        check("@q", "@q", #"\\alpha"#)
+        check(#"\[[0]]{$0}[[1]]$1"#, #"([a-z]{2})((?:pi|mu))\}"#, #"\\${MATCH_1}{${1}}${MATCH_2}$0"#)
+        check("Under", "U", #"\\under{$TM_SELECTED_TEXT}_{${1:x}}"#)
+        check("iden2", "iden2", "\\\\begin{pmatrix}\n1 & 0 \\\\\\\\\n0 & 1\n\\\\end{pmatrix}")
+        try snippets(disk("out.json"))
+        #expect(UserSnippet.all(for: nil, project: dir).count { $0.source == .project } == 12, "Pluto reads all of them")
+    }
+    /// The user's own snippets, turned into Pluto's format by `LanguageTool latex-suite`.
     @Test func testConvertedSnippets() throws {
         let u = Self.repo.appending(path: "build/latex-suite-snippets.json")
         guard let j = try? String(contentsOf: u, encoding: .utf8) else { try Test.cancel("not converted") }

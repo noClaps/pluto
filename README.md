@@ -53,6 +53,8 @@ For a `pluto` command in the terminal, choose Pluto > Install “pluto” Comman
 - Every push and pull request is tested.
 - Every Monday `LanguageTool update` looks for newer commits of what `languages.json` names. Only what passes the tests is committed.
 
+To bring snippets from Obsidian’s Latex Suite: `swift run LanguageTool latex-suite <the plugin’s data.json> .pluto/snippets.json`.
+
 When Pluto crashes, it leaves a log in `~/Library/Logs/Pluto`. `scripts/crash.sh` shows the newest one with the lines of the source it went through, as long as `build/symbols` still has that build (the last ten).
 
 To add a language, add an entry to `languages.json`. [docs/adding-a-language.md](docs/adding-a-language.md) explains the fields.

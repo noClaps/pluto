@@ -6,6 +6,8 @@ import LanguageList
 //   LanguageTool icons languages.json folder          downloads the icons it names
 // Every week, or by hand after `swift build --build-tests`:
 //   LanguageTool update languages.json [--no-tests]   moves to newer commits that work
+// By hand:
+//   LanguageTool latex-suite data.json out.json       turns the snippets of Obsidian's Latex Suite into Pluto's
 func stop(_ s: String) -> Never {
     FileHandle.standardError.write(Data((s + "\n").utf8))
     exit(1)
@@ -35,6 +37,15 @@ func spacingArcs(_ svg: String) -> String {
     }
 }
 let a = CommandLine.arguments
+if a.count == 4, a[1] == "latex-suite" {
+    do {
+        let s = try LatexSuite(Data(contentsOf: URL(filePath: a[2])))
+        try s.write(to: a[3])
+        print("\(s.result.count) snippets written")
+        for l in s.left { print("left out: \(l)") }
+    } catch { stop("error: \(error.localizedDescription)") }
+    exit(0)
+}
 guard a.count > 2, let data = FileManager.default.contents(atPath: a[2]) else {
     stop("error: cannot read languages.json")
 }

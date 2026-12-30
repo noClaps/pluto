@@ -42,7 +42,9 @@ let package = Package(
         .executableTarget(
             name: "Pluto", dependencies: ["PlutoApp"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(
-            name: "PlutoTests", dependencies: ["PlutoApp", "CrashTest", .product(name: "SwaTexRender", package: "SwaTex")],
+            name: "PlutoTests", dependencies: [
+                "PlutoApp", "CrashTest", "LanguageTool", .product(name: "SwaTexRender", package: "SwaTex"),
+            ],
             swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
 )
