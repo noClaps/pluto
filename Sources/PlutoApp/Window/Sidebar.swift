@@ -405,12 +405,58 @@ final class SidebarVC: NSViewController, NSOutlineViewDataSource, NSOutlineViewD
         let made = fresh
         fresh = nil
         let parent = n.parent ?? root
-        if name != n.name, !name.isEmpty { attempt { try move(n.url, to: parent.url.appending(path: name)) } }
-        parent.reload()
-        outline.reloadItem(parent === root ? nil : parent, reloadChildren: true)
-        if made != nil, let k = parent.kids.first(where: { $0.name == (name.isEmpty ? n.name : name) }), !k.isFolder {
-            owner.activePane.open(k.url, keep: true)
+        var to: URL? = n.url
+        if name != n.name, !name.isEmpty {
+            to = nil
+            attempt { to = try place(n, as: name, isNew: made != nil) }
         }
+        var changed: Set = [parent.url.path]
+        if var u = to?.deletingLastPathComponent() {
+            while u.path.hasPrefix(root.url.path), changed.insert(u.path).inserted { u.deleteLastPathComponent() }
+        }
+        foldersChanged(changed)
+        guard let to else { return }
+        if made != nil, !to.isFolder {
+            owner.activePane.open(to, keep: true)
+        } else if to.deletingLastPathComponent().path != parent.url.path {
+            select(to)
+        }
+    }
+    /// Slashes in the name lead into folders, which are made where they are missing. With a slash at the end, a new
+    /// file becomes a folder, and anything else moves into that folder under its old name. Returns where it is now.
+    private func place(_ n: Node, as name: String, isNew: Bool) throws -> URL {
+        let wrong = CocoaError(.fileWriteInvalidFileName, userInfo: [NSFilePathErrorKey: name])
+        var parts: [String] = []
+        var up = n.parent
+        while let f = up, f !== root {
+            parts.insert(f.name, at: 0)
+            up = f.parent
+        }
+        for p in name.split(separator: "/") where p != "." {
+            // Never out of the project.
+            if p == ".." { if parts.popLast() == nil { throw wrong } } else { parts.append(String(p)) }
+        }
+        let isInto = name.hasSuffix("/") && !n.isFolder
+        guard let last = isInto ? n.name : parts.popLast() else { throw wrong }
+        let fm = FileManager.default
+        var folder = root.url
+        for p in parts {
+            folder.append(path: p, directoryHint: .notDirectory)
+            // As it is written on the disk, which may be the same as `Src` for `src`.
+            if let real = try? folder.resourceValues(forKeys: [.nameKey]).name, real != p {
+                folder = folder.deletingLastPathComponent().appending(path: real, directoryHint: .notDirectory)
+            }
+        }
+        let to = folder.appending(path: last, directoryHint: .notDirectory)
+        // Checked first, so that no folders are made for nothing.
+        guard !to.path.hasPrefix(n.url.path + "/") else { throw wrong }
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        if isInto, isNew {
+            try fm.removeItem(at: n.url)
+            return folder
+        }
+        if to.path != n.url.path { try move(n.url, to: to) }
+        return to
     }
     /// Moves on disk and takes open tabs along. Never overwrites.
     private func move(_ from: URL, to: URL) throws {

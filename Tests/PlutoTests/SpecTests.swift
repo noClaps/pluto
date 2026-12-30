@@ -82,6 +82,67 @@ extension AppTests {
         XCTAssertEqual(disk("notes copy.md"), "<missing>")
         XCTAssertTrue(spin { w.activePane.tab?.isDeleted ?? false }, "its tab stays, struck through")
     }
+    func testFoldersInNames() throws {
+        XCTAssertTrue(spin { row("notes.md") >= 0 })
+        func make(_ at: String, _ name: String, _ action: String = "newFile") {
+            pick(at, action)
+            finishName(name)
+        }
+        func isFolder(_ p: String) -> Bool { dir.appending(path: p).isFolder }
+        func refused(_ line: UInt = #line) {
+            XCTAssertTrue(spin(2) { w.window!.attachedSheet != nil }, "says why", line: line)
+            w.window!.attachedSheet.map { w.window!.endSheet($0) }
+        }
+        // New folders, and then the same ones again.
+        make("notes.md", "a/b/c.rs")
+        XCTAssertEqual(disk("a/b/c.rs"), "")
+        XCTAssertEqual(disk("untitled"), "<missing>")
+        XCTAssertEqual(w.activePane.tab?.url?.path, dir.appending(path: "a/b/c.rs").path)
+        XCTAssertGreaterThan(row("c.rs"), row("b"), "it shows in the tree")
+        make("notes.md", "a/b/d.rs")
+        XCTAssertEqual(disk("a/b/d.rs"), "")
+        XCTAssertEqual(w.activePane.tab?.name, "d.rs")
+        XCTAssertGreaterThan(row("d.rs"), row("c.rs"))
+        // From the folder it was made in, up to the top of the project and no further.
+        make("c.rs", "../../src/e.rs")
+        XCTAssertEqual(disk("src/e.rs"), "")
+        make("notes.md", "../out.rs")
+        refused()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appending(path: "../out.rs").path))
+        XCTAssertTrue(spin { row("untitled") >= 0 })
+        pick("untitled", "trash")
+        // Folders are found whatever the case, where the disk doesn't tell it apart either.
+        if isFolder("SRC") {
+            make("notes.md", "SRC/f.rs")
+            XCTAssertEqual(w.activePane.tab?.url?.path, dir.appending(path: "src/f.rs").path)
+            XCTAssertGreaterThan(row("f.rs"), row("src"))
+        }
+        // Folders alone.
+        make("notes.md", "one/two", "newFolder")
+        XCTAssertTrue(isFolder("one/two"))
+        XCTAssertGreaterThan(row("two"), row("one"))
+        make("notes.md", "one/three/")
+        XCTAssertTrue(isFolder("one/three"))
+        XCTAssertEqual(disk("untitled"), "<missing>")
+        // Renaming moves, and takes the tab along.
+        make("d.rs", "new/g.rs", "rename")
+        XCTAssertEqual(disk("a/b/new/g.rs"), "")
+        XCTAssertTrue(w.activePane.tabs.contains { $0.url?.path == dir.appending(path: "a/b/new/g.rs").path })
+        make("notes.md", "one/", "rename")
+        XCTAssertEqual(disk("one/notes.md"), "# Notes\n\n- one\n")
+        // A file in the way, a name that is taken, and a folder into itself change nothing.
+        make("notes.md", "main.rs/h.rs", "rename")
+        XCTAssertEqual(disk("one/main.rs/h.rs"), "# Notes\n\n- one\n", "not a file here")
+        make("h.rs", "../../../a/b/c.rs/i.rs", "rename")
+        refused()
+        make("h.rs", "../../../a/b/c.rs", "rename")
+        refused()
+        XCTAssertEqual(disk("a/b/c.rs"), "")
+        make("a", "a/x/y", "rename")
+        refused()
+        XCTAssertFalse(isFolder("a/x"))
+        XCTAssertEqual(disk("one/main.rs/h.rs"), "# Notes\n\n- one\n")
+    }
     func testTreeLooks() throws {
         try write(".gitignore", "out\n.cache\nlogs/\nold\n")
         try write("out", "x")

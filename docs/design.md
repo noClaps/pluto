@@ -33,6 +33,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 - Coloured git letters, a dot on folders with changes, and red error markers; all white on the selected row. No warnings.
 - Follows the active file, folders first, single-child folders not merged. Files and folders Git ignores are dimmed, and left out of finder and search. Hidden ones are not dimmed. Links to folders open like folders, but finder and search do not follow them.
 - Create, rename, move, duplicate, reveal in Finder, move to Trash.
+- Slashes in a name lead into folders, for new files and folders and for renaming: `a/b/c.ext` puts `c.ext` into `a/b`, and makes the folders that are missing. `..` goes up, but never out of the project. With a slash at the end, a new file becomes a folder, and a file that is renamed moves into that folder. Nothing is overwritten.
 
 ## Editing
 
