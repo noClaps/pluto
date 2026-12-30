@@ -189,6 +189,7 @@ extension AppTests {
         for (a, b, n) in [
             ("a\n  b\nc\n", "a\n    b\nc\n", 2), ("x\ny\n", "x\ny\nz\n", 2), ("a\nb\nc", "a\nc", 2),
             ("é😀x\n", "é😁x\n", 4), ("", "a\n", 2), ("a", "", 1),
+            ("a\0b\nc\nd\n", "a\0b\nC\nd\n", 2),
         ] {
             let r = apply(a, b)
             #expect(r.0 == b)

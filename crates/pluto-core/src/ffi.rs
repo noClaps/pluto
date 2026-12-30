@@ -16,6 +16,17 @@ unsafe fn text<'a>(text: *const c_char) -> &'a str {
     unsafe { CStr::from_ptr(text) }.to_str().unwrap_or("")
 }
 
+/// A text of any content. A C string would end at the first NUL in it.
+///
+/// # Safety
+/// `start` must be null or point to `length` bytes that outlive the call.
+unsafe fn whole<'a>(start: *const c_char, length: usize) -> &'a str {
+    if start.is_null() {
+        return "";
+    }
+    std::str::from_utf8(unsafe { std::slice::from_raw_parts(start.cast(), length) }).unwrap_or("")
+}
+
 fn give(text: String) -> *mut c_char {
     CString::new(text.replace('\0', "")).map_or(std::ptr::null_mut(), CString::into_raw)
 }
@@ -118,12 +129,13 @@ struct Within {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn pluto_search_text(
     source: *const c_char,
+    length: usize,
     language: *const c_char,
     request: *const c_char,
 ) -> *mut c_char {
     let result = serde_json::from_str(unsafe { text(request) })
         .map_err(|e| e.to_string())
-        .and_then(|r| search::within(unsafe { text(source) }, unsafe { text(language) }, &r));
+        .and_then(|r| search::within(unsafe { whole(source, length) }, unsafe { text(language) }, &r));
     json(&match result {
         Ok(matches) => Within { matches, error: None },
         Err(error) => Within {
@@ -134,6 +146,12 @@ unsafe extern "C" fn pluto_search_text(
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn pluto_diff(before: *const c_char, after: *const c_char) -> *mut c_char {
-    json(&crate::diff::diff(unsafe { text(before) }, unsafe { text(after) }))
+unsafe extern "C" fn pluto_diff(
+    before: *const c_char,
+    before_length: usize,
+    after: *const c_char,
+    after_length: usize,
+) -> *mut c_char {
+    let (before, after) = unsafe { (whole(before, before_length), whole(after, after_length)) };
+    json(&crate::diff::diff(before, after))
 }

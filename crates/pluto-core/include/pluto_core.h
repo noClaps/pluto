@@ -1,5 +1,6 @@
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 // Every returned string is JSON owned by the caller and must be passed to pluto_free. NULL means nothing to report.
 typedef struct PlutoFiles PlutoFiles;
@@ -21,6 +22,6 @@ char *pluto_interpreter(const char *line);
 /// Tells the core about a language, so files with these extensions or names (comma-separated) can be searched by meaning.
 void pluto_add_language(const char *id, const char *names, const void *grammar);
 /// Symbol and Pattern matches in one text: {"matches": [...], "error": string | null}
-char *pluto_search_text(const char *text, const char *language, const char *request);
+char *pluto_search_text(const char *text, size_t length, const char *language, const char *request);
 /// Changed line ranges: [{"start", "count", "oldStart", "oldCount"}]
-char *pluto_diff(const char *before, const char *after);
+char *pluto_diff(const char *before, size_t before_length, const char *after, size_t after_length);

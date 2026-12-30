@@ -212,6 +212,10 @@ extension AppTests {
         #expect(within("a { b { color: $red } }", "scss", "color: $A", "pattern").count == 1, "scss")
         #expect(within("select count(a) from b;", "sql", "count($A)", "pattern") == ["1:count(a)"])
         let l = Language.named("rust")!
+        #expect(
+            Core.search(text: "// \0\nfoo(1);\n", l, .init(query: "foo($A)", mode: "pattern")).matches.map(\.line) == [
+                1
+            ])
         #expect(Core.search(text: "", l, .init(query: "foo($A", mode: "pattern")).error != nil)
     }
     @Test func testCodeSearchInTheApp() throws {

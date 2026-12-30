@@ -20,6 +20,11 @@ enum Core {
         defer { pluto_free(text) }
         return String(cString: text)
     }
+    /// With its length, since a NUL in the text would end it otherwise.
+    private static func whole<T>(_ text: String, _ use: (UnsafePointer<CChar>?, Int) -> T) -> T {
+        var text = text
+        return text.withUTF8 { b in b.withMemoryRebound(to: CChar.self) { use($0.baseAddress, $0.count) } }
+    }
     private static func decode<T: Decodable>(_ text: String?) -> T? {
         text.flatMap { try? JSONDecoder().decode(T.self, from: Data($0.utf8)) }
     }
@@ -57,7 +62,7 @@ enum Core {
     static func search(text: String, _ language: Language, _ request: Request) -> (matches: [Match], error: String?) {
         struct Within: Decodable { let matches: [Match], error: String? }
         _ = languages
-        let r: Within? = decode(take(pluto_search_text(text, language.id, json(request))))
+        let r: Within? = decode(take(whole(text) { pluto_search_text($0, $1, language.id, json(request)) }))
         return (r?.matches ?? [], r?.error)
     }
     /// Reports each file as it is found, from several threads. Returns an error message for a bad query.
@@ -82,5 +87,7 @@ enum Core {
         }
     }
     static func unescape(_ html: String, attribute: Bool) -> String { take(pluto_unescape(html, attribute)) ?? html }
-    static func diff(_ before: String, _ after: String) -> [Hunk] { decode(take(pluto_diff(before, after))) ?? [] }
+    static func diff(_ before: String, _ after: String) -> [Hunk] {
+        decode(take(whole(before) { a, n in whole(after) { b, m in pluto_diff(a, n, b, m) } })) ?? []
+    }
 }
