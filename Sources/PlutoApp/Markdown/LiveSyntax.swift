@@ -67,6 +67,11 @@ extension Syntax {
             case table([[NSRange]], [NSTextAlignment])
         }
         var kind: Kind, range: NSRange, hidden: [NSRange] = []
+        /// What is between two hidden ends.
+        var inside: NSRange? {
+            hidden.count == 2
+                ? .init(location: hidden[0].upperBound, length: hidden[1].location - hidden[0].upperBound) : nil
+        }
         /// Whether it is in a table, which is drawn as a whole or shown as source.
         var table = false
         /// The whole paragraph, when it holds only this.
@@ -126,7 +131,7 @@ extension Syntax {
             case "atx_heading":
                 guard let mark = kids.first, let level = mark.type.dropFirst(5).first.flatMap({ Int(String($0)) })
                 else { return }
-                let l = lines.content(lines.line(at: mark.range.location), in: text)
+                let l = lines.content(at: mark.range.location, in: text)
                 let body = kids.first { $0.type == "inline" }?.range
                 out.append(
                     .init(
@@ -209,7 +214,7 @@ extension Syntax {
                 let marks = kids.filter { $0.type == "fenced_code_block_delimiter" }
                 guard let open = marks.first?.range else { return }
                 boxes.append(.init(kind: .code, lines: span(r.location, trimmed(r).upperBound)))
-                let l = lines.content(lines.line(at: open.location), in: text)
+                let l = lines.content(at: open.location, in: text)
                 out.append(
                     .init(
                         kind: .fence(
@@ -247,7 +252,7 @@ extension Syntax {
                 if let p = kids.first(where: { $0.type != "block_quote_marker" && $0.type != "block_continuation" }),
                     p.type == "paragraph"
                 {
-                    let l = lines.content(lines.line(at: p.range.location), in: text)
+                    let l = lines.content(at: p.range.location, in: text)
                     let t = trimmed(.init(location: p.range.location, length: max(0, l.upperBound - p.range.location)))
                     callout = LiveCallout(text, t)
                     if let title = callout?.title { out.append(.init(kind: .strong, range: title)) }
@@ -264,7 +269,7 @@ extension Syntax {
                 guard let m = marker(n) else { return }
                 let rest = kids.dropFirst().first { $0.type != "block_continuation" }
                 let task = rest.flatMap { $0.type.hasPrefix("task_list_marker") ? $0.range : nil }
-                let l = lines.content(lines.line(at: m.location), in: text)
+                let l = lines.content(at: m.location, in: text)
                 func after(_ at: Int) -> Int {
                     var i = at
                     while i < l.upperBound, [9, 32].contains(text.character(at: i)) { i += 1 }
@@ -308,7 +313,7 @@ extension Syntax {
         func note(_ l: NSRange, in line: NSRange) {
             let name = text.substring(with: .init(location: l.location + 2, length: l.length - 3)).lowercased()
             var b = l.upperBound
-            let full = lines.content(lines.line(at: l.location), in: text)
+            let full = lines.content(at: l.location, in: text)
             let before = text.substring(with: .init(location: full.location, length: l.location - full.location))
             let isText = b < full.upperBound && text.character(at: b) == 58 && before.allSatisfy(\.isWhitespace)
             if isText {
@@ -366,7 +371,7 @@ extension Syntax {
                     return
                 }
                 if n.type == "shortcut_link", r.upperBound < text.length, text.character(at: r.upperBound) == 58 {
-                    let full = lines.content(lines.line(at: r.location), in: text)
+                    let full = lines.content(at: r.location, in: text)
                     let before = NSRange(location: full.location, length: r.location - full.location)
                     if text.substring(with: before).allSatisfy(\.isWhitespace) {
                         out.append(

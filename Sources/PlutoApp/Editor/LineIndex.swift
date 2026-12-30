@@ -53,6 +53,14 @@ struct LineIndex {
         let a = start(line)
         return .init(location: a, length: (line + 1 < starts.count ? self[line + 1] : length) - a)
     }
+    /// The same for the line that a place is in.
+    func start(at o: Int) -> Int { start(line(at: o)) }
+    func content(at o: Int, in s: NSString) -> NSRange { content(line(at: o), in: s) }
+    func full(at o: Int) -> NSRange { full(line(at: o)) }
+    /// Those that a range reaches into. The end of the last line break belongs to the line it ends.
+    func lines(of r: NSRange) -> ClosedRange<Int> {
+        line(at: r.location)...line(at: max(r.location, r.upperBound - 1))
+    }
     func offset(line: Int, column: Int, in s: NSString) -> Int {
         let c = content(min(max(0, line), count - 1), in: s)
         return c.location + min(max(0, column), c.length)

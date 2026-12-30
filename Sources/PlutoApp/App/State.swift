@@ -40,9 +40,7 @@ final class State {
 
     var windows: [WindowState] { file.windows }
     var recents: [URL] {
-        file.recents.map { URL(filePath: $0, directoryHint: .isDirectory) }.filter {
-            FileManager.default.fileExists(atPath: $0.path)
-        }
+        file.recents.map { URL(filePath: $0, directoryHint: .isDirectory) }.filter(\.exists)
     }
     func opened(_ u: URL) {
         file.recents.removeAll { $0 == u.path }
@@ -58,28 +56,26 @@ final class State {
     }
     /// The Typst file a project's preview and export start from.
     func typstMain(_ root: URL) -> URL? {
-        file.typstMain?[root.path].map { URL(filePath: $0) }.flatMap {
-            FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
-        }
+        file.typstMain?[root.path].map { URL(filePath: $0) }.flatMap { $0.exists ? $0 : nil }
     }
     func setTypstMain(_ root: URL, _ u: URL?) {
-        file.typstMain = (file.typstMain ?? [:]).filter { $0.key != root.path }
-        if let u { file.typstMain![root.path] = u.path }
+        file.typstMain = file.typstMain ?? [:]
+        file.typstMain![root.path] = u?.path
         save()
     }
     /// The language the user picked for a file, empty for plain text.
     func language(_ u: URL) -> String? { file.languages?[u.path] }
     func setLanguage(_ u: URL, _ id: String?) {
         guard file.languages?[u.path] != id else { return }
-        file.languages = (file.languages ?? [:]).filter { $0.key != u.path }
-        if let id { file.languages![u.path] = id }
+        file.languages = file.languages ?? [:]
+        file.languages![u.path] = id
         save()
     }
     /// A file or folder moved, and the languages picked for what is in it go along.
     func moved(_ from: URL, to: URL) {
         let from = from.real
         let to = to.real.path
-        let gone = (file.languages ?? [:]).filter { $0.key == from.path || $0.key.hasPrefix(from.path + "/") }
+        let gone = (file.languages ?? [:]).filter { $0.key == from.path || $0.key.isBelow(from.path) }
         guard !gone.isEmpty else { return }
         for p in gone.keys { file.languages![p] = nil }
         for (p, id) in gone {

@@ -30,12 +30,14 @@ public struct Language {
             let want = n.split(separator: "/")
             let have = path.split(separator: "/").suffix(want.count)
             return have.count == want.count
-                && zip(want, have).allSatisfy { w, h in
-                    guard let star = w.firstIndex(of: "*") else { return w == h }
-                    let (a, b) = (w[..<star], w[w.index(after: star)...])
-                    return h.count >= a.count + b.count && h.hasPrefix(a) && h.hasSuffix(b)
-                }
+                && zip(want, have).allSatisfy(matches)
         }
+    }
+    /// Whether a name fits a pattern, where a `*` stands for anything.
+    public static func matches(_ pattern: Substring, _ name: Substring) -> Bool {
+        guard let star = pattern.firstIndex(of: "*") else { return pattern == name }
+        let (a, b) = (pattern[..<star], pattern[pattern.index(after: star)...])
+        return name.count >= a.count + b.count && name.hasPrefix(a) && name.hasSuffix(b)
     }
 
     /// Stands for what is downloaded for it, so that two lists can be compared.

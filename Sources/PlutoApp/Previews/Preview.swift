@@ -9,7 +9,8 @@ class PreviewView: NSView {
     private let bar = FillView(NSColor.systemRed.withAlphaComponent(0.12)),
         errorText = label("", size: 12, color: .labelColor), note = label("", size: 13)
     private var place: Location?
-    var observers: [Any] = [], timer: Timer?
+    let observers = Observers()
+    var timer: Timer?
     var title: String { "Preview \(document.name)" }
     /// What gets the keys.
     var focus: NSView { self }
@@ -29,12 +30,21 @@ class PreviewView: NSView {
     func shutDown() { stop() }
     private func stop() {
         timer?.invalidate()
-        observers.forEach(NotificationCenter.default.removeObserver)
-        observers = []
+        observers.clear()
     }
     func serversChanged() {}
     func mainChanged() {}
     func showProblems() {}
+    /// Brings it up to date once nothing has changed for a while.
+    func refresh(after t: Double) {
+        timer?.invalidate()
+        timer = .scheduledTimer(withTimeInterval: t, repeats: false) { [weak self] _ in self?.renew() }
+    }
+    func renew() {}
+    // The text size shortcuts change only the preview while it has the focus.
+    @objc func fontBigger(_ s: Any?) { zoom(1.1) }
+    @objc func fontSmaller(_ s: Any?) { zoom(1 / 1.1) }
+    func zoom(_ by: CGFloat) {}
     /// Its pane becomes the active one when it is clicked.
     func focused() {
         DispatchQueue.main.async { [weak self] in
@@ -88,6 +98,16 @@ class PreviewView: NSView {
         errorText.stringValue = error ?? ""
     }
     var error: String? { bar.isHidden ? nil : errorText.stringValue }
+}
+
+extension PDFView {
+    /// Shows another document at the same size. `first` happens once that size is known.
+    func replace(with d: PDFDocument, first: () -> Void = {}) {
+        let (fits, scale) = (autoScales, scaleFactor)
+        first()
+        document = d
+        if fits { autoScales = true } else { scaleFactor = scale }
+    }
 }
 
 /// The pages of a Typst document as they will be printed. tinymist makes them.
@@ -170,10 +190,7 @@ final class TypstPreview: PreviewView, PDFViewDelegate {
         pages.fill(cover)
         build(pages)
         func on(_ n: Notification.Name, _ f: @escaping (TypstPreview, Notification) -> Void) {
-            observers.append(
-                NotificationCenter.default.addObserver(forName: n, object: nil, queue: nil) { [weak self] n in
-                    if let self { f(self, n) }
-                })
+            observers.on(n) { [weak self] n in if let self { f(self, n) } }
         }
         on(Server.textSent) { if $1.object as? Server === $0.server { $0.refresh(after: 0.05) } }
         // tinymist watches the disk by itself, and may see a change a little later.
@@ -237,11 +254,7 @@ final class TypstPreview: PreviewView, PDFViewDelegate {
     }
 
     // MARK: Pages
-    private func refresh(after t: Double) {
-        timer?.invalidate()
-        timer = .scheduledTimer(withTimeInterval: t, repeats: false) { [weak self] _ in self?.ask() }
-    }
-    private func ask() {
+    override func renew() {
         guard let server, server.phase == .ready, let main else { return }
         if busy {
             again = true
@@ -260,7 +273,7 @@ final class TypstPreview: PreviewView, PDFViewDelegate {
                     guard let self, round == self.round else { return }
                     self.busy = false
                     if let pages, let data { self.show(pages, data) } else { self.failed() }
-                    if self.again { self.ask() }
+                    if self.again { self.renew() }
                 }
             }
         }
@@ -276,10 +289,7 @@ final class TypstPreview: PreviewView, PDFViewDelegate {
         say("")
         let isFirst = pdf.document == nil
         let place = pdf.place
-        let (fits, scale) = (pdf.autoScales, pdf.scaleFactor)
-        pdf.isHidden = false
-        pdf.document = d
-        if fits { pdf.autoScales = true } else { pdf.scaleFactor = scale }
+        pdf.replace(with: d) { pdf.isHidden = false }
         pdf.layoutDocumentView()
         if isFirst { return }
         pdf.place = place
@@ -295,12 +305,9 @@ final class TypstPreview: PreviewView, PDFViewDelegate {
     }
 
     // MARK: Zoom
-    // The text size shortcuts change only the preview while it has the focus.
-    @objc func fontBigger(_ s: Any?) { zoom(1.1) }
-    @objc func fontSmaller(_ s: Any?) { zoom(1 / 1.1) }
     /// Back to the full width.
     @objc func fontReset(_ s: Any?) { pdf.autoScales = true }
-    private func zoom(_ by: CGFloat) {
+    override func zoom(_ by: CGFloat) {
         guard pdf.document != nil else { return }
         let fit = pdf.scaleFactorForSizeToFit
         pdf.scaleFactor = max(fit / 4, min(fit * 6, pdf.scaleFactor * by))
@@ -317,7 +324,7 @@ final class TypstPreview: PreviewView, PDFViewDelegate {
             }
         guard let (u, p) = errors.first else { return show(error: nil) }
         show(
-            error: "\(u.lastPathComponent):\(p.start.line + 1): \(p.message.split(separator: "\n").first ?? "")",
+            error: "\(u.lastPathComponent):\(p.start.line + 1): \(p.message.firstLine)",
             at: .init(url: u, start: p.start, end: p.end))
     }
 }

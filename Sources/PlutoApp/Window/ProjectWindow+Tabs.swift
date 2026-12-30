@@ -77,7 +77,7 @@ extension ProjectWindow {
             return
         }
         var q = ""
-        if let e = activePane.editor, let r = e.textView.selectionManager.textSelections.last?.range, r.length > 0,
+        if let e = activePane.editor, let r = e.textView.selection, r.length > 0,
             r.length < 200
         {
             let s = e.document.text.substring(with: r)
@@ -109,55 +109,44 @@ extension ProjectWindow {
     @objc func showSymbols(_ s: Any?) { activePane.showSymbols(s) }
     func validateMenuItem(_ i: NSMenuItem) -> Bool {
         switch i.action {
-        case #selector(goBack(_:)): history.canGoBack
-        case #selector(goForward(_:)): history.canGoForward
-        case #selector(reopenTab(_:)): !closedTabs.isEmpty
-        case #selector(goToFile(_:)), #selector(searchProject(_:)), #selector(toggleSidebar(_:)): root != nil
+        case #selector(goBack(_:)): return history.canGoBack
+        case #selector(goForward(_:)): return history.canGoForward
+        case #selector(reopenTab(_:)): return !closedTabs.isEmpty
+        case #selector(goToFile(_:)), #selector(searchProject(_:)), #selector(toggleSidebar(_:)): return root != nil
         case #selector(save(_:)), #selector(saveWithoutFormatting(_:)), #selector(saveAsPanel(_:)):
-            activePane.tab != nil
-        case #selector(openExcerpt(_:)): activePane.editor?.excerpts != nil
+            return activePane.tab != nil
+        case #selector(openExcerpt(_:)): return activePane.editor?.excerpts != nil
         case #selector(toggleTrust(_:)):
-            {
-                i.title = intelligence?.trusted == true ? "Stop Trusting This Project" : "Trust This Project"
-                return root != nil
-            }()
+            i.title = intelligence?.trusted == true ? "Stop Trusting This Project" : "Trust This Project"
+            return root != nil
         case #selector(serveProject(_:)):
-            {
-                i.title = root.flatMap(server(for:)) == nil ? "Serve Project in Browser" : "Stop Serving Project"
-                return root != nil
-            }()
+            i.title = root.flatMap(server(for:)) == nil ? "Serve Project in Browser" : "Stop Serving Project"
+            return root != nil
         case #selector(toggleTerminal(_:)):
-            {
-                i.title = terminalShown ? "Hide Terminal" : "Show Terminal"
-                return true
-            }()
+            i.title = terminalShown ? "Hide Terminal" : "Show Terminal"
+            return true
         case #selector(expandTerminal(_:)):
-            {
-                i.title = content.panes.isHidden ? "Shrink Terminal" : "Expand Terminal"
-                return terminalShown
-            }()
+            i.title = content.panes.isHidden ? "Shrink Terminal" : "Expand Terminal"
+            return terminalShown
         case #selector(toggleLive(_:)):
-            {
-                let d = activePane.editor?.document
-                let md = activePane.editor?.isMarkdown ?? false
-                i.state = md && d!.isLive ? .on : .off
-                return md
-            }()
+            let d = activePane.editor?.document
+            let md = activePane.editor?.isMarkdown ?? false
+            i.state = md && d!.isLive ? .on : .off
+            return md
         case #selector(toggleHints(_:)):
-            {
-                i.state = Settings.inlayHints ? .on : .off
-                return true
-            }()
-        case #selector(restartServers(_:)): intelligence?.trusted == true
+            i.state = Settings.inlayHints ? .on : .off
+            return true
+        case #selector(restartServers(_:)): return intelligence?.trusted == true
         case #selector(showPreview(_:)), #selector(showPreviewAside(_:)):
-            activePane.editor.map { $0.excerpts == nil && PreviewView.can($0.document) } ?? false
-        case #selector(format(_:)): activePane.tab?.document.map { intelligence?.canFormat($0) ?? false } ?? false
-        case #selector(exportTypst(_:)): typstTarget != nil
-        case #selector(showProblems(_:)): root != nil
+            return activePane.editor.map { $0.excerpts == nil && PreviewView.can($0.document) } ?? false
+        case #selector(format(_:)):
+            return activePane.tab?.document.map { intelligence?.canFormat($0) ?? false } ?? false
+        case #selector(exportTypst(_:)): return typstTarget != nil
+        case #selector(showProblems(_:)): return root != nil
         case #selector(goToDefinition(_:)), #selector(goToType(_:)), #selector(goToImplementation(_:)),
             #selector(findReferences(_:)), #selector(rename(_:)), #selector(codeActions(_:)):
-            activePane.editor != nil
-        default: true
+            return activePane.editor != nil
+        default: return true
         }
     }
 }

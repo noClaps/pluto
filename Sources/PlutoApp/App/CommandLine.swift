@@ -34,7 +34,7 @@ enum Command {
     static func item(_ s: String, in folder: String = FileManager.default.currentDirectoryPath) -> Item? {
         func at(_ p: String) -> String? {
             let u = URL(filePath: p, relativeTo: URL(filePath: folder, directoryHint: .isDirectory)).standardizedFileURL
-            return FileManager.default.fileExists(atPath: u.path) ? u.path : nil
+            return u.exists ? u.path : nil
         }
         if let p = at(s) { return .init(path: p, line: nil, column: nil) }
         let (name, n) = split(s)
@@ -199,7 +199,7 @@ final class CommandServer {
     private func check() {
         let shown = Set(
             windows().flatMap { w in
-                [w.root?.path].compactMap { $0 } + w.allPanes.flatMap(\.tabs).compactMap { $0.url?.path }
+                [w.root?.path].compactMap { $0 } + w.allTabs.compactMap { $0.url?.path }
             })
         for w in waiting where w.paths.isDisjoint(with: shown) { finish(w.socket) }
         waiting.removeAll { $0.paths.isDisjoint(with: shown) }
@@ -237,7 +237,7 @@ enum CommandInstaller {
         if let old = try? fm.destinationOfSymbolicLink(atPath: at.path) {
             guard old.hasSuffix("/Contents/Resources/pluto") || old == script.path else { return .taken(at.path) }
             try fm.removeItem(at: at)
-        } else if fm.fileExists(atPath: at.path) {
+        } else if at.exists {
             return .taken(at.path)
         }
         try fm.createSymbolicLink(at: at, withDestinationURL: script)
@@ -287,7 +287,7 @@ extension AppDelegate {
             a.addButton(withTitle: "Not Now")
             guard a.runModal() == .alertFirstButtonReturn else { return }
             NSPasteboard.general.put(line)
-            if !FileManager.default.fileExists(atPath: file.path) {
+            if !file.exists {
                 try? FileManager.default.createDirectory(
                     at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try? Data().write(to: file)

@@ -121,6 +121,11 @@ enum Grammars {
         else { return [:] }
         return (try? read(Data(n.list.utf8))) ?? [:]
     }()
+    {
+        didSet { versions = [:] }
+    }
+    /// Working one out takes a while, and the bar above the code asks after every key.
+    private static var versions: [String: String] = [:]
     private static func read(_ d: Data) throws -> [String: Language] {
         let l = try LanguageFile(d, lenient: true, local: address.isFileURL).languages
         return .init(l.map { ($0.id, $0) }) { a, _ in a }
@@ -129,8 +134,9 @@ enum Grammars {
     static func wanted(_ id: String) -> Language? { newest[id] ?? Language.with(id: id) }
     /// Whether the list has something else than what was downloaded.
     static func hasUpdate(_ id: String) -> Bool {
-        guard let now = installed(id), let w = wanted(id) else { return false }
-        return now.lastPathComponent != "v-" + w.version
+        guard let now = installed(id), let v = versions[id] ?? wanted(id)?.version else { return false }
+        versions[id] = v
+        return now.lastPathComponent != "v-" + v
     }
     static func start() {
         checkDaily()
@@ -260,13 +266,13 @@ enum Grammars {
     static func state(_ id: String) -> (text: String, button: String?, action: () -> Void) {
         let box = Toolbox.shared
         let now = installed(id)
-        let verb = now == nil ? "Download" : "Update"
+        let (verb, doing) = now == nil ? ("Download", "Downloading") : ("Update", "Updating")
         if let p = box.installing[prefix + id] {
-            return ("\(verb.dropLast(verb == "Update" ? 1 : 0))ing… \(Int(p * 100))%", nil, {})
+            return ("\(doing)… \(Int(p * 100))%", nil, {})
         }
         let get = { install([id]) }
         if let f = box.failures[prefix + id] {
-            return ("\(verb.dropLast(verb == "Update" ? 1 : 0))ing failed: \(f)", verb, get)
+            return ("\(doing) failed: \(f)", verb, get)
         }
         if needGenerator.contains(id) { return ("Needs tree-sitter", "Install", get) }
         if now == nil { return ("Not downloaded", verb, get) }

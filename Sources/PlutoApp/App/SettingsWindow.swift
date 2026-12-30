@@ -49,13 +49,10 @@ final class SettingsWindow: NSWindow {
     final class Model: ObservableObject {
         @Published var values = Settings.values
         @Published var round = 0
-        private var observers: [Any] = []
+        private let observers = Observers()
         init() {
             for n in [Settings.changed, Toolbox.changed] {
-                observers.append(
-                    NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in
-                        self?.refresh()
-                    })
+                observers.on(n, queue: .main) { [weak self] _ in self?.refresh() }
             }
         }
         func refresh() {
@@ -70,18 +67,10 @@ final class SettingsWindow: NSWindow {
             }
         }
         func language<T>(_ id: String, _ p: WritableKeyPath<Settings.ForLanguage, T>) -> Binding<T> {
-            .init {
-                self.values.languages[id, default: .init()][keyPath: p]
-            } set: { v in
-                Settings.change { $0.languages[id, default: .init()][keyPath: p] = v }
-            }
+            bind((\Settings.Values.[language: id]).appending(path: p))
         }
         func server<T>(_ id: String, _ p: WritableKeyPath<Settings.ForServer, T>) -> Binding<T> {
-            .init {
-                self.values.servers[id, default: .init()][keyPath: p]
-            } set: { v in
-                Settings.change { $0.servers[id, default: .init()][keyPath: p] = v }
-            }
+            bind((\Settings.Values.[server: id]).appending(path: p))
         }
     }
 }
@@ -219,10 +208,7 @@ private struct Snippets: View {
             if let n = chosen, UserSnippet.builtIn[n] != nil || model.values.snippets[n] != nil {
                 SnippetForm(model: model, name: n, chosen: $chosen).id(n)
             } else {
-                VStack {
-                    Text("Choose a snippet").foregroundStyle(.secondary).frame(
-                        maxWidth: .infinity, maxHeight: .infinity)
-                }
+                Text("Choose a snippet").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
@@ -426,7 +412,7 @@ private struct ServerSection: View {
     @Kept private var options = ""
     @Kept private var wrong: String?
     @FocusState private var typing: Bool
-    private var mine: Settings.ForServer { model.values.servers[kind.id] ?? .init() }
+    private var mine: Settings.ForServer { model.values[server: kind.id] }
     private func state(_ kind: ServerKind) -> (text: String, install: Bool) {
         let box = Toolbox.shared
         if let p = box.installing[kind.id] { return ("Installing… \(Int(p * 100))%", false) }

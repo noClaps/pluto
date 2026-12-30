@@ -87,10 +87,9 @@ final class SVGPreview: PreviewView, WKNavigationDelegate {
         web.onZoom = { [weak self] in self?.zoom($0) }
         build(web)
         say("")
-        observers.append(
-            NotificationCenter.default.addObserver(
-                forName: NSTextStorage.didProcessEditingNotification, object: d.storage, queue: nil
-            ) { [weak self] _ in self?.refresh() })
+        observers.on(NSTextStorage.didProcessEditingNotification, from: d.storage) { [weak self] _ in
+            self?.refresh(after: 0.05)
+        }
         load()
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -101,16 +100,12 @@ final class SVGPreview: PreviewView, WKNavigationDelegate {
     }
     func webView(_ v: WKWebView, didFinish n: WKNavigation!) {
         isReady = true
-        draw()
+        renew()
     }
     func webViewWebContentProcessDidTerminate(_ v: WKWebView) { load() }
 
     // MARK: Drawing
-    private func refresh() {
-        timer?.invalidate()
-        timer = .scheduledTimer(withTimeInterval: 0.05, repeats: false) { [weak self] _ in self?.draw() }
-    }
-    private func draw() {
+    override func renew() {
         guard isReady else { return }
         if busy {
             again = true
@@ -148,7 +143,7 @@ final class SVGPreview: PreviewView, WKNavigationDelegate {
             say("")
             show(error: nil)
         }
-        if again { draw() }
+        if again { renew() }
     }
     /// Why it isn't a drawing. Lines count from 0.
     static func mistake(_ d: Data) -> (line: Int?, text: String)? {
@@ -160,17 +155,14 @@ final class SVGPreview: PreviewView, WKNavigationDelegate {
                 ? nil : (nil, "The <svg> tag needs xmlns=\"http://www.w3.org/2000/svg\".")
         } catch {
             // Such as "Line 3: Opening and ending tag mismatch: g line 2 and svg", with a line for each mistake.
-            let s = error.localizedDescription.split(separator: "\n").first.map(String.init) ?? ""
+            let s = error.localizedDescription.firstLine
             guard let m = s.wholeMatch(of: #/Line (\d+): (.+)/#), let n = Int(m.1) else { return (nil, s) }
             return (max(0, n - 1), String(m.2))
         }
     }
 
     // MARK: Zoom
-    // As in the Typst preview, the text size shortcuts change only the preview while it has the focus.
-    @objc func fontBigger(_ s: Any?) { zoom(1.1) }
-    @objc func fontSmaller(_ s: Any?) { zoom(1 / 1.1) }
     /// Back to its own size, or what fits.
     @objc func fontReset(_ s: Any?) { zoom(0) }
-    private func zoom(_ by: CGFloat) { web.evaluateJavaScript("zoom(\(by))") }
+    override func zoom(_ by: CGFloat) { web.evaluateJavaScript("zoom(\(by))") }
 }

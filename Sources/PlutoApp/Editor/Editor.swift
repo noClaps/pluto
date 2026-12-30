@@ -7,7 +7,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
     /// Set when this shows excerpts of other files.
     let excerpts: Excerpts?
     /// Whether this shows a Markdown file, and not parts of some.
-    var isMarkdown: Bool { document.language?.id == "markdown" && excerpts == nil }
+    var isMarkdown: Bool { document.isMarkdown && excerpts == nil }
     /// Made when first needed, so that showing a file doesn't wait for its panels.
     private(set) var madeAssist: Assist?
     var assist: Assist {
@@ -33,8 +33,10 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
     private(set) var hunks: [Core.Hunk] = []
     /// The last commit's text.
     private(set) var base: String?
-    private var baseLoaded = false, diffing = false, observers: [Any] = [], colouredVersion = -1,
-        coloured = IndexSet()
+    private var baseLoaded = false, diffing = false, coloured = IndexSet()
+    /// The version of the text that `hunks` belong to.
+    private var diffed = -1
+    private let observers = Observers()
     private var gutterWidth: NSLayoutConstraint!
     override var isFlipped: Bool { true }
 
@@ -73,14 +75,11 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
         applyFont()
-        textView.selectionManager.setSelectedRange(.init(location: 0, length: 0))
+        textView.moveCursor(to: 0)
         d.editors.forEach { $0.recolour() }  // attaching to the text reset its colours
         d.observe(self)
         func on(_ n: Notification.Name, _ o: Any?, _ f: @escaping (EditorView) -> Void) {
-            observers.append(
-                NotificationCenter.default.addObserver(forName: n, object: o, queue: nil) { [weak self] _ in
-                    if let self { f(self) }
-                })
+            observers.on(n, from: o) { [weak self] _ in if let self { f(self) } }
         }
         textView.layoutManager.didContinueLayout = { [weak self] in
             guard let self else { return }
@@ -102,7 +101,6 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         on(Settings.fontChanged, nil) { $0.applyFont() }
     }
     required init?(coder: NSCoder) { fatalError() }
-    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
     func applyFont() {
         let mono = NSFont.monospacedSystemFont(ofSize: Settings.fontSize, weight: .regular)
@@ -126,7 +124,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         document.storage.endEditing()
         textView.lineHeight = (Metrics.lineHeight * Settings.fontSize).rounded() / natural
         textView.layoutManager.resetEstimates()
-        if window != nil, document.language?.id == "markdown" { live.refresh() }
+        if window != nil, document.isMarkdown { live.refresh() }
         changes.renew()
         textView.updateFrameIfNeeded()
         gutter.needsDisplay = true
@@ -192,7 +190,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         super.viewDidMoveToWindow()
         if window != nil {
             colour()
-            if document.language?.id == "markdown" { live.refresh() }
+            if document.isMarkdown { live.refresh() }
             loadBase()
             isBack = true
             needsLayout = true
@@ -241,7 +239,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         live.edited(range, string.length)
         // Find searches again a moment later, but the text may be drawn before that.
         if !textView.matches.isEmpty { textView.matches.follow(range, by: string.length - range.length) }
-        let line = d.lines.full(d.lines.line(at: range.location))
+        let line = d.lines.full(at: range.location)
         coloured.remove(integersIn: Range(line.union(.init(location: range.location, length: string.length)))!)
         if source !== self { textView.selectionManager.shift(for: range, replacementLength: string.length) }
         if let at = place?.offset, at > range.location {
@@ -436,7 +434,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
     /// Goes to a place in this file that going back returns from, however near it is.
     func jump(to o: Int, _ m: History.Move = .jump) { step(to: .init(location: o, length: 0), m, focus: true) }
     func step(to r: NSRange, _ m: History.Move = .step, focus: Bool = false) {
-        guard let w = window?.delegate as? ProjectWindow else { return reveal(r, focus: focus) }
+        guard let w = projectWindow else { return reveal(r, focus: focus) }
         w.jump(m) { reveal(r, focus: focus) }
     }
     func reveal(line: Int, column: Int = 0) {
@@ -446,7 +444,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
     // MARK: Excerpts
     /// Opens the file that is shown here. From its name, that is at its first result.
     func openSource(at offset: Int) {
-        guard let x = excerpts, let w = window?.delegate as? ProjectWindow else { return }
+        guard let x = excerpts, let w = projectWindow else { return }
         let i = x.parts.firstIndex { $0.header.location == offset && $0.name > 0 }
         guard let (d, at) = x.source(of: i.flatMap { x.parts[$0].matches.first?.location } ?? offset) else { return }
         w.open(d, at: at)
@@ -478,6 +476,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
                 if b != base {
                     base = b
                     hunks = []
+                    diffed = -1
                     gutter.needsDisplay = true
                     changes.baseChanged()
                 }
@@ -504,7 +503,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
         guard hunks.contains(h) else { return }  // the text changed meanwhile
         let l = document.lines
         let n = document.storage.length
-        let nl = textView.layoutManager.detectedLineEnding.rawValue
+        let nl = textView.newline
         let old = oldText(h)
         var range: NSRange
         var string = old
@@ -538,9 +537,10 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
             }
             return
         }
+        let version = document.version
+        if version == diffed { return changes.update() }
         diffing = true
         let text = document.text.copy() as! String
-        let version = document.version
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let h = Core.diff(base, text)
             DispatchQueue.main.async { [weak self] in
@@ -555,6 +555,7 @@ final class EditorView: NSView, DocumentObserver, TextViewDelegate {
                     }
                     changes.update()
                 }
+                if isCurrent, base == self.base { diffed = version }
                 if !isCurrent { updateDiff() }
             }
         }
@@ -636,8 +637,7 @@ final class Gutter: NSView {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
     override func updateTrackingAreas() {
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(.init(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow], owner: self))
+        trackHover(.mouseMoved)
     }
     override func mouseEntered(with e: NSEvent) { hover = true }
     override func mouseMoved(with e: NSEvent) { pointed = target(at: convert(e.locationInWindow, from: nil)) }

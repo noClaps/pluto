@@ -22,9 +22,8 @@ struct TypedPath {
         return node.kids.enumerated().map { i, n in
             let text = (escaped ? n.name.replacingOccurrences(of: " ", with: "%20") : n.name) + (n.isFolder ? "/" : "")
             return .init(
-                label: n.name + (n.isFolder ? "/" : ""), detail: "", kind: n.isFolder ? 19 : 17, filter: text,
-                sort: String(format: "%06d", i), text: text, isSnippet: false, before: name.utf16.count, after: 0,
-                origin: .path, deprecated: false)
+                label: n.name + (n.isFolder ? "/" : ""), kind: n.isFolder ? 19 : 17, filter: text,
+                sort: String(format: "%06d", i), text: text, before: name.utf16.count, origin: .path)
         }
     }
 }

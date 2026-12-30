@@ -12,6 +12,11 @@ protocol DocumentObserver: AnyObject {
     /// Problems, hints or colours from a server changed, but the text did not.
     func documentMarksDidChange(_ d: Document)
 }
+extension DocumentObserver {
+    func documentDidFinishEdit(_ d: Document) {}
+    func documentStateDidChange(_ d: Document) {}
+    func documentMarksDidChange(_ d: Document) {}
+}
 /// A place in a word, which stays there while the document changes.
 final class Spot: DocumentObserver {
     private(set) weak var document: Document?
@@ -38,9 +43,6 @@ final class Spot: DocumentObserver {
             offset = isWhole && found.count == 1 ? r.location + s.range(of: word).location + inside : nil
         }
     }
-    func documentDidFinishEdit(_ d: Document) {}
-    func documentStateDidChange(_ d: Document) {}
-    func documentMarksDidChange(_ d: Document) {}
 }
 
 /// One open file, or an untitled one. Every tab showing the same file shares its document.
@@ -64,10 +66,11 @@ final class Document {
             syntax = nil
             parsed = false
             finish()
-            if (oldValue?.id == "markdown") != (language?.id == "markdown") { editors.forEach { $0.liveChanged() } }
+            if (oldValue?.isMarkdown ?? false) != isMarkdown { editors.forEach { $0.liveChanged() } }
             if language?.tabs ?? false { indentation.tabs = true }
         }
     }
+    var isMarkdown: Bool { language?.isMarkdown ?? false }
     /// The user picked it in the status bar, so the text no longer decides.
     private(set) var languageChosen = false
     /// Picks a language, nil for plain text, and remembers it for the next time the file opens.
@@ -84,7 +87,7 @@ final class Document {
     }
     private var firstLineChanged = false
     /// Follows the file's name, or else its first line.
-    private func detectLanguage() {
+    func detectLanguage() {
         firstLineChanged = false
         guard !languageChosen, storage.length <= Self.plainTextLimit else { return }
         use(Language.of(url, text))
@@ -188,7 +191,7 @@ final class Document {
         let notText = CocoaError(
             .fileReadCorruptFile,
             userInfo: [NSLocalizedDescriptionKey: "\(url.lastPathComponent) is not a text file."])
-        if !url.isPlain, FileManager.default.fileExists(atPath: url.path) { throw notText }
+        if !url.isPlain, url.exists { throw notText }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]),
             let s = String(data: data, encoding: .utf16)
@@ -353,13 +356,15 @@ final class Document {
     }
 
     // MARK: Saving
+    private static let trailing = try! NSRegularExpression(pattern: "[ \\t]+(?=\\r?$)", options: .anchorsMatchLines)
     /// Trailing spaces to remove and the final newline to add.
     func tidying() -> [(range: NSRange, string: String)] {
         var edits: [(range: NSRange, string: String)] = []
         let t = text
         if !(language?.spaces ?? false), config.trim ?? !(language?.prose ?? false) {
-            let r = try! NSRegularExpression(pattern: "[ \\t]+(?=\\r?$)", options: .anchorsMatchLines)
-            edits = r.matches(in: t as String, range: .init(location: 0, length: t.length)).map { ($0.range, "") }
+            edits = Self.trailing.matches(in: t as String, range: .init(location: 0, length: t.length)).map {
+                ($0.range, "")
+            }
         }
         if config.finalNewline ?? true, t.length > 0, t.character(at: t.length - 1) != 10 {
             if let last = edits.last, last.range.upperBound == t.length {
@@ -441,7 +446,6 @@ final class Document {
             d.editors.forEach { $0.liveChanged() }
         }
     }
-    func extensionsChanged() { detectLanguage() }
     /// Saves without being asked, so never over a file that changed or disappeared meanwhile.
     func autosave() throws {
         guard url != nil, isDirty else { return }
@@ -465,7 +469,7 @@ final class Document {
     /// Compares with the disk. Clean files follow it; edited ones ask.
     func checkDisk() {
         guard let url else { return }
-        guard FileManager.default.fileExists(atPath: url.path) else {
+        guard url.exists else {
             conflict = .deleted
             return
         }

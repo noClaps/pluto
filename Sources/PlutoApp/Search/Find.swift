@@ -51,10 +51,7 @@ final class FindBar: FillView, NSSearchFieldDelegate {
         second.isHidden = true
         let done = flatButton("", "xmark", tip: "Close", target: self, action: #selector(hide))
         done.translatesAutoresizingMaskIntoConstraints = false
-        let rows = NSStackView(views: [first, controls.options, second])
-        rows.orientation = .vertical
-        rows.alignment = .leading
-        rows.spacing = 6
+        let rows = vstack([first, controls.options, second], spacing: 6)
         fillRow(rows, bottom: 6, right: 40)
         addSubview(done)
         controls.changed = { [weak self] in self?.search(move: true) }
@@ -81,7 +78,7 @@ final class FindBar: FillView, NSSearchFieldDelegate {
     }
     func show(replace: Bool) {
         guard let editor else { return }
-        if let r = editor.textView.selectionManager.textSelections.last?.range {
+        if let r = editor.textView.selection {
             origin = r.location
             if r.length > 0, r.length < 200, case let s = editor.document.text.substring(with: r), !s.contains("\n") {
                 field.stringValue = s
@@ -217,7 +214,7 @@ final class FindBar: FillView, NSSearchFieldDelegate {
             count.stringValue = note
             return
         }
-        let at = v.selectionManager.textSelections.last?.range
+        let at = v.selection
         let i = v.matches.firstIndex { $0 == at }
         count.stringValue =
             v.matches.isEmpty
@@ -238,7 +235,7 @@ final class FindBar: FillView, NSSearchFieldDelegate {
             NSSound.beep()
             return
         }
-        let r = editor.textView.selectionManager.textSelections.last?.range ?? .init()
+        let r = editor.textView.selection ?? .init()
         let i =
             d > 0
             ? all.firstIndex { $0.location >= (all.contains(r) ? r.upperBound : r.location) } ?? 0
@@ -255,7 +252,7 @@ final class FindBar: FillView, NSSearchFieldDelegate {
         if pending { search(move: false) }
         var r = Replacer(request, with: with.stringValue)
         let t = editor.document.text
-        let at = editor.textView.selectionManager.textSelections.last?.range
+        let at = editor.textView.selection
         return editor.textView.matches.filter { all || $0 == at }.compactMap { m in
             r.text(for: m, in: t, source: editor.excerpts?.source(of: m.location) ?? (editor.document, m.location)).map
             { (m, $0) }
@@ -290,11 +287,9 @@ final class FindBar: FillView, NSSearchFieldDelegate {
 }
 
 /// Searches a project, showing editable excerpts.
-final class SearchView: FillView, NSSearchFieldDelegate {
+final class SearchView: ExcerptsView, NSSearchFieldDelegate {
     static let limit = 3000
-    let root: URL, excerpts: Excerpts, editor: EditorView
-    weak var pane: PaneView?
-    var changed: () -> Void = {}
+    let root: URL
     let field = NSSearchField(), with = NSTextField(), controls = SearchControls()
     private let include = NSTextField(), exclude = NSTextField(), status = label("", size: 11)
     private lazy var replaceRow = hstack(
@@ -304,13 +299,10 @@ final class SearchView: FillView, NSSearchFieldDelegate {
         ], spacing: 6)
     private var request = Core.Request(), generation = 0, pending: DispatchWorkItem?
     private(set) var isSearching = false
-    var title: String { field.stringValue.isEmpty ? "Search" : field.stringValue }
+    override var title: String { field.stringValue.isEmpty ? "Search" : field.stringValue }
     init(root r: URL, query: String = "", mode: SearchMode? = nil) {
         root = r
-        excerpts = Excerpts(name: "Search", root: r)
-        editor = EditorView(excerpts.document, excerpts: excerpts)
-        super.init(Theme.background)
-        translatesAutoresizingMaskIntoConstraints = true
+        super.init("Search", root: r)
         for (f, p, w) in [
             (field, "Search Project", 340), (include, "Include, e.g. src, *.rs", 160), (exclude, "Exclude", 160),
             (with, "Replace", 340),
@@ -330,25 +322,10 @@ final class SearchView: FillView, NSSearchFieldDelegate {
             ], spacing: 4)
         let b = hstack([include, exclude, controls.options], spacing: 6)
         let top = FillView(Theme.background)
-        top.bottomLine = true
-        let rows = NSStackView(views: [a, replaceRow, b])
-        rows.orientation = .vertical
-        rows.alignment = .leading
-        rows.spacing = 6
+        let rows = vstack([a, replaceRow, b], spacing: 6)
         top.fillRow(rows, bottom: 8, right: 14)
         replaceRow.isHidden = true
-        for v in [top, editor] as [NSView] {
-            v.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(v)
-            NSLayoutConstraint.activate([
-                v.leadingAnchor.constraint(equalTo: leadingAnchor),
-                v.trailingAnchor.constraint(equalTo: trailingAnchor),
-            ])
-        }
-        NSLayoutConstraint.activate([
-            top.topAnchor.constraint(equalTo: topAnchor), editor.topAnchor.constraint(equalTo: top.bottomAnchor),
-            editor.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+        build(top)
         controls.changed = { [weak self] in self?.search() }
         field.stringValue = query
         controls.choose(mode)
@@ -376,10 +353,10 @@ final class SearchView: FillView, NSSearchFieldDelegate {
         }
         return false
     }
-    func shutDown() {
+    override func shutDown() {
+        super.shutDown()
         generation += 1
         pending?.cancel()
-        changed = {}
     }
     @objc private func toggleReplace() { showReplace(replaceRow.isHidden) }
     func showReplace(_ on: Bool) {
@@ -399,9 +376,9 @@ final class SearchView: FillView, NSSearchFieldDelegate {
     }
     @objc func replaceOne() {
         guard !isSearching else { return }
-        let at = editor.textView.selectionManager.textSelections.last?.range ?? .init()
+        let at = editor.textView.selection ?? .init()
         if excerpts.allMatches.contains(at) { _ = replace([at]) }
-        let from = editor.textView.selectionManager.textSelections.last?.range.location ?? 0
+        let from = editor.textView.selection?.location ?? 0
         if let m = excerpts.allMatches.first(where: { $0.location >= from }) ?? excerpts.allMatches.first {
             editor.reveal(m, focus: false)
         } else {
@@ -427,7 +404,7 @@ final class SearchView: FillView, NSSearchFieldDelegate {
         q.include = include.stringValue
         q.exclude = exclude.stringValue
         for d in Document.all where d.isDirty {
-            if let u = d.url, u.path.hasPrefix(root.path + "/") {
+            if let u = d.url, u.path.isBelow(root.path) {
                 q.unsaved[u.path(relativeTo: root)] = d.text as String
             }
         }

@@ -36,14 +36,7 @@ final class PaneView: NSView {
         bars.spacing = 0
         bars.alignment = .leading
         bars.distribution = .fill
-        for v in [strip, crumbs, bars, body] as [NSView] {
-            v.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(v)
-            NSLayoutConstraint.activate([
-                v.leadingAnchor.constraint(equalTo: leadingAnchor),
-                v.trailingAnchor.constraint(equalTo: trailingAnchor),
-            ])
-        }
+        addWide([strip, crumbs, bars, body])
         NSLayoutConstraint.activate([
             strip.topAnchor.constraint(equalTo: topAnchor), crumbs.topAnchor.constraint(equalTo: strip.bottomAnchor),
             crumbs.heightAnchor.constraint(equalToConstant: Metrics.breadcrumbHeight),
@@ -119,11 +112,7 @@ final class PaneView: NSView {
             if t === tab { madeFindBar?.textChanged() }
         }
         (t.view as? OtherFileView)?.hex?.moved = { [weak self] in self?.window_.stateChanged() }
-        if case .search(let s) = t.kind {
-            s.pane = self
-            s.changed = { [weak self] in self?.refresh() }
-        }
-        if case .list(let l) = t.kind { l.changed = { [weak self] in self?.refresh() } }
+        (t.view as? ExcerptsView)?.changed = { [weak self] in self?.refresh() }
         if case .preview(let p) = t.kind { p.pane = self }
         if i <= active { active += 1 }
         select(i, focus: focus)
@@ -138,7 +127,7 @@ final class PaneView: NSView {
         }
         let t: Tab
         do { t = Tab(try Document.at(url)) } catch {
-            guard FileManager.default.fileExists(atPath: url.path) else {
+            guard url.exists else {
                 NSSound.beep()
                 return nil
             }
@@ -159,7 +148,7 @@ final class PaneView: NSView {
         CrashLog.step("tab", tabs[i].url?.path ?? tabs[i].name)
         if i != active || tabs[i].view.superview == nil {
             if let old = tab, old !== tabs[i] { window_.autosave(old) }
-            body.subviews.forEach { $0.removeFromSuperview() }
+            body.removeSubviews()
             active = i
             body.fill(tabs[i].view)
             madeFindBar?.attach(tabs[i].editor)
@@ -176,9 +165,8 @@ final class PaneView: NSView {
             t.editor?.moved = {}
             t.editor?.edited = {}
             t.editor?.madeAssist?.close()
-            if case .search(let s) = t.kind { s.shutDown() }
-            if case .list(let l) = t.kind { l.shutDown() }
-            if case .preview(let p) = t.kind { p.shutDown() }
+            (t.view as? ExcerptsView)?.shutDown()
+            (t.view as? PreviewView)?.shutDown()
         }
     }
     /// 1 to 8 pick that tab, 9 picks the last.
@@ -190,7 +178,7 @@ final class PaneView: NSView {
         let t = tabs[i]
         CrashLog.step("close tab", t.url?.path ?? t.name)
         let shared =
-            t.document.map { d in window_.allPanes.flatMap(\.tabs).filter { $0.document === d }.count > 1 } ?? false
+            t.document.map { d in window_.allTabs.filter { $0.document === d }.count > 1 } ?? false
         if t.isDirty, !shared, !window_.settle(t) { return }
         window_.closed(t, at: i, in: self)
         remove(i)
@@ -315,7 +303,7 @@ final class PaneView: NSView {
         let key = folders + [t.name] + chain.map { $0.kind + $0.name }
         guard key != shownCrumbs else { return }
         shownCrumbs = key
-        crumbs.subviews.forEach { $0.removeFromSuperview() }
+        crumbs.removeSubviews()
         var parts: [NSView] = folders.flatMap {
             [label($0, size: 11), symbol("chevron.compact.right", size: 9, color: .tertiaryLabelColor)]
         }
@@ -377,8 +365,6 @@ final class PaneView: NSView {
             offerBar = nil
         }
         guard let o else { return }
-        let b = FillView(NSColor.controlAccentColor.withAlphaComponent(0.1))
-        b.bottomLine = true
         let text: String
         let buttons: [NSButton]
         func button(_ t: String, _ a: Selector) -> NSButton { flatButton(t, nil, target: self, action: a) }
@@ -405,18 +391,12 @@ final class PaneView: NSView {
         }
         // In a narrow pane the text is cut off and not the buttons.
         let words = label(text, size: 12, color: .labelColor)
-        words.lineBreakMode = .byTruncatingTail
         words.toolTip = text
         words.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         let s = hstack([symbol("shippingbox", size: 12), words] + buttons, spacing: 8)
-        b.addSubview(s)
+        let b = makeBar(.controlAccentColor.withAlphaComponent(0.1), s)
         b.clipsToBounds = true
-        let end = s.trailingAnchor.constraint(lessThanOrEqualTo: b.trailingAnchor, constant: -8)
-        NSLayoutConstraint.activate([
-            b.heightAnchor.constraint(equalToConstant: 30),
-            s.leadingAnchor.constraint(equalTo: b.leadingAnchor, constant: 14),
-            s.centerYAnchor.constraint(equalTo: b.centerYAnchor), end,
-        ])
+        s.trailingAnchor.constraint(lessThanOrEqualTo: b.trailingAnchor, constant: -8).isActive = true
         offerBar = b
         show(bar: b)
     }
@@ -439,10 +419,8 @@ final class PaneView: NSView {
         switch offered {
         case .install(let ids)?: Toolbox.shared.install(ids.compactMap(ServerKind.named))
         case .failed(let ids, _)?:
-            let k = ids.filter { Toolbox.shared.failures[$0] != nil && $0 != "bun" }
-            let all =
-                k.isEmpty
-                ? missing(ids) : k
+            let failed = ids.filter { Toolbox.shared.failures[$0] != nil && $0 != "bun" }
+            let all = failed.isEmpty ? missing(ids) : failed
             Toolbox.shared.forget(failure: ids)
             Toolbox.shared.install(all.compactMap(ServerKind.named))
         default: break
@@ -470,6 +448,17 @@ final class PaneView: NSView {
         }
         window_.allPanes.forEach { $0.refreshOffer() }
     }
+    private func makeBar(_ colour: NSColor, _ row: NSView) -> FillView {
+        let b = FillView(colour)
+        b.bottomLine = true
+        b.addSubview(row)
+        NSLayoutConstraint.activate([
+            b.heightAnchor.constraint(equalToConstant: 30),
+            row.leadingAnchor.constraint(equalTo: b.leadingAnchor, constant: 14),
+            row.centerYAnchor.constraint(equalTo: b.centerYAnchor),
+        ])
+        return b
+    }
     func show(bar: NSView) {
         guard bar.superview == nil else { return }
         bars.addArrangedSubview(bar)
@@ -488,8 +477,6 @@ final class PaneView: NSView {
             conflictBar = nil
         }
         guard c == .changed else { return }
-        let b = FillView(NSColor.systemYellow.withAlphaComponent(0.15))
-        b.bottomLine = true
         let s = hstack(
             [
                 symbol("exclamationmark.triangle", size: 12),
@@ -497,12 +484,7 @@ final class PaneView: NSView {
                 flatButton("Keep My Edits", nil, target: self, action: #selector(keepMine)),
                 flatButton("Use the Version on Disk", nil, target: self, action: #selector(takeDisk)),
             ], spacing: 8)
-        b.addSubview(s)
-        NSLayoutConstraint.activate([
-            b.heightAnchor.constraint(equalToConstant: 30),
-            s.leadingAnchor.constraint(equalTo: b.leadingAnchor, constant: 14),
-            s.centerYAnchor.constraint(equalTo: b.centerYAnchor),
-        ])
+        let b = makeBar(.systemYellow.withAlphaComponent(0.15), s)
         conflictBar = b
         show(bar: b)
     }
@@ -561,9 +543,7 @@ final class PaneView: NSView {
             Self.dragged = nil
             return window_.jump(.any) { drop(t, from: from, z) }
         }
-        let urls =
-            (s.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-            as? [URL] ?? []).filter { !$0.hasDirectoryPath }
+        let urls = s.draggingPasteboard.files.filter { !$0.hasDirectoryPath }
         guard !urls.isEmpty else { return false }
         var pane = self
         if case .edge(let e) = z { pane = window_.split(self, e) }
@@ -638,9 +618,6 @@ private final class Trail: DocumentObserver {
             }
         }
     }
-    func documentDidFinishEdit(_ d: Document) {}
-    func documentStateDidChange(_ d: Document) {}
-    func documentMarksDidChange(_ d: Document) {}
 }
 
 /// Tight, borderless status bar button.
@@ -671,8 +648,7 @@ final class StatusItem: NSView {
         return action != nil
     }
     override func updateTrackingAreas() {
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(.init(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self))
+        trackHover()
     }
     override func mouseEntered(with e: NSEvent) { hover = action != nil }
     override func mouseExited(with e: NSEvent) { hover = false }
@@ -680,7 +656,7 @@ final class StatusItem: NSView {
     override func draw(_ r: NSRect) {
         if hover {
             NSColor.quinaryLabelColor.setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill()
+            bounds.fill(round: 5)
         }
     }
 }

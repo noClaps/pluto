@@ -61,7 +61,7 @@ extension CodeTextView {
     }
     /// Core Text leaves this out.
     private func drawStruck(_ v: NSRange) {
-        guard doc.language?.id == "markdown" else { return }
+        guard doc.isMarkdown else { return }
         textStorage.enumerateAttribute(.strikethroughStyle, in: v) { s, r, _ in
             guard s != nil else { return }
             NSColor.secondaryLabelColor.setFill()
@@ -153,7 +153,7 @@ extension CodeTextView {
         func fill(_ r: NSRange, _ c: NSColor) {
             c.setFill()
             for q in layoutManager.rectsFor(range: r) {
-                NSBezierPath(roundedRect: q.insetBy(dx: 0, dy: 1), xRadius: 3, yRadius: 3).fill()
+                q.insetBy(dx: 0, dy: 1).fill(round: 3)
             }
         }
         // A server knows which uses are really the same name. Until it answers, nothing is claimed.

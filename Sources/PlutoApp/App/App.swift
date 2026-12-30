@@ -44,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let busy = windows.flatMap(\.busyTerminals)
         if !busy.isEmpty, !TerminalPanel.confirm(busy, "Quit") { return .terminateCancel }
         for w in windows {
-            for t in w.allPanes.flatMap(\.tabs) where t.isDirty && (t.document == nil || t.document?.url != nil) {
+            for t in w.allTabs where t.isDirty && (t.document == nil || t.document?.url != nil) {
                 if !w.settle(t) { return .terminateCancel }
             }
         }
@@ -58,14 +58,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Files open at line and column `p`, counted from 0.
     func open(_ urls: [URL], at p: (Int, Int)? = nil) {
         for u in urls.map({ $0.real }) {
-            var folder: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: u.path, isDirectory: &folder) else { continue }
-            if folder.boolValue {
+            guard u.exists else { continue }
+            if u.isFolder {
                 open(folder: u)
                 continue
             }
             let home =
-                windows.first { w in w.root.map { u.path.hasPrefix($0.path + "/") } ?? false } ?? windows.first {
+                windows.first { w in w.root.map { u.path.isBelow($0.path) } ?? false } ?? windows.first {
                     $0.root == nil
                 } ?? add(ProjectWindow(root: nil))
             home.window?.makeKeyAndOrderFront(nil)

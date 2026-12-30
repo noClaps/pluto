@@ -8,9 +8,15 @@ struct Suggestion {
         case snippet(UserSnippet)
         case emmet, choice, path
     }
-    let label: String, detail: String, kind: Int, filter: String, sort: String, text: String, isSnippet: Bool
-    var before: Int, after: Int
-    let origin: Origin, deprecated: Bool
+    let label: String
+    var detail = ""
+    let kind: Int, filter: String
+    var sort = ""
+    let text: String
+    var isSnippet = false
+    var before: Int, after = 0
+    let origin: Origin
+    var deprecated = false
     var score = 0, hits: [Int] = []
 }
 
@@ -78,7 +84,9 @@ final class Completion: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private unowned let assist: Assist
     private let panel = FloatPanel(), side = FloatPanel(), table = NSTableView(), scroll = NSScrollView(),
         prose = ProseView()
-    private var all: [Suggestion] = [], origin = 0, docs: DispatchWorkItem?, asked: (Server, Int)?
+    private var all: [Suggestion] = [], origin = 0, docs: DispatchWorkItem?
+    /// What the list was last narrowed to, since each key asks for it twice.
+    private var narrowed: (cursor: Int, version: Int)?
     private(set) var shown: [Suggestion] = [], incomplete = false
     var isOpen: Bool { panel.isVisible }
     var selected: Suggestion? { shown.indices.contains(table.selectedRow) ? shown[table.selectedRow] : nil }
@@ -115,6 +123,7 @@ final class Completion: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         all = s
         origin = o
         incomplete = i
+        narrowed = nil
         filter()
     }
     func close() {
@@ -135,6 +144,8 @@ final class Completion: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         }
         let e = assist.editor
         let at = e.cursor
+        if let narrowed, narrowed == (at, e.document.version) { return follow() }
+        narrowed = (at, e.document.version)
         let moved = at - origin
         let text = e.document.text
         // Without a letter left of the word it was about, it would list everything.
@@ -304,7 +315,7 @@ final class Completion: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         }
         override func drawSelection(in r: NSRect) {
             NSColor.selectedContentBackgroundColor.setFill()
-            NSBezierPath(roundedRect: bounds.insetBy(dx: 4, dy: 0), xRadius: 5, yRadius: 5).fill()
+            bounds.insetBy(dx: 4, dy: 0).fill(round: 5)
         }
     }
     private final class Cell: NSTableCellView {
@@ -407,7 +418,7 @@ enum Emmet {
             languages.contains(l.id)
         else { return nil }
         let css = ["css", "scss"].contains(l.id)
-        let a = d.lines.start(d.lines.line(at: at))
+        let a = d.lines.start(at: at)
         let line = d.text.substring(with: .init(location: a, length: at - a))
         guard let last = line.last, !last.isWhitespace,
             let r = js?.objectForKeyedSubscript("emmetExtract").call(withArguments: [
@@ -448,8 +459,8 @@ enum Emmet {
             ]).toString(), out != "undefined", !out.isEmpty, out != abbr, !css || !out.hasPrefix(abbr + ":")
         else { return nil }
         return .init(
-            label: abbr, detail: "Emmet", kind: 15, filter: abbr, sort: "", text: out, isSnippet: true,
-            before: at - start, after: 0, origin: .emmet, deprecated: false)
+            label: abbr, detail: "Emmet", kind: 15, filter: abbr, text: out, isSnippet: true, before: at - start,
+            origin: .emmet)
     }
     private static func inside(_ d: Document, _ at: Int, _ types: [String]) -> Bool {
         d.tree?.node(at: at, length: 1)?.isInside(types) ?? false

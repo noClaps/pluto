@@ -37,7 +37,7 @@ final class LiveDecor: NSObject {
             }
             if !isBottom { p.size.height += 8 }
             Theme.soft.setFill()
-            NSBezierPath(roundedRect: p, xRadius: 8, yRadius: 8).fill()
+            p.fill(round: 8)
             NSGraphicsContext.restoreGraphicsState()
         }
     }
@@ -333,8 +333,8 @@ final class LiveHTML: LiveMark {
 }
 extension LiveMark {
     /// How wide something drawn across the text can be.
-    static func room(_ v: NSView, _ inset: CGFloat) -> CGFloat {
-        max(120, (v.enclosingScrollView?.contentSize.width ?? 600) - Metrics.liveMargin - inset)
+    static func room(_ v: NSView, _ inset: CGFloat, least: CGFloat = 120) -> CGFloat {
+        max(least, (v.enclosingScrollView?.contentSize.width ?? 600) - Metrics.liveMargin - inset)
     }
     /// The address of the link at a point of some drawn text.
     static func link(in text: NSAttributedString, width: CGFloat, at q: NSPoint) -> String? {
@@ -371,7 +371,7 @@ struct LiveNotes {
         }
         func isCode(_ i: Int) -> Bool {
             guard let root else { return false }
-            return ts_node_descendant_for_byte_range(root, UInt32(i * 2), UInt32((i + 1) * 2)).isInside([
+            return root.descendant(i, i + 1).isInside([
                 "fenced_code_block", "indented_code_block", "html_block",
             ])
         }

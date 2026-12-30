@@ -9,6 +9,8 @@ extension Language {
     /// Nil until it was downloaded. Then the text has no colours, folding or symbols.
     var grammar: OpaquePointer? { Grammars.grammar(id) }
 
+    var isMarkdown: Bool { id == "markdown" }
+
     static func with(id: String?) -> Language? { all.first { $0.id == id } }
     static func named(_ name: String) -> Language? {
         let n = name.lowercased()

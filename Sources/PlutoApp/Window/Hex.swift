@@ -32,14 +32,12 @@ final class HexView: FillView, NSSearchFieldDelegate {
     private var chosen = false, moving = false, generation = 0, barHeight: NSLayoutConstraint!
     private static let limit = 10_000
     var moved: () -> Void = {}
-    private var fontObserver: Any?
-    deinit { if let fontObserver { NotificationCenter.default.removeObserver(fontObserver) } }
+    private let observers = Observers()
     init(_ url: URL) {
         self.url = url
         file = ByteFile(url)
         super.init(Theme.background)
-        fontObserver = NotificationCenter.default.addObserver(forName: Settings.fontChanged, object: nil, queue: .main)
-        { [weak self] _ in self?.applyFont() }
+        observers.on(Settings.fontChanged, queue: .main) { [weak self] _ in self?.applyFont() }
         bytes.file = file
         bytes.moved = { [weak self] in
             self?.showCount()
@@ -73,14 +71,7 @@ final class HexView: FillView, NSSearchFieldDelegate {
         row.translatesAutoresizingMaskIntoConstraints = false
         bar.addSubview(row)
         bar.addSubview(done)
-        for v in [bar, scroll] as [NSView] {
-            v.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(v)
-            NSLayoutConstraint.activate([
-                v.leadingAnchor.constraint(equalTo: leadingAnchor),
-                v.trailingAnchor.constraint(equalTo: trailingAnchor),
-            ])
-        }
+        addWide([bar, scroll])
         barHeight = bar.heightAnchor.constraint(equalToConstant: 0)
         bar.isHidden = true
         NSLayoutConstraint.activate([
@@ -358,14 +349,8 @@ private final class HexBytes: NSView, NSMenuItemValidation {
             for row in r.lowerBound / 16...(r.upperBound - 1) / 16 {
                 let i = max(r.lowerBound, row * 16) - row * 16
                 let j = min(r.upperBound, row * 16 + 16) - row * 16 - 1
-                NSBezierPath(
-                    roundedRect: .init(x: hexX(i) - cw / 2, y: y(row), width: hexX(j) - hexX(i) + 3 * cw, height: rh),
-                    xRadius: 4, yRadius: 4
-                ).fill()
-                NSBezierPath(
-                    roundedRect: .init(x: textX(i), y: y(row), width: textX(j) - textX(i) + cw, height: rh), xRadius: 4,
-                    yRadius: 4
-                ).fill()
+                NSRect(x: hexX(i) - cw / 2, y: y(row), width: hexX(j) - hexX(i) + 3 * cw, height: rh).fill(round: 4)
+                NSRect(x: textX(i), y: y(row), width: textX(j) - textX(i) + cw, height: rh).fill(round: 4)
             }
         }
         var i = matches.firstSorted { $0.upperBound > from }

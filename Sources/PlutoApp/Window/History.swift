@@ -111,7 +111,7 @@ final class History: DocumentObserver {
         if let tab = t, let pane = panes.first(where: { $0.tabs.contains { $0 === tab } }) {
             pane.select(pane.tabs.firstIndex { $0 === tab }!)
         } else {
-            guard let u = p.url, FileManager.default.fileExists(atPath: u.path) else { return nil }
+            guard let u = p.url, u.exists else { return nil }
             let pane = panes.first { $0 === p.pane } ?? panes.first { $0.tabs.contains { $0.url == u } }
                 ?? window.activePane!
             t = pane.open(u, keep: !p.temporary)
@@ -127,7 +127,7 @@ final class History: DocumentObserver {
             if let u = p.document?.url { p.url = u }
         }
         guard places.contains(where: { $0.url == nil }) else { return }
-        let open = Set(window.allPanes.flatMap(\.tabs).map(ObjectIdentifier.init))
+        let open = Set(window.allTabs.map(ObjectIdentifier.init))
         let isGone = places.map { p in p.url == nil && !(p.tab.map { open.contains(ObjectIdentifier($0)) } ?? false) }
         guard isGone.contains(true) else { return }
         at -= isGone.prefix(at + 1).count { $0 }
@@ -154,7 +154,4 @@ final class History: DocumentObserver {
                 ? p.offset + s.length - r.length : r.location + min(p.offset - r.location, s.length)
         }
     }
-    func documentDidFinishEdit(_ d: Document) {}
-    func documentStateDidChange(_ d: Document) {}
-    func documentMarksDidChange(_ d: Document) {}
 }

@@ -1,37 +1,25 @@
 import AppKit
 
 /// Editable excerpts around a list of places: definitions, references, or everything wrong in the project.
-final class ListView: FillView {
-    let excerpts: Excerpts, editor: EditorView, title: String, isProblems: Bool
-    var changed: () -> Void = {}
+final class ListView: ExcerptsView {
+    let isProblems: Bool
+    private let name: String
+    override var title: String { name }
     private unowned let owner: ProjectWindow
     private let status = label("", size: 12)
     init(_ w: ProjectWindow, places: [Location]? = nil, title t: String) {
         owner = w
-        title = t
+        name = t
         isProblems = places == nil
-        excerpts = Excerpts(name: t, root: w.root)
-        editor = EditorView(excerpts.document, excerpts: excerpts)
-        super.init(Theme.background)
-        translatesAutoresizingMaskIntoConstraints = true
+        super.init(t, root: w.root)
         let top = FillView(Theme.background)
-        top.bottomLine = true
         status.translatesAutoresizingMaskIntoConstraints = false
         top.addSubview(status)
-        for v in [top, editor] as [NSView] {
-            v.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(v)
-            NSLayoutConstraint.activate([
-                v.leadingAnchor.constraint(equalTo: leadingAnchor),
-                v.trailingAnchor.constraint(equalTo: trailingAnchor),
-            ])
-        }
+        build(top)
         NSLayoutConstraint.activate([
-            top.topAnchor.constraint(equalTo: topAnchor), top.heightAnchor.constraint(equalToConstant: 30),
+            top.heightAnchor.constraint(equalToConstant: 30),
             status.leadingAnchor.constraint(equalTo: top.leadingAnchor, constant: 14),
             status.centerYAnchor.constraint(equalTo: top.centerYAnchor),
-            editor.topAnchor.constraint(equalTo: top.bottomAnchor),
-            editor.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
         if let places {
             fill(Dictionary(grouping: places, by: \.url).mapValues { $0.map { ($0.start, $0.end) } })
@@ -45,7 +33,7 @@ final class ListView: FillView {
                 var m = d.problems
                 return m.list().filter { p in p.value.severity <= 2 && hits.contains { $0.location == p.range.location }
                 }.compactMap { p in
-                    let s = p.value.message.split(separator: "\n").first.map(String.init) ?? ""
+                    let s = p.value.message.firstLine
                     return seen.insert(s).inserted ? s : nil
                 }.joined(separator: "  ·  ")
             }
@@ -91,11 +79,10 @@ final class ListView: FillView {
         } else {
             editor.textView.scroll(.init(x: 0, y: -Metrics.textTop))
             if let m = excerpts.allMatches.first {
-                editor.textView.selectionManager.setSelectedRange(.init(location: m.location, length: 0))
+                editor.textView.moveCursor(to: m.location)
             }
         }
         editor.recolour()
         changed()
     }
-    func shutDown() { changed = {} }
 }

@@ -8,7 +8,8 @@ extension NSAttributedString.Key {
 /// Shows Markdown the way it reads: styled, and with its own characters hidden wherever the cursor is not.
 final class LiveMarkdown {
     unowned let editor: EditorView
-    var observers: [Any] = [], cursors: [NSRange] = [], waiting = IndexSet(), later = false, updating = false
+    let observers = Observers()
+    var cursors: [NSRange] = [], waiting = IndexSet(), later = false, updating = false
     /// Whether to scroll to the cursor once the mouse is up.
     var reveals = false
     static let limit = 200_000, longLine = 8000
@@ -19,15 +20,9 @@ final class LiveMarkdown {
     var turns: (version: Int, all: [(at: Int, sides: [HTMLSide])]) = (-1, [])
     init(_ e: EditorView) {
         editor = e
-        observers.append(
-            NotificationCenter.default.addObserver(forName: LivePictures.changed, object: nil, queue: nil) {
-                [weak self] _ in self?.arrived()
-            })
+        observers.on(LivePictures.changed) { [weak self] _ in self?.arrived() }
     }
-    deinit {
-        observers.forEach(NotificationCenter.default.removeObserver)
-        DispatchQueue.main.async { LivePictures.shared.editorClosed() }
-    }
+    deinit { DispatchQueue.main.async { LivePictures.shared.editorClosed() } }
     var doc: Document { editor.document }
     var view: CodeTextView { editor.textView }
     var isWanted: Bool { doc.isLive && editor.isMarkdown }
@@ -149,8 +144,8 @@ final class LiveMarkdown {
         if r.length == 0 { r.location = min(r.location, doc.storage.length) }
         // Of a very long paragraph only a part is worth looking at.
         func full(_ x: NSRange) -> NSRange {
-            let a = doc.lines.full(doc.lines.line(at: x.location))
-            let b = doc.lines.full(doc.lines.line(at: max(x.location, x.upperBound - 1)))
+            let a = doc.lines.full(at: x.location)
+            let b = doc.lines.full(at: max(x.location, x.upperBound - 1))
             let from = a.length > Self.longLine ? x.location : a.location
             let to = b.length > Self.longLine ? x.upperBound : b.upperBound
             return .init(location: from, length: max(0, to - from))
@@ -165,8 +160,7 @@ final class LiveMarkdown {
         cursors.contains { $0.location >= r.location && $0.location <= r.upperBound }
     }
     private func lines(_ r: NSRange) -> NSRange {
-        doc.lines.content(
-            doc.lines.line(at: r.location)...doc.lines.line(at: max(r.location, r.upperBound - 1)), in: doc.text)
+        doc.lines.content(doc.lines.lines(of: r), in: doc.text)
     }
 
     /// What was brought up to date since the last edit, so that scrolling through a long paragraph doesn't parse it again.
@@ -190,9 +184,8 @@ final class LiveMarkdown {
         let split = splits(text)
         func whole(_ r: NSRange) -> NSRange {
             var r = r
-            for s in split where NSIntersectionRange(s.range, r).length > 0 { r = r.union(lines(s.range)) }
-            for f in folds where NSIntersectionRange(f.body, r).length > 0 || NSIntersectionRange(f.head, r).length > 0
-            {
+            for s in split where s.range.meets(r) { r = r.union(lines(s.range)) }
+            for f in folds where f.body.meets(r) || f.head.meets(r) {
                 r = r.union(lines(f.head.union(f.body)))
             }
             return r
@@ -201,29 +194,26 @@ final class LiveMarkdown {
         var (found, boxes) = tree.live(in: r, text, doc.lines)
         // Nothing may be cut in two.
         for _ in 0..<3 {
-            let all = found.reduce(r) { NSIntersectionRange($1.range, r).length > 0 ? $0.union($1.range) : $0 }
+            let all = found.reduce(r) { $1.range.meets(r) ? $0.union($1.range) : $0 }
             let wide = whole(NSIntersectionRange(all, .init(location: 0, length: text.length)))
             if wide == r { break }
             r = widen(wide)
             (found, boxes) = tree.live(in: r, text, doc.lines)
         }
-        var maths = formulas().filter { NSIntersectionRange($0.range, r).length > 0 }
-        for s in split where NSIntersectionRange(s.range, r).length > 0 && !touches(lines(s.range)) {
+        var maths = formulas().filter { $0.range.meets(r) }
+        for s in split where s.range.meets(r) && !touches(lines(s.range)) {
             // The table draws everything that is in it.
-            let all = doc.lines.line(at: s.range.location)...doc.lines.line(at: s.range.upperBound - 1)
-            found.removeAll { NSIntersectionRange($0.range, s.range).length > 0 }
+            let all = doc.lines.lines(of: s.range)
+            found.removeAll { $0.range.meets(s.range) }
             boxes.removeAll { all.contains($0.lines.lowerBound) && all.contains($0.lines.upperBound) }
-            maths.removeAll { NSIntersectionRange($0.range, s.range).length > 0 }
+            maths.removeAll { $0.range.meets(s.range) }
             found.append(.init(kind: .source, range: s.range))
             found.append(.init(kind: .html, range: s.range))
         }
         // What looks like Markdown inside a formula belongs to the formula.
         let items = found.filter { i in
-            NSIntersectionRange(i.range, r).length > 0
-                && !maths.contains {
-                    NSIntersectionRange($0.range, i.range).length > 0
-                        && NSIntersectionRange($0.range, i.range) != $0.range
-                }
+            i.range.meets(r)
+                && !maths.contains { $0.range.meets(i.range) && NSIntersectionRange($0.range, i.range) != $0.range }
         }
         style(items, maths, r)
         let placed = Boxes(boxes, doc.lines, in: r)
@@ -244,6 +234,7 @@ final class LiveMarkdown {
                     }
                 ))
         }
+        func hide(_ x: NSRange) { add(x, "hidden") { LiveMark("hidden") } }
         let size = Settings.fontSize
         let view = view
         for f in folds where !touches(lines(f.head)) { add(f.body, "folded") { LiveMark("folded") } }
@@ -279,8 +270,8 @@ final class LiveMarkdown {
         }
         let images = items.filter { if case .image = $0.kind { true } else { false } }.map(\.range)
         for m in maths
-        where !images.contains(where: { NSIntersectionRange($0, m.range).length > 0 })
-            && !tables.contains(where: { NSIntersectionRange($0, lines(m.range)).length > 0 })
+        where !images.contains(where: { $0.meets(m.range) })
+            && !tables.contains(where: { $0.meets(lines(m.range)) })
         {
             let line = lines(m.range)
             let alone =
@@ -295,9 +286,8 @@ final class LiveMarkdown {
             guard let p = MathPictures.shared.picture(key) else { continue }
             let name = "math \(key.hashValue)"
             if alone {
-                add(m.range, name + " block", wide: true) {
-                    LiveBlock(name + " block", p.image, p.size, caption: nil, in: view)
-                }
+                let name = name + " block"
+                add(m.range, name, wide: true) { LiveBlock(name, p.image, p.size, caption: nil, in: view) }
             } else {
                 add(m.range, name) { LiveMath(name, p.display(m.display)) }
             }
@@ -306,11 +296,7 @@ final class LiveMarkdown {
             if case .image(let to, let alt) = i.kind, !i.table {
                 let whole = i.alone ?? i.range
                 if touches(lines(whole)) { continue }
-                guard let u = address(to) else { continue }
-                guard let p = LivePictures.shared.picture(u, for: self) else {
-                    waiting.insert(integersIn: Range(whole)!)
-                    continue
-                }
+                guard let p = picture(to, for: whole) else { continue }
                 if i.alone != nil {
                     let c = text.substring(with: alt)
                     let key = "picture \(ObjectIdentifier(p).hashValue) \(c) \(dark)"
@@ -339,7 +325,7 @@ final class LiveMarkdown {
                     add(i.range, key, wide: true) { LiveBlock(key, p.image, p.size, caption: nil, in: view) }
                     continue
                 }
-                for h in [open, close].compactMap(\.self) { add(h, "hidden") { LiveMark("hidden") } }
+                [open, close].compactMap(\.self).forEach(hide)
             case .html where !touches(lines(i.range)):
                 let around = sides(at: i.range.location, text)
                 guard let page = read(i.range, text, in: around), !page.isComment else {
@@ -347,7 +333,7 @@ final class LiveMarkdown {
                 }
                 let parts = html(page, at: i.range)
                 if parts.all.isEmpty {
-                    add(i.range, "hidden") { LiveMark("hidden") }
+                    hide(i.range)
                 } else {
                     let key =
                         "html \(around.last?.side.rawValue ?? 0) \(text.substring(with: i.range)) \(parts.key) \(dark) \(size)"
@@ -356,13 +342,9 @@ final class LiveMarkdown {
             case .lineBreak where !touches(i.range):
                 let rest = NSRange(location: i.range.upperBound, length: lines(i.range).upperBound - i.range.upperBound)
                 let ends = !text.substring(with: rest).allSatisfy(\.isWhitespace)
-                add(i.range, ends ? "break" : "hidden") { ends ? LiveBreak("break") : LiveMark("hidden") }
+                if ends { add(i.range, "break") { LiveBreak("break") } } else { hide(i.range) }
             case .picture(let p) where !touches(i.range):
-                guard let u = address(p.source) else { continue }
-                guard let image = LivePictures.shared.picture(u, for: self) else {
-                    waiting.insert(integersIn: Range(i.range)!)
-                    continue
-                }
+                guard let image = picture(p.source, for: i.range) else { continue }
                 let s = sized(p, image)
                 let key = "picture \(ObjectIdentifier(image).hashValue) \(s)"
                 add(i.range, key, wide: true) { LivePicture(key, image, size: s, in: view) }
@@ -386,7 +368,7 @@ final class LiveMarkdown {
             if case .heading = i.kind { reach = lines(i.range) }
             if !touches(reach) {
                 let isKey = if case .key = i.kind { true } else { false }
-                for h in i.hidden { add(h, isKey ? "gap" : "hidden") { isKey ? LiveGap("gap") : LiveMark("hidden") } }
+                for h in i.hidden { if isKey { add(h, "gap") { LiveGap("gap") } } else { hide(h) } }
             }
         }
         place(placed, items, maths.filter(\.display).map(\.range), r) { x, key, make in add(x, key, make) }
@@ -399,7 +381,7 @@ final class LiveMarkdown {
     }
     /// The first very long paragraph that reaches into a range and isn't up to date.
     private func longLine(in r: NSRange) -> NSRange? {
-        for n in doc.lines.line(at: r.location)...doc.lines.line(at: max(r.location, r.upperBound - 1)) {
+        for n in doc.lines.lines(of: r) {
             let l = doc.lines.full(n)
             if l.length > Self.longLine, l.upperBound <= Self.limit, !fresh.ranges.contains(integersIn: Range(l)!) {
                 return l
@@ -448,13 +430,12 @@ final class LiveMarkdown {
         var old: [NSRange: String] = [:]
         for a in here { if let m = a.attachment as? LiveMark { old[a.range] = m.key } }
         let new = want.filter { w in
-            NSIntersectionRange(w.range, r).length > 0
-                && !folds.contains { NSIntersectionRange($0, w.range).length > 0 }
+            w.range.meets(r) && !folds.contains { $0.meets(w.range) }
         }
         let keep = Dictionary(new.map { ($0.range, $0.key) }) { a, _ in a }
         var changed = false
         for a in here
-        where a.attachment is LiveMark && NSIntersectionRange(a.range, r).length > 0 && keep[a.range] != old[a.range] {
+        where a.attachment is LiveMark && a.range.meets(r) && keep[a.range] != old[a.range] {
             all.remove(atOffset: a.range.location)
             changed = true
         }
@@ -516,19 +497,12 @@ final class LiveMarkdown {
             case .raised: each(i.range) { flags[$0] |= 32 }
             case .lowered: each(i.range) { flags[$0] |= 64 }
             case .link:
-                if i.hidden.count == 2 {
-                    each(.init(location: i.hidden[0].upperBound, length: i.hidden[1].location - i.hidden[0].upperBound))
-                    { flags[$0] |= 8 }
-                }
+                if let x = i.inside { each(x) { flags[$0] |= 8 } }
             default: break
             }
         }
         // The key itself, without its tags.
-        for i in items where i.hidden.count == 2 {
-            guard case .key = i.kind else { continue }
-            let a = i.hidden[0].upperBound
-            each(.init(location: a, length: i.hidden[1].location - a)) { flags[$0] |= 128 }
-        }
+        for i in items { if case .key = i.kind, let x = i.inside { each(x) { flags[$0] |= 128 } } }
         for m in maths { each(m.range) { flags[$0] = 16 } }
         changes = []
         var a = 0
@@ -593,7 +567,7 @@ final class LiveMarkdown {
         static let code: CGFloat = 10
         init(_ all: [Syntax.LiveBox], _ lines: LineIndex, in r: NSRange) {
             guard !all.isEmpty else { return }
-            let seen = lines.line(at: r.location)...lines.line(at: max(r.location, r.upperBound - 1))
+            let seen = lines.lines(of: r)
             for b in all where b.lines.overlaps(seen) {
                 for l in b.lines.clamped(to: seen) { by[l, default: []].append(b) }
             }
@@ -640,14 +614,14 @@ final class LiveMarkdown {
         _ placed: Boxes, _ items: [Syntax.Live], _ maths: [NSRange], _ r: NSRange,
         _ add: (NSRange, String, @escaping () -> LiveMark) -> Void
     ) {
+        func hide(_ x: NSRange) { add(x, "hidden") { LiveMark("hidden") } }
         let text = doc.text
         let size = Settings.fontSize
         var starts: [Int: NSRange] = [:]
         /// Lines that start at the left whatever is around them: source, and what already fills the width.
         var fixed = IndexSet()
         func fix(_ x: NSRange) {
-            fixed.insert(
-                integersIn: doc.lines.line(at: x.location)...doc.lines.line(at: max(x.location, x.upperBound - 1)))
+            fixed.insert(integersIn: doc.lines.lines(of: x))
         }
         maths.forEach(fix)
         /// Parts of lines with another colour than the rest.
@@ -666,8 +640,7 @@ final class LiveMarkdown {
         }
         changes = []
         var tones: [(NSRange, LiveTone?)] = []
-        let last = doc.lines.line(at: max(r.location, r.upperBound - 1))
-        for line in doc.lines.line(at: r.location)...last {
+        for line in doc.lines.lines(of: r) {
             let full = doc.lines.full(line)
             let part = NSIntersectionRange(full, r)
             guard part.length > 0 else { continue }
@@ -708,7 +681,7 @@ final class LiveMarkdown {
                     let n = blank(3)
                     if n < stop, text.character(at: n) == 62 {
                         let to = n + 1 < stop && text.character(at: n + 1) == 32 ? n + 2 : n + 1
-                        if !isHere { add(.init(location: at, length: to - at), "hidden") { LiveMark("hidden") } }
+                        if !isHere { hide(.init(location: at, length: to - at)) }
                         at = to
                     }
                     guard let callout, doc.lines.line(at: callout.mark.location) == line else { continue }
@@ -720,7 +693,7 @@ final class LiveMarkdown {
                             LiveText(key, callout.name.capitalized, Self.font(size, bold: true), callout.look.colour)
                         }
                     } else {
-                        add(callout.mark, "hidden") { LiveMark("hidden") }
+                        hide(callout.mark)
                     }
                 case .item(let i):
                     let room = placed.room(i)

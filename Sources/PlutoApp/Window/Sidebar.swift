@@ -253,7 +253,7 @@ final class SidebarVC: NSViewController, NSOutlineViewDataSource, NSOutlineViewD
     func outlineViewItemDidExpand(_ n: Notification) { if !errors.isEmpty { refreshRows() } }
     func outlineViewItemDidCollapse(_ n: Notification) { if !errors.isEmpty { refreshRows() } }
     private func fillCell(_ cell: TreeCell, _ n: Node) {
-        cell.subviews.forEach { $0.removeFromSuperview() }
+        cell.removeSubviews()
         cell.markers = []
         let icon =
             n.isFolder
@@ -278,7 +278,7 @@ final class SidebarVC: NSViewController, NSOutlineViewDataSource, NSOutlineViewD
             cell.markers.append((m, c))
         }
         // A folder shows it only while closed, so the file itself can be found.
-        if errors.contains(p) || (n.isFolder && !outline.isItemExpanded(n) && errors.contains { $0.hasPrefix(p + "/") })
+        if errors.contains(p) || (n.isFolder && !outline.isItemExpanded(n) && errors.contains { $0.isBelow(p) })
         {
             let m = symbol("xmark.circle.fill", size: 10, color: .systemRed)
             m.toolTip = "Has errors"
@@ -352,7 +352,7 @@ final class SidebarVC: NSViewController, NSOutlineViewDataSource, NSOutlineViewD
         let base = u.deletingPathExtension().lastPathComponent
         var n = 2
         var v = u
-        while FileManager.default.fileExists(atPath: v.path) {
+        while v.exists {
             v = u.deletingLastPathComponent().appending(path: "\(base) \(n)" + (ext.isEmpty ? "" : "." + ext))
             n += 1
         }
@@ -449,7 +449,7 @@ final class SidebarVC: NSViewController, NSOutlineViewDataSource, NSOutlineViewD
         }
         let to = folder.appending(path: last, directoryHint: .notDirectory)
         // Checked first, so that no folders are made for nothing.
-        guard !to.path.hasPrefix(n.url.path + "/") else { throw wrong }
+        guard !to.path.isBelow(n.url.path) else { throw wrong }
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         if isInto, isNew {
             try fm.removeItem(at: n.url)
@@ -502,13 +502,11 @@ final class SidebarVC: NSViewController, NSOutlineViewDataSource, NSOutlineViewD
     }
     func outlineView(_ o: NSOutlineView, acceptDrop s: NSDraggingInfo, item i: Any?, childIndex: Int) -> Bool {
         let n = (i as? Node) ?? root
-        let urls =
-            s.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-            as? [URL] ?? []
+        let urls = s.draggingPasteboard.files
         let inside = s.draggingSource as? NSOutlineView === outline
         for u in urls {
             let to = n.url.appending(path: u.lastPathComponent)
-            if u.deletingLastPathComponent().path == n.url.path || n.url.path.hasPrefix(u.path + "/")
+            if u.deletingLastPathComponent().path == n.url.path || n.url.path.isBelow(u.path)
                 || n.url.path == u.path
             {
                 continue

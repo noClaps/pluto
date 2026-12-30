@@ -4,12 +4,7 @@ import CodeEditTextView
 extension ProjectWindow {
     // MARK: Following the disk
     func rescan() {
-        guard let root else { return }
-        if scanning {
-            scanAgain = true
-            return
-        }
-        scanning = true
+        guard let root, scans.begin() else { return }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let start = Date()
             let f = Core.Files(root: root)
@@ -20,25 +15,12 @@ extension ProjectWindow {
                 files = f
                 WarmUp.prepare(kinds)
                 sidebar?.update(notIgnored: all, at: start)
-                // Builds write constantly, so there is a pause between scans.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                    guard let self else { return }
-                    scanning = false
-                    if scanAgain {
-                        scanAgain = false
-                        rescan()
-                    }
-                }
+                scans.ended { [weak self] in self?.rescan() }
             }
         }
     }
     func refreshGit() {
-        guard let root else { return }
-        if gitBusy {
-            gitAgain = true
-            return
-        }
-        gitBusy = true
+        guard let root, gitChecks.begin() else { return }
         let git = Git(trusted: intelligence?.trusted == true)
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let s = git?.status(root)
@@ -48,20 +30,13 @@ extension ProjectWindow {
                 watchGit(s?.folders ?? [])
                 sidebar?.update(git: s)
                 refreshStatus()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                    guard let self else { return }
-                    gitBusy = false
-                    if gitAgain {
-                        gitAgain = false
-                        refreshGit()
-                    }
-                }
+                gitChecks.ended { [weak self] in self?.refreshGit() }
             }
         }
     }
     /// A worktree, or a folder inside a repository, has its commits recorded outside the project.
     private func watchGit(_ all: [String]) {
-        let out = Set(all.filter { !$0.hasPrefix(root!.path + "/") })
+        let out = Set(all.filter { !$0.isBelow(root!.path) })
         guard out != gitWatcher?.folders ?? [] else { return }
         gitWatcher?.watcher.stop()
         gitWatcher =
@@ -77,13 +52,13 @@ extension ProjectWindow {
                 }
             )
     }
-    private func committed() { allPanes.flatMap(\.tabs).forEach { $0.editor?.loadBase() } }
+    private func committed() { allTabs.forEach { $0.editor?.loadBase() } }
     func diskChanged(_ raw: [String]) {
         guard let root else { return }
         // macOS reports /private/tmp for what everything else calls /tmp.
         let paths = raw.map { $0.hasPrefix("/private" + root.path) ? String($0.dropFirst(8)) : $0 }
         let git = root.path + "/.git"
-        let outside = paths.filter { $0 != git && !$0.hasPrefix(git + "/") }
+        let outside = paths.filter { $0 != git && !$0.isBelow(git) }
         if outside.count < paths.count, paths.contains(where: { $0.hasPrefix(git) && !$0.hasSuffix(".lock") }) {
             committed()
         }
@@ -104,7 +79,7 @@ extension ProjectWindow {
     func moved(_ from: URL, to: URL) {
         let all = Set([from.resolvingSymlinksInPath().path, from.standardizedFileURL.path])
         func new(_ u: URL) -> URL? {
-            all.first { u.path == $0 || u.path.hasPrefix($0 + "/") }.map {
+            all.first { u.path == $0 || u.path.isBelow($0) }.map {
                 URL(filePath: to.path + u.path.dropFirst($0.count))
             }
         }
@@ -143,7 +118,7 @@ extension ProjectWindow {
         }
         i.format(d) { [weak self] _ in do { try d.autosave() } catch { self?.report(error) } }
     }
-    func autosaveAll() { allPanes.flatMap(\.tabs).forEach(autosave) }
+    func autosaveAll() { allTabs.forEach(autosave) }
     /// Makes sure nothing unsaved is lost when `t` closes. False means stay open.
     func settle(_ t: Tab) -> Bool {
         if let d = t.document { return settle(d) }

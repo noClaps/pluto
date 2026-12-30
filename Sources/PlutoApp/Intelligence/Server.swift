@@ -133,6 +133,10 @@ final class Server: @unchecked Sendable {
         let message = JSON.data(m)
         lock.withLock { process?.send(message) }
     }
+    /// Whether completion is asked for when this is typed.
+    func isTrigger(_ s: String) -> Bool {
+        capabilities.completionProvider.triggerCharacters.strings.contains(s)
+    }
     func notify(_ method: String, _ params: [String: Any]) { send(["method": method, "params": params]) }
     /// `read` runs away from the main thread. Both get nil when the server fails or goes.
     @discardableResult func ask<T>(
@@ -142,14 +146,16 @@ final class Server: @unchecked Sendable {
             DispatchQueue.main.async { then(nil) }
             return -1
         }
+        return request(method, params) { j in
+            let v = j.flatMap(read)
+            DispatchQueue.main.async { then(v) }
+        }
+    }
+    /// `then` runs where the answer arrives.
+    private func request(_ method: String, _ params: [String: Any], then: @escaping (JSON?) -> Void) -> Int {
         next += 1
         let id = next
-        lock.withLock {
-            waiting[id] = { j in
-                let v = j.flatMap(read)
-                DispatchQueue.main.async { then(v) }
-            }
-        }
+        lock.withLock { waiting[id] = then }
         send(["id": id, "method": method, "params": params])
         return id
     }
@@ -196,15 +202,10 @@ final class Server: @unchecked Sendable {
         guard phase == .ready, Date() > waitedInVain + 10 else { return nil }
         let done = DispatchSemaphore(value: 0)
         var answer: JSON?
-        next += 1
-        let id = next
-        lock.withLock {
-            waiting[id] = {
-                answer = $0
-                done.signal()
-            }
+        let id = request(method, params) {
+            answer = $0
+            done.signal()
         }
-        send(["id": id, "method": method, "params": params])
         if done.wait(timeout: .now() + seconds) == .timedOut {
             waitedInVain = Date()
             cancel(id)
@@ -391,7 +392,6 @@ final class Server: @unchecked Sendable {
             flush()
             server.notify("textDocument/didSave", ["textDocument": ["uri": url.uri], "text": d.text as String])
         }
-        func documentMarksDidChange(_ d: Document) {}
     }
     func follow(_ d: Document) {
         let id = ObjectIdentifier(d)

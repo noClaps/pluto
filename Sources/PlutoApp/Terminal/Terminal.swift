@@ -5,7 +5,8 @@ import libghostty
 final class Ghostty {
     static let shared = Ghostty()
     private(set) var app: ghostty_app_t!
-    private var config: ghostty_config_t!, written = "", observer: Any?
+    private var config: ghostty_config_t!, written = ""
+    private let observers = Observers()
     fileprivate let all = NSHashTable<TerminalView>.weakObjects()
     private static let arguments: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?> = {
         let a = UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>.allocate(capacity: 1)
@@ -97,9 +98,7 @@ final class Ghostty {
             })
         app = ghostty_app_new(&r, config)
         ghostty_app_set_focus(app, true)
-        observer = NotificationCenter.default.addObserver(forName: Settings.fontChanged, object: nil, queue: .main) {
-            [weak self] _ in self?.refresh()
-        }
+        observers.on(Settings.fontChanged, queue: .main) { [weak self] _ in self?.refresh() }
     }
 
     /// Copies what an action carries before its memory goes. Nil when Pluto does not use it.
@@ -203,7 +202,8 @@ final class TerminalView: NSView, NSTextInputClient {
     private(set) var name = Ghostty.shell
     var onChange: () -> Void = {}, onEnd: () -> Void = {}, onFocus: () -> Void = {},
         onLink: (URL, (Int, Int)?) -> Void = { _, _ in }
-    private var title = "", marked = "", typed: [String]?, observers: [Any] = [], settled = false
+    private var title = "", marked = "", typed: [String]?, settled = false
+    private let observers = Observers()
     private let bar = NSScroller(frame: .init(x: 0, y: 0, width: 16, height: 100))
     private var barTimer: Timer?, rows = (total: 0, offset: 0, shown: 0)
     var shape = GHOSTTY_MOUSE_SHAPE_TEXT {
@@ -245,10 +245,7 @@ final class TerminalView: NSView, NSTextInputClient {
                 owner: self))
     }
     required init?(coder: NSCoder) { fatalError() }
-    deinit {
-        close()
-        observers.forEach(NotificationCenter.default.removeObserver)
-    }
+    deinit { close() }
     /// Ends the shell and whatever runs in it.
     func close() {
         barTimer?.invalidate()
@@ -318,8 +315,7 @@ final class TerminalView: NSView, NSTextInputClient {
     }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        observers.forEach(NotificationCenter.default.removeObserver)
-        observers = []
+        observers.clear()
         see()
         guard let window else { return }
         resize()
@@ -336,10 +332,7 @@ final class TerminalView: NSView, NSTextInputClient {
                 }
             ),
         ] as [(Notification.Name, (TerminalView) -> Void)] {
-            observers.append(
-                NotificationCenter.default.addObserver(forName: n, object: window, queue: nil) { [weak self] _ in
-                    self.map(f)
-                })
+            observers.on(n, from: window) { [weak self] _ in self.map(f) }
         }
     }
     private func showScreen() {
@@ -490,7 +483,7 @@ final class TerminalView: NSView, NSTextInputClient {
                 let u =
                     n.hasPrefix("/") || n.hasPrefix("~")
                     ? URL(filePath: (n as NSString).expandingTildeInPath) : folder.appending(path: n)
-                if FileManager.default.fileExists(atPath: u.path) { return (u.standardizedFileURL, at) }
+                if u.exists { return (u.standardizedFileURL, at) }
             }
             guard let space = s.lastIndex(of: " ") else { return nil }
             s = String(s[..<space])
@@ -508,11 +501,8 @@ final class TerminalView: NSView, NSTextInputClient {
     override func selectAll(_ s: Any?) { run("select_all") }
     /// Text, or the quoted paths of files.
     static func pasteText(_ p: NSPasteboard) -> String? {
-        if let u = p.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
-            !u.isEmpty
-        {
-            return u.map { quote($0.path) }.joined(separator: " ")
-        }
+        let u = p.files
+        if !u.isEmpty { return u.map { quote($0.path) }.joined(separator: " ") }
         return p.string(forType: .string).flatMap { $0.isEmpty ? nil : $0 }
     }
     static func quote(_ s: String) -> String {
@@ -736,14 +726,7 @@ final class TerminalPanel: FillView {
         expandButton.symbolConfiguration = .init(pointSize: 11, weight: .regular)
         expandButton.imagePosition = .imageOnly
         showExpanded()
-        for v in [strip, body] as [NSView] {
-            v.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(v)
-            NSLayoutConstraint.activate([
-                v.leadingAnchor.constraint(equalTo: leadingAnchor),
-                v.trailingAnchor.constraint(equalTo: trailingAnchor),
-            ])
-        }
+        addWide([strip, body])
         let low = body.bottomAnchor.constraint(equalTo: bottomAnchor)
         low.priority = .init(700)
         NSLayoutConstraint.activate([
@@ -766,7 +749,7 @@ final class TerminalPanel: FillView {
     func select(_ i: Int) {
         guard all.indices.contains(i) else { return }
         if i != active || all[i].superview == nil {
-            body.subviews.forEach { $0.removeFromSuperview() }
+            body.removeSubviews()
             active = i
             body.fill(all[i])
         }
@@ -812,8 +795,7 @@ final class TerminalPanel: FillView {
         a.addButton(withTitle: "Cancel")
         return a.runModal() == .alertFirstButtonReturn
     }
-    private func refresh() { strip.show(all.map { .init(name: $0.name, icon: Self.icon) }, active: active) }
-    private static let icon = image("terminal").withSymbolConfiguration(.init(pointSize: 11, weight: .regular))!
+    private func refresh() { strip.show(all.map { .init(name: $0.name, icon: Tab.icon("terminal")) }, active: active) }
     override func viewDidHide() {
         super.viewDidHide()
         timer?.invalidate()

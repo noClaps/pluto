@@ -204,7 +204,7 @@ enum MathScan {
         return lines.enumerated().map { n, line in
             var line = line
             for _ in 0..<(n == 0 ? 0 : depth) {
-                let t = line.drop { $0 == " " || $0 == "\t" }
+                let t = line.drop(while: \.isBlank)
                 guard t.first == ">" else { break }
                 line = t.dropFirst()
                 if line.first == " " { line = line.dropFirst() }

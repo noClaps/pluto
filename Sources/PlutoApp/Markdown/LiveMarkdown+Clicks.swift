@@ -34,7 +34,7 @@ extension LiveMarkdown {
             if closed.contains(at), let f = all.first(where: { $0.head == m.range }),
                 cursors.contains(where: { $0.location > f.body.location && $0.location < f.body.upperBound })
             {
-                view.selectionManager.setSelectedRange(.init(location: f.body.upperBound, length: 0))
+                view.moveCursor(to: f.body.upperBound)
             }
             update(all.reduce(m.range) { $1.head == m.range ? $0.union($1.body) : $0 })
             return true
@@ -45,7 +45,7 @@ extension LiveMarkdown {
     func formula(at p: NSPoint) -> Int? {
         guard let m = mark(at: p), m.mark.key.hasPrefix("math ") else { return nil }
         let text = doc.text
-        let all = (doc.lines.line(at: m.range.location)...doc.lines.line(at: m.range.upperBound - 1))
+        let all = doc.lines.lines(of: m.range)
         var rows = all.compactMap { l -> (tex: String, end: Int)? in
             let r = NSIntersectionRange(doc.lines.content(l, in: text), m.range)
             var s = Substring(text.substring(with: r))
@@ -74,7 +74,7 @@ extension LiveMarkdown {
     }
     /// Puts the cursor there. The source can be taller than the picture was, so the cursor may have to be scrolled to.
     func edit(at o: Int) {
-        view.selectionManager.setSelectedRange(.init(location: o, length: 0))
+        view.moveCursor(to: o)
         if later { reveals = true } else { view.scrollSelectionToVisible() }
     }
     /// Where details that were just opened reach to.
@@ -94,7 +94,7 @@ extension LiveMarkdown {
         guard isWanted, let t = doc.tree else { return nil }
         let notes = t.notes(doc.text, exact: true)
         guard !notes.texts.isEmpty else { return nil }
-        for i in t.live(in: doc.lines.full(doc.lines.line(at: min(o, doc.storage.length))), doc.text, doc.lines).items {
+        for i in t.live(in: doc.lines.full(at: min(o, doc.storage.length)), doc.text, doc.lines).items {
             if case .note(let l, let isText) = i.kind, o >= i.range.location, o < i.range.upperBound {
                 return isText ? notes.mentions[l] : notes.texts[l]
             }

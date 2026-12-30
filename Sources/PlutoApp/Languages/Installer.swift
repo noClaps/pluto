@@ -160,7 +160,7 @@ struct Installer {
             folder.appending(path: $0.folder).isFolder ? $0 : nil
         }
         let new = folder.appending(path: "new-\(ProcessInfo.processInfo.processIdentifier)")
-        if fm.fileExists(atPath: new.path) { try fm.removeItem(at: new) }
+        if new.exists { try fm.removeItem(at: new) }
         defer { try? fm.removeItem(at: new) }
         /// False if this version is there already.
         func begin(_ version: String) throws -> Bool {
@@ -214,7 +214,7 @@ struct Installer {
         }
         let name = "v-" + String(version.map { $0.utf8.allSatisfy { $0.isLetterOrDigit || ".-_".utf8.contains($0) } ? $0 : "-" })
         let to = folder.appending(path: name)
-        if fm.fileExists(atPath: to.path) { try fm.removeItem(at: to) }
+        if to.exists { try fm.removeItem(at: to) }
         try fm.moveItem(at: new, to: to)
         // Swapped in as a whole, so that there is always a version in use.
         try JSONEncoder().encode(Installed(version: version, folder: name)).write(to: record, options: .atomic)
@@ -228,9 +228,7 @@ struct Installer {
         }
     }
     static func matches(_ pattern: String, _ name: String) -> Bool {
-        guard let star = pattern.firstIndex(of: "*") else { return pattern == name }
-        let (a, b) = (pattern[..<star], pattern[pattern.index(after: star)...])
-        return name.count >= a.count + b.count && name.hasPrefix(a) && name.hasSuffix(b)
+        Language.matches(pattern[...], name[...])
     }
     private func download(_ a: Release.Asset, to: URL) throws {
         guard let d = a.digest, d.hasPrefix("sha256:") else {

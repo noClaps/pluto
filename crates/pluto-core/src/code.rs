@@ -232,8 +232,10 @@ fn defines(name: Node) -> Option<Kind> {
             | "for_in_statement"
             | "for_statement"
             | "catch_clause"
-            | "preproc_def" => Kind::Variable,
-            "formal_parameters" | "closure_parameters" | "lambda_parameter" => Kind::Variable,
+            | "preproc_def"
+            | "formal_parameters"
+            | "closure_parameters"
+            | "lambda_parameter" => Kind::Variable,
             "declaration" | "field_declaration" => {
                 if function {
                     Kind::Function

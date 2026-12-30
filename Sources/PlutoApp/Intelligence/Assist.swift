@@ -22,9 +22,9 @@ final class Assist: NSObject, NSTextFieldDelegate {
     var window: NSWindow? { editor.window }
     private var text: CodeTextView { editor.textView }
     private var ns: NSString { editor.document.text }
-    private var ranges: [NSRange] { text.selectionManager.textSelections.map(\.range) }
-    private var intelligence: Intelligence? { (window?.delegate as? ProjectWindow)?.intelligence }
-    private var project: URL? { (window?.delegate as? ProjectWindow)?.root }
+    private var ranges: [NSRange] { text.ranges }
+    private var intelligence: Intelligence? { editor.projectWindow?.intelligence }
+    private var project: URL? { editor.projectWindow?.root }
     /// A character's place on screen.
     func rect(_ o: Int) -> NSRect {
         text.layoutSubtreeIfNeeded()
@@ -193,7 +193,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
             if !sessions.isEmpty {
                 sessions.removeLast()
                 let r = ranges[0]
-                text.selectionManager.setSelectedRange(.init(location: r.upperBound, length: 0))
+                text.moveCursor(to: r.upperBound)
                 return true
             }
             return false
@@ -257,7 +257,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
         if word, editor.document.tree?.isText(at: editor.cursor) ?? false, !["json", "jsonc"].contains(language ?? "") {
             if !completion.isOpen { return }
         }
-        if word || server?.capabilities.completionProvider.triggerCharacters.strings.contains(s) ?? false
+        if word || server?.isTrigger(s) ?? false
             || Emmet.languages.contains(language ?? "") && ".#>+*]})!".contains(s)
         {
             complete(trigger: word ? nil : s)
@@ -273,7 +273,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
     private func pathHere() -> TypedPath? {
         guard ranges.allSatisfy(\.isEmpty) else { return nil }
         let at = editor.cursor
-        let a = max(editor.document.lines.start(editor.document.lines.line(at: at)), at - 500)
+        let a = max(editor.document.lines.start(at: at), at - 500)
         let p = TypedPath(endOf: ns.substring(with: .init(location: a, length: at - a)))
         return p == nil || mathHere() != nil ? nil : p
     }
@@ -302,12 +302,10 @@ final class Assist: NSObject, NSTextFieldDelegate {
         }
         guard let i = intelligence, let (d, o) = i.place(editor), let s = i.server(d, "completionProvider"),
             // Servers that know paths want to be asked at a slash. Others would list every name they have.
-            path == nil || s.capabilities.completionProvider.triggerCharacters.strings.contains("/"),
+            path == nil || s.isTrigger("/"),
             // Prose is left alone, except for a name that follows something like Typst's # or a link's [.
             !prose || trigger != nil || asked || language == "latex"
-                || (before > 0
-                    && s.capabilities.completionProvider.triggerCharacters.strings.contains(
-                        ns.substring(with: .init(location: before - 1, length: 1))))
+                || (before > 0 && s.isTrigger(ns.substring(with: .init(location: before - 1, length: 1))))
         else {
             if path != nil { return offerFiles() }
             local.isEmpty ? completion.close() : completion.open(local, at: at, incomplete: true)
@@ -315,8 +313,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
         }
         let context: [String: Any] =
             trigger.map { t in
-                s.capabilities.completionProvider.triggerCharacters.strings.contains(t)
-                    ? ["triggerKind": 2, "triggerCharacter": t] : ["triggerKind": 1]
+                s.isTrigger(t) ? ["triggerKind": 2, "triggerCharacter": t] : ["triggerKind": 1]
             } ?? ["triggerKind": completion.isOpen && completion.incomplete ? 3 : 1]
         let places = (d.lines, d.lines.line(at: o))
         let word = at - before
@@ -362,7 +359,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
                 let detail = more.isEmpty ? i.detail.string ?? "" : more
                 return .init(
                     label: label.trimmingCharacters(in: .whitespaces),
-                    detail: detail.split(separator: "\n").first.map(String.init) ?? "", kind: i.kind.int ?? 1,
+                    detail: detail.firstLine, kind: i.kind.int ?? 1,
                     filter: i.filterText.string ?? label.trimmingCharacters(in: .whitespaces),
                     sort: i.sortText.string ?? label,
                     text: e.newText.string ?? i.textEditText.string ?? i.insertText.string ?? label,
@@ -377,7 +374,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
         let d = editor.document
         let m = mathHere()
         let prose = d.language?.prose ?? false
-        let line = d.lines.start(d.lines.line(at: at))
+        let line = d.lines.start(at: at)
         let before = ns.substring(with: .init(location: line, length: at - line))
         let typed = ns.substring(with: .init(location: start, length: at - start))
         var out = ranges.count == 1 ? [Emmet.suggest(d, at: at)].compactMap { $0 } : []
@@ -391,8 +388,8 @@ final class Assist: NSObject, NSTextFieldDelegate {
                 guard k > 0, !prose || n >= 2 else { continue }
                 out.append(
                     .init(
-                        label: p, detail: u.name, kind: 15, filter: p, sort: "", text: u.body, isSnippet: true,
-                        before: k, after: 0, origin: .snippet(u), deprecated: false))
+                        label: p, detail: u.name, kind: 15, filter: p, text: u.body, isSnippet: true, before: k,
+                        origin: .snippet(u)))
             }
         }
         return out
@@ -477,34 +474,33 @@ final class Assist: NSObject, NSTextFieldDelegate {
         }
         // A bracket that was closed by itself just now belongs to what was typed.
         let closed = ns.length == lengthBefore + 2 * rs.count ? 1 : 0
-        func before(_ r: NSRange) -> String {
-            let a = max(
-                editor.document.lines.start(editor.document.lines.line(at: r.location)), m?.range.location ?? 0,
-                r.location - 200)
-            return ns.substring(with: .init(location: min(a, r.location), length: max(0, r.location - a)))
-        }
         for u in all where !u.usesSelection && u.fits(language, m) {
-            guard let f = u.match(before(rs[0])) else { continue }
-            let hits = rs.map { u.match(before($0)) }
+            guard let f = u.match(before(rs[0].location, m)) else { continue }
+            let hits = rs.map { u.match(before($0.location, m)) }
             guard hits.allSatisfy({ $0?.captures == f.captures }) else { continue }
-            var v: [String: String] = [:]
-            for (i, c) in f.captures.enumerated() { v["MATCH_\(i)"] = c }
             return expand(
-                Snippet(u.body), rs.map { .init(location: $0.location - f.length, length: f.length + closed) }, v)
+                Snippet(u.body), rs.map { .init(location: $0.location - f.length, length: f.length + closed) },
+                Self.matched(f.captures))
         }
         return false
+    }
+    /// What a snippet can be triggered by: the line up to a place, but only what is in its formula and not too much.
+    private func before(_ at: Int, _ m: MathRange?) -> String {
+        let a = max(m?.range.location ?? 0, editor.document.lines.start(at: at), at - 200)
+        return ns.substring(with: .init(location: min(a, at), length: max(0, at - a)))
+    }
+    private static func matched(_ captures: [String]) -> [String: String] {
+        .init(uniqueKeysWithValues: captures.enumerated().map { ("MATCH_\($0)", $1) })
     }
     /// Tab after the whole name of a math snippet that waits to be asked.
     private func expandTyped() -> Bool {
         guard let m = mathHere(), ranges.count == 1, ranges[0].isEmpty else { return false }
         let at = ranges[0].location
-        let a = max(m.range.location, editor.document.lines.start(editor.document.lines.line(at: at)), at - 200)
-        let before = ns.substring(with: .init(location: min(a, at), length: max(0, at - a)))
+        let before = before(at, m)
         for u in snippets() where !u.auto && u.place != .anywhere && !u.usesSelection && u.fits(language, m) {
             guard let f = u.match(before) else { continue }
-            var v: [String: String] = [:]
-            for (i, c) in f.captures.enumerated() { v["MATCH_\(i)"] = c }
-            return expand(Snippet(u.body), [.init(location: at - f.length, length: f.length)], v)
+            return expand(
+                Snippet(u.body), [.init(location: at - f.length, length: f.length)], Self.matched(f.captures))
         }
         return false
     }
@@ -519,10 +515,10 @@ final class Assist: NSObject, NSTextFieldDelegate {
         for r in rs.sorted(by: { $0.location < $1.location }) {
             let l = d.lines.line(at: r.location)
             let content = d.lines.content(l, in: ns)
-            let indent = String(ns.substring(with: content).prefix { $0 == " " || $0 == "\t" })
+            let indent = String(ns.substring(with: content).prefix(while: \.isBlank))
             let x = s.expand(
                 { n in extra[n] ?? Self.variable(n, d, r, line: l, content: content, clip) }, indent: indent,
-                newline: text.layoutManager.detectedLineEnding.rawValue, unit: d.indentation.unit)
+                newline: text.newline, unit: d.indentation.unit)
             edits.append((r, x.text))
             stops += x.stops.map {
                 var t = $0
@@ -545,8 +541,8 @@ final class Assist: NSObject, NSTextFieldDelegate {
         completion.open(
             c.choices.enumerated().map {
                 .init(
-                    label: $1, detail: "", kind: 12, filter: $1, sort: String(format: "%03d", $0), text: $1,
-                    isSnippet: false, before: n, after: 0, origin: .choice, deprecated: false)
+                    label: $1, kind: 12, filter: $1, sort: String(format: "%03d", $0), text: $1, before: n,
+                    origin: .choice)
             }, at: editor.cursor, incomplete: false)
     }
     private func step(_ by: Int) -> Bool {
@@ -631,7 +627,9 @@ final class Assist: NSObject, NSTextFieldDelegate {
             return
         }
         var tex = language == "markdown" ? MathScan.tex(ns, m.range) : ns.substring(with: m.range)
-        let open = ns.substring(to: m.range.location) as NSString
+        // Only the end of what is before it matters.
+        let near = min(30, m.range.location)
+        let open = ns.substring(with: .init(location: m.range.location - near, length: near)) as NSString
         let b = open.range(of: "\\begin{", options: .backwards)
         if b.location != NSNotFound, open.length - b.location < 30, open.hasSuffix("}") {
             let e = open.substring(with: .init(location: b.upperBound, length: open.length - b.upperBound - 1))
@@ -681,7 +679,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
         }
         let to = MathScan.out(ns, in: m, at: at)
         guard to != at else { return false }
-        text.selectionManager.setSelectedRange(.init(location: to, length: 0))
+        text.moveCursor(to: to)
         return true
     }
     private func mathReturn(exit: Bool) -> Bool {
@@ -690,13 +688,13 @@ final class Assist: NSObject, NSTextFieldDelegate {
         else { return false }
         let at = ranges[0].location
         if exit {
-            text.selectionManager.setSelectedRange(.init(location: x.end, length: 0))
+            text.moveCursor(to: x.end)
             return true
         }
-        let l = editor.document.lines.content(editor.document.lines.line(at: at), in: ns)
+        let l = editor.document.lines.content(at: at, in: ns)
         let quote = language == "markdown" ? MathScan.quote(ns, at: at) : ""
-        let lead = quote.isEmpty ? String(ns.substring(with: l).prefix { $0 == " " || $0 == "\t" }) : quote
-        let s = " \\\\" + (m.display ? text.layoutManager.detectedLineEnding.rawValue + lead : " ")
+        let lead = quote.isEmpty ? String(ns.substring(with: l).prefix(while: \.isBlank)) : quote
+        let s = " \\\\" + (m.display ? text.newline + lead : " ")
         text.apply(
             [(.init(location: at, length: 0), s)], selections: [(.init(location: at + s.utf16.count, length: 0), nil)])
         return true
@@ -713,7 +711,7 @@ final class Assist: NSObject, NSTextFieldDelegate {
     /// Servers still have help with the call there, but it would cover what is being written for as long as that takes.
     private var isPastCall: Bool {
         let at = editor.cursor
-        let line = editor.document.lines.start(editor.document.lines.line(at: at))
+        let line = editor.document.lines.start(at: at)
         let tree = editor.document.tree
         var closed = 0, types = 0, isInside = false
         for i in stride(from: at - 1, through: max(0, at - 20_000), by: -1) {

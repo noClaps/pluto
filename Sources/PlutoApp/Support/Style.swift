@@ -108,13 +108,6 @@ enum Theme {
 }
 
 extension NSAppearance { var isDark: Bool { bestMatch(from: [.aqua, .darkAqua]) == .darkAqua } }
-extension NSPasteboard {
-    /// Replaces what was copied.
-    func put(_ s: String) {
-        clearContents()
-        setString(s, forType: .string)
-    }
-}
 
 /// Fills with a dynamic colour, so it follows light/dark changes.
 class FillView: NSView {
@@ -186,6 +179,14 @@ func glassButton(_ sym: String, _ name: String, target: AnyObject? = nil, action
     b.heightAnchor.constraint(equalToConstant: Metrics.glassButtonSize).isActive = true
     return b
 }
+/// Rows under each other, from the left.
+func vstack(_ v: [NSView], spacing: CGFloat) -> NSStackView {
+    let s = NSStackView(views: v)
+    s.orientation = .vertical
+    s.alignment = .leading
+    s.spacing = spacing
+    return s
+}
 func hstack(_ v: [NSView], spacing: CGFloat = 6) -> NSStackView {
     let s = NSStackView(views: v)
     s.orientation = .horizontal
@@ -215,6 +216,23 @@ extension NSView {
             v.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -bottom),
             v.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14), end,
         ])
+    }
+    /// Adds views that are as wide as this one. Their heights and what they are under is up to the caller.
+    func addWide(_ views: [NSView]) {
+        for v in views {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(v)
+            NSLayoutConstraint.activate([
+                v.leadingAnchor.constraint(equalTo: leadingAnchor),
+                v.trailingAnchor.constraint(equalTo: trailingAnchor),
+            ])
+        }
+    }
+    /// Asks for `mouseEntered` and `mouseExited`, and whatever else.
+    func trackHover(_ more: NSTrackingArea.Options = []) {
+        trackingAreas.forEach(removeTrackingArea)
+        let all = more.union([.mouseEnteredAndExited, .activeInKeyWindow])
+        addTrackingArea(.init(rect: bounds, options: all, owner: self))
     }
     func fill(_ v: NSView, insets i: NSEdgeInsets = .init()) {
         // Its size is known already, so what depends on it isn't laid out for another one first.
@@ -283,9 +301,15 @@ enum FileIcon {
                 return drawn
             }
         }
-        let i = PlutoApp.image(logo?.symbol ?? symbols[ext] ?? "doc").withSymbolConfiguration(
-            .init(pointSize: side - 4, weight: .regular).applying(.init(paletteColors: [.secondaryLabelColor])))
-        return i ?? NSImage()
+        let symbol = logo?.symbol ?? symbols[ext] ?? "doc"
+        let key = "symbol \(symbol)\(side)"
+        if let hit = cache[key] { return hit }
+        let i =
+            PlutoApp.image(symbol).withSymbolConfiguration(
+                .init(pointSize: side - 4, weight: .regular).applying(.init(paletteColors: [.secondaryLabelColor])))
+            ?? NSImage()
+        cache[key] = i
+        return i
     }
 }
 
@@ -304,6 +328,6 @@ enum Resources {
         : root.deletingLastPathComponent().appending(path: "build/icons")
     static func url(_ path: String) -> URL? {
         let u = root.appending(path: path)
-        return FileManager.default.fileExists(atPath: u.path) ? u : nil
+        return u.exists ? u : nil
     }
 }

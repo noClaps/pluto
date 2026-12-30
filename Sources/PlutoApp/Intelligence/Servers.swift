@@ -186,9 +186,7 @@ final class Toolbox {
     func find(_ program: String) -> String? {
         guard let path else { return nil }
         return path.split(separator: ":").map { "\($0)/\(program)" }.first {
-            var d: ObjCBool = false
-            return FileManager.default.fileExists(atPath: $0, isDirectory: &d) && !d.boolValue
-                && FileManager.default.isExecutableFile(atPath: $0)
+            URL(filePath: $0).isFile && FileManager.default.isExecutableFile(atPath: $0)
         }
     }
     func installed(_ k: ServerKind) -> URL? {

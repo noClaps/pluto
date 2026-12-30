@@ -36,7 +36,7 @@ struct ChangeBlock {
 
 /// Changes since the last commit that are shown in the text: the old lines in red, above the new ones in green.
 final class Changes {
-    private unowned let editor: EditorView
+    unowned let editor: EditorView
     private(set) var open: [Core.Hunk] = []
     /// The last commit's text.
     private(set) var old: (text: NSString, lines: LineIndex)?
@@ -293,7 +293,7 @@ final class Changes {
             for r in ranges where a + r.upperBound <= lines.length {
                 let range = NSRange(location: a + r.location, length: r.length)
                 for q in layout.rectsFor(range: range) where q.intersects(view) {
-                    NSBezierPath(roundedRect: q.insetBy(dx: 0, dy: 1), xRadius: 3, yRadius: 3).fill()
+                    q.insetBy(dx: 0, dy: 1).fill(round: 3)
                 }
             }
         }
@@ -313,7 +313,6 @@ final class Changes {
         if h != nil { open([to]) }
         editor.jump(to: lines.start(min(to.start, lines.count - 1)), .step)
     }
-    func revert(_ h: Core.Hunk) { editor.revert(h) }
 }
 
 /// Lines of the last commit in the text. They can be selected and copied, but not changed.
@@ -375,10 +374,8 @@ private final class OldLines: NSTextView {
                 layoutManager.enumerateEnclosingRects(
                     forGlyphRange: g, withinSelectedGlyphRange: .init(location: NSNotFound, length: 0), in: textContainer
                 ) { r, _ in
-                    NSBezierPath(
-                        roundedRect: r.offsetBy(dx: self.textContainerOrigin.x, dy: self.textContainerOrigin.y).insetBy(
-                            dx: 0, dy: 1), xRadius: 3, yRadius: 3
-                    ).fill()
+                    r.offsetBy(dx: self.textContainerOrigin.x, dy: self.textContainerOrigin.y).insetBy(dx: 0, dy: 1)
+                        .fill(round: 3)
                 }
             }
         }
@@ -406,10 +403,7 @@ private final class ChangeButtons: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         func button(_ title: String, _ sym: String?, _ tip: String, _ a: Selector) -> NSButton {
-            let b = flatButton(title, sym, tip: tip, target: self, action: a)
-            b.controlSize = .small
-            b.refusesFirstResponder = true
-            return b
+            flatButton(title, sym, tip: tip, target: self, action: a)
         }
         let s = hstack(
             [
@@ -435,7 +429,7 @@ private final class ChangeButtons: NSView {
     }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
     override func mouseDown(with e: NSEvent) {}
-    @objc private func revert() { if let hunk { changes.revert(hunk) } }
+    @objc private func revert() { if let hunk { changes.editor.revert(hunk) } }
     @objc private func next() { changes.go(1, from: hunk) }
     @objc private func previous() { changes.go(-1, from: hunk) }
 }

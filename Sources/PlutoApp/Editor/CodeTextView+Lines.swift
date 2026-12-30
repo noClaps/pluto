@@ -30,7 +30,7 @@ extension CodeTextView {
         let all = selectedLines().flatMap { Array($0) }.map { doc.lines.content($0, in: ns) }.filter {
             !ns.substring(with: $0).allSatisfy(\.isWhitespace)
         }
-        func lead(_ r: NSRange) -> Int { ns.substring(with: r).prefix { $0 == " " || $0 == "\t" }.utf16.count }
+        func lead(_ r: NSRange) -> Int { ns.substring(with: r).prefix(while: \.isBlank).utf16.count }
         if all.isEmpty {
             change(ranges.map { .init(range: $0, string: mark + " ") })
             return
@@ -53,7 +53,7 @@ extension CodeTextView {
             let r = doc.lines.content(b, in: ns)
             let s = ns.substring(with: r)
             let t = s.trimmingCharacters(in: .whitespaces)
-            let lead = (s.prefix { $0 == " " || $0 == "\t" }).utf16.count
+            let lead = (s.prefix(while: \.isBlank)).utf16.count
             if t.isEmpty { continue }
             if t.hasPrefix(open), t.hasSuffix(close) {
                 var inner = t.dropFirst(open.count).dropLast(close.count)
@@ -140,7 +140,7 @@ extension CodeTextView {
     @objc func newlineBelow(_ sender: Any?) {
         selectionManager.setSelectedRanges(
             ranges.map {
-                .init(location: doc.lines.content(doc.lines.line(at: $0.upperBound), in: ns).upperBound, length: 0)
+                .init(location: doc.lines.content(at: $0.upperBound, in: ns).upperBound, length: 0)
             })
         insertNewline(sender)
     }
@@ -149,7 +149,7 @@ extension CodeTextView {
             selectedLines().map { b in
                 let a = doc.lines.start(b.lowerBound)
                 let lead = String(
-                    ns.substring(with: doc.lines.content(b.lowerBound, in: ns)).prefix { $0 == " " || $0 == "\t" })
+                    ns.substring(with: doc.lines.content(b.lowerBound, in: ns)).prefix(while: \.isBlank))
                 return .init(
                     range: .init(location: a, length: 0), string: lead + newline,
                     select: .init(location: lead.utf16.count, length: 0))

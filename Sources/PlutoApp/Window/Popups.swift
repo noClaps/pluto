@@ -61,7 +61,7 @@ final class FloatPanel: NSPanel {
         // Nothing would ever hide it again.
         guard w.isVisible else { return hide() }
         if v.superview !== back {
-            back.subviews.forEach { $0.removeFromSuperview() }
+            back.removeSubviews()
             back.addSubview(v)
         }
         let s = NSSize(width: size.width + 2 * i, height: size.height + 2 * i)

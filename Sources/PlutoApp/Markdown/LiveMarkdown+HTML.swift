@@ -173,11 +173,7 @@ extension LiveMarkdown {
     }
     /// A picture for a cell. Nil while it is loading, after which the text at `r` is drawn again.
     func cellPicture(_ p: HTMLPage.Picture, _ r: NSRange, _ key: inout String) -> NSTextAttachment? {
-        guard let u = address(p.source) else { return nil }
-        guard let i = LivePictures.shared.picture(u, for: self) else {
-            waiting.insert(integersIn: Range(r)!)
-            return nil
-        }
+        guard let i = picture(p.source, for: r) else { return nil }
         let a = LiveCellPicture(i, .init(origin: .init(x: 0, y: -3), size: sized(p, i)))
         key += " \(ObjectIdentifier(i).hashValue) \(a.bounds.size)"
         return a
@@ -194,7 +190,7 @@ extension LiveMarkdown {
             var s = text.substring(with: b.range)
             // What a quote or list puts before each line isn't part of it.
             if b.lists + b.quotes > 0 {
-                let indent = b.range.location - doc.lines.start(doc.lines.line(at: b.range.location))
+                let indent = b.range.location - doc.lines.start(at: b.range.location)
                 s = s.split(separator: "\n", omittingEmptySubsequences: false).enumerated().map { i, l in
                     guard i > 0 else { return String(l) }
                     var l = b.quotes > 0 ? l.replacing(#/^\s*(?:>\s?)+/#, with: "")[...] : l

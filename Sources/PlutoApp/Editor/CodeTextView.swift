@@ -11,9 +11,7 @@ final class FoldMark: TextAttachment {
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         NSColor.quaternaryLabelColor.setFill()
-        NSBezierPath(
-            roundedRect: .init(x: rect.minX + 3, y: rect.midY - 5, width: 20, height: 10), xRadius: 5, yRadius: 5
-        ).fill()
+        NSRect(x: rect.minX + 3, y: rect.midY - 5, width: 20, height: 10).fill(round: 5)
         NSColor.secondaryLabelColor.setFill()
         for i in -1...1 {
             NSBezierPath(ovalIn: .init(x: rect.minX + 13 + CGFloat(i) * 5 - 1, y: rect.midY - 1, width: 2, height: 2))
@@ -198,10 +196,8 @@ final class CodeTextView: TextView {
                 change(
                     zip(rs, leads).map { r, lead in
                         guard let lead else { return .init(range: r, string: s) }
-                        let a = doc.lines.start(doc.lines.line(at: r.location))
-                        let word = ns.substring(with: .init(location: a, length: r.location - a)).drop {
-                            $0 == " " || $0 == "\t"
-                        }
+                        let a = doc.lines.start(at: r.location)
+                        let word = ns.substring(with: .init(location: a, length: r.location - a)).drop(while: \.isBlank)
                         return .init(range: .init(location: a, length: r.location - a), string: lead + word + s)
                     })
                 return
@@ -212,17 +208,15 @@ final class CodeTextView: TextView {
             rs.allSatisfy({ r in
                 r.isEmpty
                     && {
-                        let a = doc.lines.start(doc.lines.line(at: r.location))
+                        let a = doc.lines.start(at: r.location)
                         return r.location > a
-                            && ns.substring(with: .init(location: a, length: r.location - a)).allSatisfy {
-                                $0 == " " || $0 == "\t"
-                            }
+                            && ns.substring(with: .init(location: a, length: r.location - a)).allSatisfy(\.isBlank)
                     }()
             })
         {
             change(
                 rs.map { r in
-                    let a = doc.lines.start(doc.lines.line(at: r.location))
+                    let a = doc.lines.start(at: r.location)
                     let lead = ns.substring(with: .init(location: a, length: r.location - a))
                     return .init(range: .init(location: a, length: lead.utf16.count), string: outdented(lead) + s)
                 })
@@ -236,7 +230,7 @@ final class CodeTextView: TextView {
     /// The indentation of the `if` or `do` that a Bash word right before `at` belongs to, if the word is alone on its line and further in than that.
     private func blockLead(_ at: Int) -> String? {
         guard doc.language?.id == "bash" else { return nil }
-        func lead(_ s: String) -> String { String(s.prefix { $0 == " " || $0 == "\t" }) }
+        func lead(_ s: String) -> String { String(s.prefix(while: \.isBlank)) }
         let l = doc.lines.line(at: at)
         let a = doc.lines.start(l)
         let line = ns.substring(with: .init(location: a, length: at - a))
@@ -280,7 +274,7 @@ final class CodeTextView: TextView {
             "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
         ]
         let found = ranges.compactMap { r -> Change? in
-            let a = doc.lines.start(doc.lines.line(at: r.location))
+            let a = doc.lines.start(at: r.location)
             let s = ns.substring(with: .init(location: a, length: r.location - a))
             guard let m = s.range(of: #"<([A-Za-z][\w.:\-]*)(?:\s[^<>]*)?>$"#, options: .regularExpression),
                 !s.hasSuffix("/>"), !s.hasSuffix("=>")
@@ -299,7 +293,7 @@ final class CodeTextView: TextView {
                 let l = lines.line(at: r.location)
                 let a = lines.start(l)
                 let before = ns.substring(with: .init(location: a, length: r.location - a))
-                var lead = String(before.prefix { $0 == " " || $0 == "\t" })
+                var lead = String(before.prefix(while: \.isBlank))
                 let body = before.dropFirst(lead.count)
                 // The word that ends a block in Bash moves out first, and the new line starts from there.
                 var r = r
@@ -311,7 +305,7 @@ final class CodeTextView: TextView {
                 }
                 let trimmed = body.trimmingCharacters(in: .whitespaces)
                 // Lists and quotes continue, and an empty item ends them.
-                if doc.language?.id == "markdown",
+                if doc.isMarkdown,
                     let m = body.range(of: #"^(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] |> ?)"#, options: .regularExpression)
                 {
                     let mark = String(body[m])
@@ -371,7 +365,7 @@ final class CodeTextView: TextView {
             ranges.map { r in
                 if doc.indentation.tabs { return .init(range: r, string: "\t") }
                 let w = doc.indentation.width
-                let column = r.location - doc.lines.start(doc.lines.line(at: r.location))
+                let column = r.location - doc.lines.start(at: r.location)
                 return .init(range: r, string: String(repeating: " ", count: w - column % w))
             })
     }
@@ -396,7 +390,7 @@ final class CodeTextView: TextView {
         }
         let w = doc.indentation.width
         let leads = rs.map { r -> Int in
-            let a = doc.lines.start(doc.lines.line(at: r.location))
+            let a = doc.lines.start(at: r.location)
             let s = ns.substring(with: .init(location: a, length: r.location - a))
             return !s.isEmpty && s.allSatisfy { $0 == " " } ? (s.count - 1) % w + 1 : 0
         }
@@ -410,7 +404,7 @@ final class CodeTextView: TextView {
     /// break before it.
     override func deleteToBeginningOfLine(_ sender: Any?) {
         deleteLinePart { r in
-            let start = doc.lines.start(doc.lines.line(at: r.location))
+            let start = doc.lines.start(at: r.location)
             if r.isEmpty, r.location == start {
                 return start > 0 ? ns.rangeOfComposedCharacterSequence(at: start - 1) : r
             }
@@ -420,7 +414,7 @@ final class CodeTextView: TextView {
     /// The same to the end of the line. At its end, the line break after it.
     override func deleteToEndOfLine(_ sender: Any?) {
         deleteLinePart { r in
-            let end = doc.lines.content(doc.lines.line(at: r.upperBound), in: ns).upperBound
+            let end = doc.lines.content(at: r.upperBound, in: ns).upperBound
             if r.isEmpty, r.location == end { return end < ns.length ? ns.rangeOfComposedCharacterSequence(at: end) : r }
             return .init(location: r.location, length: max(end, r.upperBound) - r.location)
         }
@@ -477,11 +471,11 @@ final class CodeTextView: TextView {
     override func menu(for event: NSEvent) -> NSMenu? {
         editor?.madeAssist?.makeRoom()
         let m = NSMenu()
-        if let w = window?.delegate as? ProjectWindow, w.intelligence?.trusted == true {
+        if let w = projectWindow, w.intelligence?.trusted == true {
             if let o = layoutManager.textOffsetAtPoint(convert(event.locationInWindow, from: nil)),
                 !ranges.contains(where: { $0.contains(o) })
             {
-                selectionManager.setSelectedRange(.init(location: o, length: 0))
+                moveCursor(to: o)
             }
             for (t, a) in [
                 ("Go to Definition", #selector(ProjectWindow.goToDefinition(_:))),
@@ -516,7 +510,7 @@ final class CodeTextView: TextView {
         let start = doc.lines.content(line, in: ns).upperBound
         let end = doc.lines.content(last, in: ns)
         let tail = ns.substring(with: end)
-        let lead = tail.prefix { $0 == " " || $0 == "\t" }.utf16.count
+        let lead = tail.prefix(while: \.isBlank).utf16.count
         let stop = "}])<".contains(tail.dropFirst(lead).first ?? " ") ? end.location + lead : end.upperBound
         guard stop > start else { return }
         let range = NSRange(location: start, length: stop - start)
@@ -525,7 +519,7 @@ final class CodeTextView: TextView {
         }
         // Cursors inside would be lost, so they wait at the fold.
         if ranges.contains(where: { $0.location > start && $0.location < stop }) {
-            selectionManager.setSelectedRange(.init(location: start, length: 0))
+            moveCursor(to: start)
         }
         layoutManager.attachments.add(FoldMark(), for: range)
         refreshFolds()
@@ -552,7 +546,7 @@ final class CodeTextView: TextView {
         for r in have where !new.contains(r) { layoutManager.attachments.remove(atOffset: r.location) }
         for r in want where !old.contains(r) {
             if ranges.contains(where: { $0.upperBound > r.location && $0.location <= r.upperBound }) {
-                selectionManager.setSelectedRange(.init(location: r.location, length: 0))
+                moveCursor(to: r.location)
             }
             layoutManager.attachments.add(FoldMark(), for: r)
         }
@@ -605,10 +599,13 @@ final class CodeTextView: TextView {
         }
         refreshFolds(shown)
     }
-    func unfold(containing offset: Int) {
-        let all = layoutManager.attachments.getAttachmentsOverlapping(.init(location: offset, length: 1)).filter {
+    func folds(around offset: Int) -> [AnyTextAttachment] {
+        layoutManager.attachments.getAttachmentsOverlapping(.init(location: offset, length: 1)).filter {
             $0.attachment is FoldMark && $0.range.location < offset && offset < $0.range.upperBound
         }
+    }
+    func unfold(containing offset: Int) {
+        let all = folds(around: offset)
         guard !all.isEmpty else { return }
         if let x = editor?.excerpts {
             x.collapse(false, at: offset)

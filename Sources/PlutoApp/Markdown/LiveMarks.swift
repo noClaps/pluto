@@ -24,7 +24,7 @@ class LiveMark: TextAttachment {
     func tint(_ r: NSRect) {
         if isSelected {
             NSColor.selectedTextBackgroundColor.withAlphaComponent(0.5).setFill()
-            NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4).fill()
+            r.fill(round: 4)
         }
     }
 }
@@ -58,7 +58,7 @@ final class LiveBlock: LiveMark {
         super.init(k)
     }
     override var width: CGFloat {
-        max(80, min(Self.widest, (view.enclosingScrollView?.contentSize.width ?? 600) - Metrics.liveMargin - inset))
+        min(Self.widest, Self.room(view, inset, least: 80))
     }
     private var size: NSSize {
         let k = min(1, (width - 8) / natural.width, 600 / natural.height)
@@ -110,7 +110,7 @@ final class LivePicture: LiveMark {
     }
     private var size: NSSize {
         let s = natural
-        let w = max(80, (view.enclosingScrollView?.contentSize.width ?? 600) - Metrics.liveMargin - inset)
+        let w = Self.room(view, inset, least: 80)
         let f = min(1, w / s.width, 600 / s.height)
         return .init(width: s.width * f, height: s.height * f)
     }

@@ -10,7 +10,8 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     var sidebar: SidebarVC?, activePane: PaneView!
     var files: Core.Files?, recentPaths: [String] = []
     var branch: String?
-    var settingsObserver: Any?, watcher: Watcher?, gitWatcher: (folders: Set<String>, watcher: Watcher)?,
+    let observers = Observers()
+    var watcher: Watcher?, gitWatcher: (folders: Set<String>, watcher: Watcher)?,
         clearance: CGFloat = 0, ready = false
     lazy var finder = FileFinder(self)
     lazy var terminal = TerminalPanel(self)
@@ -18,7 +19,8 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     var webServers: [WebServer] = []
     var shownStatus: [String] = []
     weak var placeLabel: NSTextField?
-    var scanning = false, scanAgain = false, gitBusy = false, gitAgain = false
+    /// Builds write constantly, so there is a pause between scans.
+    let scans = Throttle(pause: 0.5), gitChecks = Throttle(pause: 0.3)
     var closedTabs: [(State.TabState, Int)] = []
     private(set) lazy var history = History(self)
     var restored: [(Tab, Int)] = []
@@ -81,8 +83,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         w.makeKeyAndOrderFront(nil)
         if state?.terminalShown ?? false { showTerminal() }
         focus(activePane)
-        settingsObserver = NotificationCenter.default.addObserver(forName: Settings.changed, object: nil, queue: .main)
-        { [weak self] _ in self?.refreshStatus() }
+        observers.on(Settings.changed, queue: .main) { [weak self] _ in self?.refreshStatus() }
         guard let root else { return }
         State.shared.opened(root)
         rescan()
@@ -112,7 +113,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     func serversChanged() {
         guard ready else { return }
         refreshStatus()
-        allPanes.flatMap(\.tabs).forEach { ($0.view as? PreviewView)?.serversChanged() }
+        allTabs.forEach { ($0.view as? PreviewView)?.serversChanged() }
         allPanes.forEach { $0.refreshOffer() }
     }
     func problemsChanged() {
@@ -123,7 +124,7 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
                 (intelligence?.problems ?? [:]).filter { $0.value.contains { $0.severity == 1 } }.keys.map {
                     $0.path(relativeTo: root!)
                 }))
-        for t in allPanes.flatMap(\.tabs) {
+        for t in allTabs {
             if case .list(let l) = t.kind { l.refresh() }
             if case .preview(let p) = t.kind { p.showProblems() }
         }
@@ -436,14 +437,14 @@ final class ProjectWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
         }
         let busy = busyTerminals
         if !busy.isEmpty, !TerminalPanel.confirm(busy, "Close") { return false }
-        return allPanes.flatMap(\.tabs).allSatisfy { !$0.isDirty || settle($0) }
+        return allTabs.allSatisfy { !$0.isDirty || settle($0) }
     }
     var busyTerminals: [TerminalView] { hasTerminal ? terminal.all.filter(\.isBusy) : [] }
     func windowWillClose(_ n: Notification) {
         ready = false
         CrashLog.step("close window", root?.path)
         if hasTerminal { terminal.shutDown() }
-        settingsObserver.map(NotificationCenter.default.removeObserver)
+        observers.clear()
         intelligence?.stop()
         webServers.forEach { $0.stop() }
         watcher?.stop()

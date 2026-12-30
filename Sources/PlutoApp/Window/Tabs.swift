@@ -35,7 +35,7 @@ final class Tab {
         view = v
     }
     var document: Document? { if case .file(let d) = kind { d } else { nil } }
-    var editor: EditorView? { (view as? EditorView) ?? (view as? SearchView)?.editor ?? (view as? ListView)?.editor }
+    var editor: EditorView? { (view as? EditorView) ?? (view as? ExcerptsView)?.editor }
     var url: URL? {
         switch kind {
         case .file(let d): d.url
@@ -43,13 +43,7 @@ final class Tab {
         case .search, .list, .preview: nil
         }
     }
-    var excerpts: Excerpts? {
-        switch kind {
-        case .search(let s): s.excerpts
-        case .list(let l): l.excerpts
-        case .file, .other, .preview: nil
-        }
-    }
+    var excerpts: Excerpts? { (view as? ExcerptsView)?.excerpts }
     var name: String {
         switch kind {
         case .file(let d): d.name
@@ -59,18 +53,22 @@ final class Tab {
         case .preview(let p): p.title
         }
     }
+    private static var icons: [String: NSImage] = [:]
+    /// The same one each time, so that a strip sees that nothing changed.
+    static func icon(_ symbol: String) -> NSImage {
+        if let i = icons[symbol] { return i }
+        let i = image(symbol).withSymbolConfiguration(.init(pointSize: 11, weight: .regular))!
+        icons[symbol] = i
+        return i
+    }
     var isDirty: Bool { document?.isDirty ?? excerpts?.isDirty ?? false }
     var isDeleted: Bool { if case .other(let o) = kind { o.isDeleted } else { document?.conflict == .deleted } }
     var icon: NSImage {
-        if case .search = kind {
-            image("magnifyingglass").withSymbolConfiguration(.init(pointSize: 11, weight: .regular))!
-        } else if case .list(let l) = kind {
-            image(l.isProblems ? "exclamationmark.triangle" : "list.bullet").withSymbolConfiguration(
-                .init(pointSize: 11, weight: .regular))!
-        } else if case .preview = kind {
-            image("eye").withSymbolConfiguration(.init(pointSize: 11, weight: .regular))!
-        } else {
-            FileIcon.image(name, side: 14)
+        switch kind {
+        case .search: Self.icon("magnifyingglass")
+        case .list(let l): Self.icon(l.isProblems ? "exclamationmark.triangle" : "list.bullet")
+        case .preview: Self.icon("eye")
+        case .file, .other: FileIcon.image(name, side: 14)
         }
     }
 }
@@ -194,8 +192,7 @@ private final class TabButton: NSView {
         return true
     }
     override func updateTrackingAreas() {
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(.init(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self))
+        trackHover()
     }
     override func mouseEntered(with e: NSEvent) { hover = true }
     override func mouseExited(with e: NSEvent) { hover = false }
@@ -208,7 +205,7 @@ private final class TabButton: NSView {
         // In light mode a tab at the end of the bar would be white on white, so the bar's grey shows around it.
         let r = bounds.insetBy(dx: 2, dy: 2)
         (selected ? dyn(0xFFFFFF, 0x4A4A50) : .quinaryLabelColor).setFill()
-        NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2).fill()
+        r.fill(round: r.height / 2)
     }
 }
 
@@ -243,7 +240,7 @@ private final class Capsule: NSView {
     }
     override func draw(_ r: NSRect) {
         dyn(0xE4E4E7, 0x2E2E33).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+        bounds.fill(round: bounds.height / 2)
     }
 }
 
@@ -450,10 +447,7 @@ final class OtherFileView: FillView {
         if let picture, let i = NSImage(contentsOf: url), !i.representations.isEmpty { picture.image = i }
         if let pdf, let d = PDFDocument(url: url), d.pageCount > 0 {
             let page = pdf.currentPage.flatMap { pdf.document?.index(for: $0) } ?? 0
-            let fits = pdf.autoScales
-            let scale = pdf.scaleFactor
-            pdf.document = d
-            if fits { pdf.autoScales = true } else { pdf.scaleFactor = scale }
+            pdf.replace(with: d)
             if let p = d.page(at: min(page, d.pageCount - 1)) { pdf.go(to: p) }
         }
         return was != isDeleted

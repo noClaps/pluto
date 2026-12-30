@@ -45,10 +45,10 @@ final class TypstExport: NSObject {
         let moves =
             all.count == 1
             ? [(all[0], u)] : all.map { ($0, u.deletingLastPathComponent().appending(path: $0.lastPathComponent)) }
-        let old = moves.map(\.1).filter { fm.fileExists(atPath: $0.path) }
+        let old = moves.map(\.1).filter { $0.exists }
         if all.count > 1, !old.isEmpty, !replacing(old.map(\.lastPathComponent)) { return }
         for (a, b) in moves {
-            if fm.fileExists(atPath: b.path) {
+            if b.exists {
                 _ = try fm.replaceItemAt(b, withItemAt: a)
             } else {
                 try fm.moveItem(at: a, to: b)
@@ -292,7 +292,7 @@ extension ProjectWindow {
         guard let root else { return }
         State.shared.setTypstMain(root, u)
         intelligence?.pinTypst()
-        allPanes.flatMap(\.tabs).forEach { ($0.view as? PreviewView)?.mainChanged() }
+        allTabs.forEach { ($0.view as? PreviewView)?.mainChanged() }
     }
 }
 extension Server {

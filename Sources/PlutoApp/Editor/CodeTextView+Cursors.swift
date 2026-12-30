@@ -16,16 +16,17 @@ extension CodeTextView {
         while b < ns.length, isWord(character(b)) { b += 1 }
         return a < b ? .init(location: a, length: b - a) : nil
     }
+    /// What is selected, and the words around cursors.
+    private var wordsOrRanges: [NSRange] { ranges.map { r in r.isEmpty ? wordRange(at: r.location) ?? r : r } }
     override func selectWord(_ sender: Any?) {
-        let r = ranges.map { r in r.isEmpty ? wordRange(at: r.location) ?? r : r }
+        let r = wordsOrRanges
         if r == ranges { super.selectWord(sender) } else { selectionManager.setSelections(r.map { ($0, $0.location) }) }
     }
     /// The first press selects the word; each further press adds its next occurrence.
     @objc func selectNextOccurrence(_ sender: Any?) {
         if ranges.contains(where: \.isEmpty) {
             newest = nil
-            let r = ranges.map { r in r.isEmpty ? wordRange(at: r.location) ?? r : r }
-            selectionManager.setSelections(r.map { ($0, $0.location) })
+            selectionManager.setSelections(wordsOrRanges.map { ($0, $0.location) })
             wholeWord = true
             return
         }
@@ -125,11 +126,7 @@ extension CodeTextView {
         }
         scrollSelectionToVisible()
     }
-    private func isInFold(_ offset: Int) -> Bool {
-        layoutManager.attachments.getAttachmentsOverlapping(.init(location: offset, length: 1)).contains {
-            $0.attachment is FoldMark && $0.range.location < offset && offset < $0.range.upperBound
-        }
-    }
+    private func isInFold(_ offset: Int) -> Bool { !folds(around: offset).isEmpty }
     @objc func addCursorAbove(_ sender: Any?) { addCursor(-1) }
     @objc func addCursorBelow(_ sender: Any?) { addCursor(1) }
     private func addCursor(_ d: CGFloat) {
@@ -145,7 +142,7 @@ extension CodeTextView {
         if editor?.changes.closeAll() ?? false { return }
         if selectionManager.textSelections.count > 1 || !(ranges.first?.isEmpty ?? true) {
             let s = selectionManager.textSelections[0]
-            selectionManager.setSelectedRange(.init(location: s.head, length: 0))
+            moveCursor(to: s.head)
         } else {
             nextResponder?.tryToPerform(#selector(cancelOperation(_:)), with: sender)
         }
@@ -158,8 +155,8 @@ extension CodeTextView {
     private func home(extend: Bool) {
         selectionManager.setSelections(
             selectionManager.textSelections.map { s in
-                let r = doc.lines.content(doc.lines.line(at: s.head), in: ns)
-                let first = r.location + ns.substring(with: r).prefix { $0 == " " || $0 == "\t" }.utf16.count
+                let r = doc.lines.content(at: s.head, in: ns)
+                let first = r.location + ns.substring(with: r).prefix(while: \.isBlank).utf16.count
                 let row = layoutManager.rowRange(at: s.head)?.location ?? 0
                 let to = row > first && row < s.head ? row : s.head == first ? r.location : first
                 return moved(s, to: to, extend: extend)
@@ -173,7 +170,7 @@ extension CodeTextView {
         selectionManager.setSelections(
             selectionManager.textSelections.map { s in
                 let from = extend ? s.head : s.range.upperBound
-                let stop = doc.lines.content(doc.lines.line(at: from), in: ns).upperBound
+                let stop = doc.lines.content(at: from, in: ns).upperBound
                 var to = stop
                 // The place after a row's last character is the start of the next row, so this is before it: a space.
                 if let row = layoutManager.rowRange(at: from), row.length > 0, row.upperBound < stop {

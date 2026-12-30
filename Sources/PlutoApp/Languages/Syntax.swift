@@ -759,7 +759,7 @@ final class Syntax {
         r = NSIntersectionRange(root.range, text.paragraphRange(for: r))
         guard text.range(of: "<", options: .literal, range: r).location != NSNotFound else { return [] }
         return (HTMLTag.pattern.matches(in: text as String, range: r, TimeLimit()) ?? []).map(\.range).filter { t in
-            !ts_node_descendant_for_byte_range(root, UInt32(t.location * 2), UInt32((t.location + 1) * 2)).isInside([
+            !root.descendant(t.location, t.location + 1).isInside([
                 "html_tag", "code_span", "latex_block", "uri_autolink", "backslash_escape",
             ])
         }
@@ -791,7 +791,7 @@ final class Syntax {
     }
     func node(at offset: Int, length: Int = 0) -> TSNode? {
         guard let root else { return nil }
-        let n = ts_node_descendant_for_byte_range(root, UInt32(offset * 2), UInt32((offset + length) * 2))
+        let n = root.descendant(offset, offset + length)
         return n.isNull ? nil : n
     }
     /// The trees around a range: the file's own, then those of the code embedded there.
@@ -813,7 +813,7 @@ final class Syntax {
     /// The smallest node that holds a range. Next to a cursor, a named one wins, and then the one after it.
     private static func holding(_ range: NSRange, _ root: TSNode) -> TSNode? {
         func find(_ a: Int, _ b: Int) -> TSNode? {
-            let n = ts_node_descendant_for_byte_range(root, UInt32(a * 2), UInt32(b * 2))
+            let n = root.descendant(a, b)
             return n.isNull || n.range.location > range.location || n.range.upperBound < range.upperBound ? nil : n
         }
         guard range.isEmpty else { return find(range.location, range.upperBound) }
@@ -932,7 +932,7 @@ final class Syntax {
         var out: [Symbol] = []
         func name(_ n: TSNode) -> TSNode? {
             if n.type == "impl_item" { return n.field("type") }
-            if language.id == "markdown" {
+            if language.isMarkdown {
                 return n.namedChildren.first { $0.type == "atx_heading" }?.field("heading_content")
                     ?? n.namedChildren.first { $0.type == "atx_heading" }
             }

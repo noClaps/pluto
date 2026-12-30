@@ -43,31 +43,23 @@ final class Intelligence {
     private(set) var servers: [String: Server] = [:]
     /// The helpers each server was started with.
     private var helpers: [String: Set<String>] = [:]
-    private var crashes: [String: [Date]] = [:], observers: [Any] = [], settings = Settings.values
+    private var crashes: [String: [Date]] = [:], settings = Settings.values
+    private let observers = Observers()
     private var store: [URL: [Finder: [Problem]]] = [:] { didSet { listed = nil } }
     /// The problems to list, worked out when they are first asked for. The status bar asks each time the cursor moves.
     private var listed: [URL: [Problem]]?
     init(_ w: ProjectWindow, root r: URL) {
         window = w
         root = r
-        observers.append(
-            NotificationCenter.default.addObserver(forName: Settings.changed, object: nil, queue: nil) {
-                [weak self] _ in self?.settingsChanged()
-            })
-        observers.append(
-            NotificationCenter.default.addObserver(forName: Toolbox.changed, object: nil, queue: nil) { [weak self] _ in
+        observers.on(Settings.changed) { [weak self] _ in self?.settingsChanged() }
+        for n in [Toolbox.changed, Document.languageChanged] {
+            observers.on(n) { [weak self] _ in
                 self?.update()
                 self?.window.serversChanged()
-            })
-        observers.append(
-            NotificationCenter.default.addObserver(forName: Document.languageChanged, object: nil, queue: nil) {
-                [weak self] _ in
-                self?.update()
-                self?.window.serversChanged()
-            })
+            }
+        }
         if trusted == true { Toolbox.shared.prepare() }
     }
-    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
     // MARK: Trust
     /// Nil until the user has decided. Applies to exactly this folder.
@@ -88,7 +80,7 @@ final class Intelligence {
         pending.values.forEach { $0.cancel() }
         pending = [:]
         store = [:]
-        window.allPanes.flatMap(\.tabs).compactMap(\.document).forEach { $0.clearMarks() }
+        window.allTabs.compactMap(\.document).forEach { $0.clearMarks() }
     }
     func restart() {
         stop()
@@ -102,14 +94,17 @@ final class Intelligence {
         servers[id] = nil
         helpers[id] = nil
         crashes[id] = nil
-        for (u, all) in store {
-            store[u] = all.filter { $0.key.server != id }
-            Document.loaded(u).map(attach)
-        }
+        forgetProblems(of: id)
         for d in documents {
             d.tokens = Marks()
             d.marksChanged(colours: true)
             refresh(d, after: 0)
+        }
+    }
+    private func forgetProblems(of id: String) {
+        for (u, all) in store {
+            store[u] = all.filter { $0.key.server != id }
+            Document.loaded(u).map(attach)
         }
     }
     /// Restarts what now runs differently, and lets go of what is turned off.
@@ -130,7 +125,7 @@ final class Intelligence {
 
     // MARK: Starting
     private var documents: [Document] {
-        window.allPanes.flatMap(\.tabs).compactMap { $0.document ?? ($0.view as? PreviewView)?.document }.reduce(
+        window.allTabs.compactMap { $0.document ?? ($0.view as? PreviewView)?.document }.reduce(
             into: []) {
                 let d = $1
                 if !$0.contains(where: { $0 === d }) { $0.append($1) }
@@ -156,7 +151,7 @@ final class Intelligence {
                 }
             }
         }
-        let excerpts = window.allPanes.flatMap(\.tabs).compactMap { $0.editor?.excerpts }.flatMap(\.sources)
+        let excerpts = window.allTabs.compactMap { $0.editor?.excerpts }.flatMap(\.sources)
         for s in servers.values {
             docs.forEach(s.follow)
             s.unfollow(except: Set((docs + excerpts.filter(s.isFollowing)).map(ObjectIdentifier.init)))
@@ -187,10 +182,7 @@ final class Intelligence {
     func serverEnded(_ s: Server) {
         servers[s.kind.id] = nil
         crashes[s.kind.id, default: []].append(Date())
-        for (u, all) in store {
-            store[u] = all.filter { $0.key.server != s.kind.id }
-            Document.loaded(u).map(attach)
-        }
+        forgetProblems(of: s.kind.id)
         problemsChanged()
         let n = recentCrashes(s.kind.id)
         if n < 4 { DispatchQueue.main.asyncAfter(deadline: .now() + Double(n)) { [weak self] in self?.update() } }
@@ -380,7 +372,7 @@ final class Intelligence {
     }
     var problems: [URL: [Problem]] {
         if let listed { return listed }
-        let all = store.filter { $0.key.path.hasPrefix(root.path + "/") }.mapValues {
+        let all = store.filter { $0.key.path.isBelow(root.path) }.mapValues {
             Self.unique($0).values.flatMap { $0 }.filter { $0.severity <= 2 }.sorted { $0.start < $1.start }
         }.filter { !$0.value.isEmpty }
         listed = all
@@ -450,7 +442,7 @@ final class Intelligence {
             for s in steps {
                 switch s.kind.string {
                 case "create":
-                    if let u = s.uri.file, !fm.fileExists(atPath: u.path) {
+                    if let u = s.uri.file, !u.exists {
                         try fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
                         try Data().write(to: u)
                     }
@@ -540,9 +532,9 @@ final class Intelligence {
         defer { d.followIndentation() }
         guard !e.isEmpty else { return }
         let out = NSMutableString(string: d.text)
-        for (r, s) in e.map({ (d.range($0.range), $0.newText.string ?? "") }).enumerated().sorted(by: {
-            ($0.1.0.location, $0.0) > ($1.1.0.location, $1.0)
-        }).map(\.1) { out.replaceCharacters(in: r, with: s) }
+        for (r, s) in fromTheEnd(e.map { (d.range($0.range), $0.newText.string ?? "") }) {
+            out.replaceCharacters(in: r, with: s)
+        }
         d.apply(changes(from: d.text, to: out))
     }
     /// The smallest edits by line, so cursors, folds and undo stay where they were even when a server resends the whole file.
@@ -573,6 +565,11 @@ final class Intelligence {
     }
 }
 
+/// Edits in an order in which none moves the text of those that follow.
+private func fromTheEnd(_ e: [(range: NSRange, string: String)]) -> [(range: NSRange, string: String)] {
+    e.enumerated().sorted { ($0.1.range.location, $0.0) > ($1.1.range.location, $1.0) }.map(\.1)
+}
+
 extension NSAttributedString.Key { static let hint = NSAttributedString.Key("PlutoHint") }
 extension Document {
     func set(problems p: [Problem], by key: Finder) {
@@ -593,9 +590,7 @@ extension Document {
         if let v = editors.first(where: { $0.document === self }) {
             v.textView.apply(e)
         } else {
-            for x in e.enumerated().sorted(by: { ($0.1.range.location, $0.0) > ($1.1.range.location, $1.0) }).map(\.1) {
-                replace(x.range, with: x.string, from: nil)
-            }
+            for x in fromTheEnd(e) { replace(x.range, with: x.string, from: nil) }
             finish()
         }
     }

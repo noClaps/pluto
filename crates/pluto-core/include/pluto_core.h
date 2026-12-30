@@ -16,8 +16,9 @@ char *pluto_unescape(const char *html, bool attribute);
 /// Calls `found` once per matching file with {"path", "matches": [{"line", "start", "end", "endLine"?, "replacement"?}]}, from several threads.
 /// Lines count from 0 and columns are UTF-16. Return false to stop. The result is NULL or an error message.
 char *pluto_search(const char *root, const char *request, bool (*found)(void *, const char *), void *context);
-/// Tells the core about a language, so files with these extensions or names (comma-separated) can be searched by meaning.
+/// The program that a file's first line says to run it with.
 char *pluto_interpreter(const char *line);
+/// Tells the core about a language, so files with these extensions or names (comma-separated) can be searched by meaning.
 void pluto_add_language(const char *id, const char *names, const void *grammar);
 /// Symbol and Pattern matches in one text: {"matches": [...], "error": string | null}
 char *pluto_search_text(const char *text, const char *language, const char *request);

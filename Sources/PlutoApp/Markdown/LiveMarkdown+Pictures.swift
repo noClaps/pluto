@@ -2,7 +2,7 @@ import AppKit
 import CodeEditTextView
 
 extension LiveMarkdown {
-    var owner: ProjectWindow? { editor.window?.delegate as? ProjectWindow }
+    var owner: ProjectWindow? { editor.projectWindow }
     func address(_ s: String) -> URL? {
         if let u = URL(string: s), let scheme = u.scheme?.lowercased() {
             return ["http", "https"].contains(scheme) && owner?.intelligence?.trusted == true
@@ -14,6 +14,13 @@ extension LiveMarkdown {
             (p.hasPrefix("/") && owner?.root != nil
             ? owner!.root!.appending(path: String(p.dropFirst())) : URL(filePath: p, relativeTo: base))
             .standardizedFileURL
+    }
+    /// The picture at an address. Nil while it is loading, after which the text at `r` is drawn again.
+    func picture(_ s: String, for r: NSRange) -> NSImage? {
+        guard let u = address(s) else { return nil }
+        let p = LivePictures.shared.picture(u, for: self)
+        if p == nil { waiting.insert(integersIn: Range(r)!) }
+        return p
     }
     private func captionMath(_ s: String, _ size: CGFloat) -> [(MathRange, MathPictures.Key)] {
         let t = s as NSString
@@ -144,13 +151,9 @@ extension LiveMarkdown {
     /// The address of the link at a position.
     func link(at o: Int) -> (range: NSRange, to: String)? {
         guard editor.isMarkdown, let t = doc.tree else { return nil }
-        let l = doc.lines.full(doc.lines.line(at: min(o, doc.storage.length)))
+        let l = doc.lines.full(at: min(o, doc.storage.length))
         for i in t.live(in: l, doc.text, doc.lines).items {
-            if case .link(let to) = i.kind, o >= i.range.location, o < i.range.upperBound {
-                return (
-                    .init(location: i.hidden[0].upperBound, length: i.hidden[1].location - i.hidden[0].upperBound), to
-                )
-            }
+            if case .link(let to) = i.kind, o >= i.range.location, o < i.range.upperBound { return (i.inside!, to) }
         }
         return nil
     }

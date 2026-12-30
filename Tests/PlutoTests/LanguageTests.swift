@@ -266,7 +266,7 @@ extension AppTests {
         // Changed extensions leave the choice alone.
         try autoreleasepool {
             let d = try Document.at(file("src/a.conf"))
-            d.extensionsChanged()
+            d.detectLanguage()
             #expect(d.language?.id == "toml")
             // An open file that is renamed.
             try FileManager.default.moveItem(at: file("src/a.conf"), to: file("src/c.conf"))

@@ -41,7 +41,7 @@ extension CodeTextView {
         default: break
         }
         guard f.intersection([.command, .shift, .option, .control]) == .command,
-            (window?.delegate as? ProjectWindow)?.intelligence?.servers.isEmpty == false, visibleRect.contains(p),
+            projectWindow?.intelligence?.servers.isEmpty == false, visibleRect.contains(p),
             let o = layoutManager.textOffsetAtPoint(p), let r = wordRange(at: o),
             layoutManager.rectsFor(range: r).contains(where: { $0.contains(p) })
         else {
@@ -69,7 +69,7 @@ extension CodeTextView {
         if let o = editor?.live.target(link) {
             editor?.jump(to: o)
         } else {
-            (window?.delegate as? ProjectWindow)?.open(link: link, from: doc)
+            projectWindow?.open(link: link, from: doc)
         }
     }
     override func mouseDown(with e: NSEvent) {
@@ -92,7 +92,7 @@ extension CodeTextView {
                 return
             }
             window?.makeFirstResponder(self)
-            selectionManager.setSelectedRange(.init(location: o, length: 0))
+            moveCursor(to: o)
             link = nil
             if let n = editor?.live.note(at: o) {
                 editor?.jump(to: n)
@@ -112,7 +112,7 @@ extension CodeTextView {
         }
         if keys.isEmpty, e.clickCount == 1, let o = editor?.live.cell(at: p) {
             window?.makeFirstResponder(self)
-            selectionManager.setSelectedRange(.init(location: o, length: 0))
+            moveCursor(to: o)
             return
         }
         if keys.isEmpty, e.clickCount == 1, let live = editor?.live, let o = live.formula(at: p) {
