@@ -354,7 +354,7 @@ extension AppTests {
             XCTAssertTrue(Grammars.question(["grammar-json"]).hasPrefix("Update highlighting for JSON?"))
             Settings.updateGrammars = false
             XCTAssertNil(Grammars.offer(json))
-            XCTAssertFalse(try Settings.read(Settings.write(Settings.values)).updateGrammars)
+            XCTAssertFalse(Settings.read(Settings.write(Settings.values)).updateGrammars)
             Settings.updateGrammars = true
             // Saying no is about this version.
             Grammars.decline(["json"])

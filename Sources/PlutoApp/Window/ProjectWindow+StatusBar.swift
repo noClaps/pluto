@@ -18,10 +18,9 @@ extension ProjectWindow {
         let count = intelligence?.counts ?? (errors: 0, warnings: 0)
         let running = !(intelligence?.servers.isEmpty ?? true)
         let busy = serverStatus()
-        let wrong = Settings.mistake
         let key = [
             branch ?? "", "\(running) \(count)", busy ?? "", hexPlace ?? place, indent,
-            d?.language?.name ?? "Plain Text", "\(isFile)", "\(e != nil)", wrong ?? "",
+            d?.language?.name ?? "Plain Text", "\(isFile)", "\(e != nil)",
             servingStatus ?? "",
         ]
         guard key != shownStatus else { return }
@@ -66,15 +65,6 @@ extension ProjectWindow {
             let l = label(busy, size: 11, color: .tertiaryLabelColor)
             l.setContentCompressionResistancePriority(.init(200), for: .horizontal)
             content.left.addArrangedSubview(StatusItem([l], tip: busy))
-        }
-        if let wrong {
-            content.left.addArrangedSubview(
-                StatusItem(
-                    [
-                        symbol("exclamationmark.triangle.fill", size: 10, color: .systemYellow),
-                        label("settings.json has a mistake", size: 11),
-                    ], tip: wrong
-                ) { AppDelegate.shared.open([Settings.url]) })
         }
         if let hexPlace {
             content.right.addArrangedSubview(StatusItem([label(hexPlace, size: 11)], tip: "Selected Bytes"))

@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var welcome: Welcome?
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        Settings.start()
+        Settings.load()
         WarmUp.start()
         Grammars.start()
         NSWindow.allowsAutomaticWindowTabbing = false
@@ -53,8 +53,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CommandServer.shared.stop()
         return .terminateNow
     }
-    /// A linked settings file changes without its folder noticing.
-    func applicationDidBecomeActive(_ n: Notification) { Settings.load() }
     func applicationSupportsSecureRestorableState(_ a: NSApplication) -> Bool { true }
 
     /// Files open at line and column `p`, counted from 0.

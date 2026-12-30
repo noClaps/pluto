@@ -9,16 +9,6 @@ extension AppTests {
         type(v, typed)
         return shown(v)
     }
-    private func settings(_ s: String) throws {
-        try FileManager.default.createDirectory(
-            at: Settings.url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(s.utf8).write(to: Settings.url)
-        Settings.load()
-    }
-    private func forgetSettings() {
-        try? FileManager.default.removeItem(at: Settings.url)
-        Settings.load()
-    }
     func testBuiltInSnippets() throws {
         XCTAssertEqual(UserSnippet.builtIn.count, 211)
         XCTAssertEqual(UserSnippet.all(for: nil, project: nil).count, 211, "all of them can be read")
@@ -31,12 +21,13 @@ extension AppTests {
         for n in ["s.tex", "s.rs", "s.txt"] { XCTAssertEqual(try after("|", "mk dm @a", n), "mk dm @a|", n) }
     }
     func testChangedSnippets() throws {
-        defer { forgetSettings() }
-        try settings(
-            #"{"snippets": {"@a": {"enabled": false}, "@b": {"body": "B"}, "mine": {"prefix": "zq", "body": "Z$0", "auto": true, "math": true}, "@g": {"prefix": "gg"}, "same": {"prefix": "@d", "body": "own", "auto": true, "math": true}}}"#
-        )
-        XCTAssertNil(Settings.mistake)
-        XCTAssertEqual(try Settings.read(Settings.write(Settings.values)), Settings.values)
+        defer { Settings.forget() }
+        Settings.change {
+            $0 = Settings.read(
+                #"{"snippets": {"@a": {"enabled": false}, "@b": {"body": "B"}, "mine": {"prefix": "zq", "body": "Z$0", "auto": true, "math": true}, "@g": {"prefix": "gg"}, "same": {"prefix": "@d", "body": "own", "auto": true, "math": true}}}"#
+            )
+        }
+        XCTAssertEqual(Settings.read(Settings.write(Settings.values)), Settings.values)
         for (typed, want) in [("@a", "@a"), ("@b", "B"), ("zq", "Z"), ("@g", "@g"), ("gg", "\\gamma"), ("@d", "own")] {
             XCTAssertEqual(try after("$|$", typed), "$\(want)|$", typed)
         }
@@ -49,13 +40,5 @@ extension AppTests {
         Settings.change { $0.builtInSnippets = false }
         XCTAssertEqual(try after("$|$", "@t @b"), "$@t @b|$")
         XCTAssertEqual(try after("$|$", "zq"), "$Z|$")
-        for (bad, says) in [
-            (#"{"snippets": {"x": {"prefix": "a"}}}"#, "snippets.x needs"),
-            (#"{"snippets": {"@a": {"text": "a"}}}"#, "snippets.@a.text is not a setting"),
-            (#"{"snippets": {"@a": false}}"#, "snippets.@a must be an object"),
-        ] {
-            try settings(bad)
-            XCTAssertTrue(Settings.mistake?.contains(says) ?? false, Settings.mistake ?? "nothing")
-        }
     }
 }

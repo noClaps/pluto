@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The settings window. It shows the same values as `settings.json`.
+/// The settings window.
 final class SettingsWindow: NSWindow {
     static let shared = SettingsWindow()
     static let model = Model()
@@ -48,7 +48,6 @@ final class SettingsWindow: NSWindow {
     /// Tells the views when the settings or the installed servers change.
     final class Model: ObservableObject {
         @Published var values = Settings.values
-        @Published var mistake = Settings.mistake
         @Published var round = 0
         private var observers: [Any] = []
         init() {
@@ -61,7 +60,6 @@ final class SettingsWindow: NSWindow {
         }
         func refresh() {
             values = Settings.values
-            mistake = Settings.mistake
             round += 1
         }
         func bind<T>(_ p: WritableKeyPath<Settings.Values, T>) -> Binding<T> {
@@ -88,24 +86,6 @@ final class SettingsWindow: NSWindow {
     }
 }
 
-private struct MistakeRow: View {
-    let text: String
-    var body: some View {
-        Section {
-            HStack(alignment: .firstTextBaseline) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("settings.json has a mistake")
-                    Text(text + " The last working settings are in use.").font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
-                Button("Open File") { AppDelegate.shared.open([Settings.url]) }
-            }
-        }
-    }
-}
-
 /// Drawn by AppKit, so that it follows light and dark.
 private struct Icon: NSViewRepresentable {
     let name: String
@@ -117,7 +97,6 @@ private struct General: View {
     @ObservedObject var model: SettingsWindow.Model
     var body: some View {
         Form {
-            if let m = model.mistake { MistakeRow(text: m) }
             Section {
                 Picker("Theme", selection: model.bind(\.theme)) {
                     Text("System").tag(Settings.Appearance.system)
@@ -136,7 +115,7 @@ private struct General: View {
                     Text("Once a day. Pluto asks before it updates a language.").font(.callout).foregroundStyle(
                         .secondary)
                 }
-            }.disabled(model.mistake != nil)
+            }
         }.formStyle(.grouped)
     }
 }
@@ -166,7 +145,6 @@ private struct Languages: View {
     }
     private func details(_ l: Language) -> some View {
         Form {
-            if let m = model.mistake { MistakeRow(text: m) }
             Group {
                 Section {
                     Draft(
@@ -189,7 +167,7 @@ private struct Languages: View {
                 ForEach(l.servers.compactMap { ServerKind.named($0.name) }, id: \.id) {
                     ServerSection(model: model, kind: $0)
                 }
-            }.disabled(model.mistake != nil)
+            }
         }.formStyle(.grouped)
     }
 }
@@ -233,13 +211,12 @@ private struct Snippets: View {
                     Button(action: add) { Image(systemName: "plus") }.buttonStyle(.borderless).help("New snippet")
                         .accessibilityLabel("New snippet")
                 }.padding(8)
-            }.frame(width: 250).disabled(model.mistake != nil)
+            }.frame(width: 250)
             Divider()
             if let n = chosen, UserSnippet.builtIn[n] != nil || model.values.snippets[n] != nil {
                 SnippetForm(model: model, name: n, chosen: $chosen).id(n)
             } else {
                 VStack {
-                    if let m = model.mistake { Form { MistakeRow(text: m) }.formStyle(.grouped) }
                     Text("Choose a snippet").foregroundStyle(.secondary).frame(
                         maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -318,7 +295,6 @@ private struct SnippetForm: View {
     }
     var body: some View {
         Form {
-            if let m = model.mistake { MistakeRow(text: m) }
             Group {
                 Section {
                     if original == nil {
@@ -401,7 +377,7 @@ private struct SnippetForm: View {
                         }.disabled(original != nil && mine == .init())
                     }
                 }
-            }.disabled(model.mistake != nil)
+            }
         }.formStyle(.grouped).onAppear { text = replacement }.onChange(of: replacement) { text = replacement }
             .onChange(of: typing) { if !typing { apply() } }.onDisappear(perform: apply)
     }

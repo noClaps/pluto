@@ -295,7 +295,6 @@ struct UserSnippet {
         regex: [NSRegularExpression], word: Bool, priority: Int
     enum Where { case anywhere, math, display, inline, text }
     let place: Where
-    static let fields = ["prefix", "body", "description", "scope", "auto", "math", "regex", "word", "priority"]
     /// Who made it: Pluto, the settings or the project. A later one goes before an earlier one.
     enum Source: Int { case pluto, settings, project }
     let source: Source

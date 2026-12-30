@@ -433,10 +433,7 @@ extension AppTests {
             })
     }
     func testExtensionsChange() throws {
-        defer {
-            try? FileManager.default.removeItem(at: Settings.url)
-            Settings.load()
-        }
+        defer { Settings.forget() }
         try write("a.foo", "fn main() {}\n")
         let e = open("a.foo")
         XCTAssertNil(e.document.language)

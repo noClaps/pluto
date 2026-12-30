@@ -94,7 +94,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 ## Snippets
 
-- Built in for math in Markdown and LaTeX: 211 snippets from Obsidian's Latex Suite, in `Resources/math/snippets.json`. `mk` and `dm`, which start a formula, are only for Markdown. Settings > Snippets turns them all off, or changes, turns off or restores one, and adds the user's own, which work in every project. `settings.json` has only what is different about a built-in one.
+- Built in for math in Markdown and LaTeX: 211 snippets from Obsidian's Latex Suite, in `Resources/math/snippets.json`. `mk` and `dm`, which start a formula, are only for Markdown. Settings > Snippets turns them all off, or changes, turns off or restores one, and adds the user's own, which work in every project. The settings keep only what is different about a built-in one.
 - Per project in `.pluto/snippets.json`: VS Code's format plus fields for automatic expansion, math only, and regex triggers. No code. `scripts/convert-latex-suite.ts` converts latex-suite snippets.
 - Of two snippets with the same name or trigger, the project's goes before the one of the settings, and that before the built-in one.
 - Extra fields: `auto` (expands without Tab), `math` (`true`, `false`, `"display"` or `"inline"`), `regex`, `word` (not in the middle of a word) and `priority`. A regex's groups are `$MATCH_1`, `$MATCH_2` and so on.
@@ -138,7 +138,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 ## Settings and command line
 
 - A settings window. General: theme, font size, inlay hints, and whether Pluto looks for highlighting updates. Languages: extensions, server path, options and on/off, format on save, and the state of its highlighting with a button to download or update it.
-- Stored in `~/.config/pluto/settings.json`, applied immediately when edited by hand; mistakes keep the last working settings. Everything else is set in the source.
+- Stored in macOS's preferences for Pluto. There is no settings file to edit. Everything else is set in the source.
 - `pluto <folder>`, `pluto <file>:22`, `--wait`. Installed to `~/.local/bin/pluto`, offering to open the shell's rc file if that is not on PATH.
 
 ## Languages
