@@ -120,6 +120,43 @@ extension AppTests {
         v.cancelOperation(nil)
         #expect(abs(layout.estimatedHeight() - (200 * h)) <= 0.01)
     }
+    /// Old lines of live Markdown are in the font of the place they come from.
+    @Test func testFontsOfOldMarkdown() throws {
+        try git("init", "-q")
+        let before = [
+            "Old text", "", "```rust", "let a = 1;", "let b = 2;", "```", "", "| a | b |", "|---|---|", "| 1 | 2 |", "",
+            "Some `code` here", "", "Then $x^2$ too",
+        ]
+        try write("a.md", before.joined(separator: "\n"))
+        try git("add", ".")
+        try git("commit", "-qm", "x")
+        var now = before
+        now[0] = "New text"
+        now[4] = "let b = 3;"
+        now[9] = "| 1 | 3 |"
+        now[11] = "Some `code` there"
+        now[13] = "Then $x^2$ as well"
+        try write("a.md", now.joined(separator: "\n"))
+        let e = open("a.md")
+        #expect(spin { e.hunks.count == 5 })
+        e.changes.open(e.hunks)
+        /// The parts of each change that are in a fixed-width font.
+        func fixed() -> [String] {
+            e.changes.views.compactMap { $0 as? NSTextView }.map { v in
+                var out = ""
+                let s = v.textStorage!
+                s.enumerateAttribute(.font, in: .init(location: 0, length: s.length)) { f, r, _ in
+                    if (f as! NSFont).isFixedPitch { out += (s.string as NSString).substring(with: r) }
+                }
+                return out
+            }
+        }
+        #expect(fixed() == ["", "let b = 2;", "| 1 | 2 |", "`code`", "$x^2$"])
+        // As source, everything is.
+        e.document.isLive = false
+        e.applyFont()
+        #expect(fixed() == ["Old text", "let b = 2;", "| 1 | 2 |", "Some `code` here", "Then $x^2$ too"])
+    }
     @Test func testFoldedChanges() throws {
         try git("init", "-q")
         try write("f.rs", "fn a() {\n    one();\n    two();\n    three();\n}\nfn b() {}\n")

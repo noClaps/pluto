@@ -121,22 +121,19 @@ final class LiveMarkdown {
 
     // MARK: What
     var math: (version: Int, ranges: [MathRange]) = (-1, [])
-    /// Every formula with its dollar signs.
     private func formulas() -> [MathRange] {
-        if math.version == doc.version { return math.ranges }
-        let t = doc.text
-        let n = t.length
-        math = (
-            doc.version,
-            MathScan.ranges(t, latex: false).compactMap { m in
-                let k = m.display ? 2 : 1
-                let b = m.range.upperBound + k
-                guard m.range.length > 0, b <= n, t.character(at: b - 1) == 36 else { return nil }
-                return .init(
-                    range: .init(location: m.range.location - k, length: m.range.length + 2 * k), display: m.display)
-            }
-        )
+        if math.version != doc.version { math = (doc.version, Self.formulas(in: doc.text)) }
         return math.ranges
+    }
+    /// Every formula with its dollar signs.
+    static func formulas(in t: NSString) -> [MathRange] {
+        MathScan.ranges(t, latex: false).compactMap { m in
+            let k = m.display ? 2 : 1
+            let b = m.range.upperBound + k
+            guard m.range.length > 0, b <= t.length, t.character(at: b - 1) == 36 else { return nil }
+            return .init(
+                range: .init(location: m.range.location - k, length: m.range.length + 2 * k), display: m.display)
+        }
     }
     /// The whole lines around a range, with every formula and paragraph it cuts into.
     private func widen(_ r: NSRange) -> NSRange {

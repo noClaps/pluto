@@ -42,6 +42,11 @@ final class Changes {
     private(set) var old: (text: NSString, lines: LineIndex)?
     /// Parsed whole when first needed, since what a line means can depend on those before it.
     private var parsed: Syntax?
+    private var foundMaths: [MathRange]?
+    private var oldMaths: [MathRange] {
+        if foundMaths == nil { foundMaths = old.map { LiveMarkdown.formulas(in: $0.text) } }
+        return foundMaths ?? []
+    }
     private var oldSyntax: Syntax? {
         guard let language = editor.document.language, let old, old.text.length < 300_000 else { return nil }
         if let parsed, parsed.language.id == language.id { return parsed }
@@ -120,6 +125,7 @@ final class Changes {
     func baseChanged() {
         old = editor.base.map { ($0 as NSString, LineIndex($0 as NSString)) }
         parsed = nil
+        foundMaths = nil
         open = []
         renew()
     }
@@ -142,11 +148,31 @@ final class Changes {
                     .foregroundColor, value: c, range: .init(location: r.location - range.location, length: r.length))
             }
         }
+        if editor.live.isWanted {
+            for r in oldCode(in: range) {
+                s.addAttribute(
+                    .font, value: LiveMarkdown.font(Settings.fontSize, mono: true),
+                    range: .init(location: r.location - range.location, length: r.length))
+            }
+        }
         wrapped = text.wrapLines ? layout.wrapLinesWidth : nil
         let v = OldLines(
             s, count: h.oldCount, line: layout.estimateLineHeight(), left: layout.edgeInsets.left, wrap: wrapped)
         v.isWhole = h.count == 0
         return v
+    }
+    /// What live Markdown shows in a fixed-width font: code, tables and formulas.
+    private func oldCode(in range: NSRange) -> [NSRange] {
+        guard let old, let syntax = oldSyntax else { return [] }
+        let items = syntax.live(in: range, old.text, old.lines).items.filter {
+            switch $0.kind {
+            case .code, .source, .key: true
+            default: false
+            }
+        }
+        return (items.map(\.range) + oldMaths.map(\.range)).compactMap {
+            $0.intersection(range)
+        }
     }
     /// Leaves room for the old lines, and compares words.
     private func arrange() {
