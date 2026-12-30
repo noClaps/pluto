@@ -107,12 +107,13 @@ import Testing
     }
     func key(_ v: CodeTextView, _ s: Selector) { v.doCommand(by: s) }
     func key(_ v: NSView, _ c: String, _ code: UInt16, _ f: NSEvent.ModifierFlags = []) {
+        let first = v is TerminalView ? w.terminal : v  // as in the app, the panel is asked before its terminal
         for k in [NSEvent.EventType.keyDown, .keyUp] {
             let e = NSEvent.keyEvent(
                 with: k, location: .zero, modifierFlags: f, timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: v.window!.windowNumber, context: nil, characters: c, charactersIgnoringModifiers: c,
                 isARepeat: false, keyCode: code)!
-            if k == .keyUp { v.keyUp(with: e) } else if !v.performKeyEquivalent(with: e) { v.keyDown(with: e) }
+            if k == .keyUp { v.keyUp(with: e) } else if !first.performKeyEquivalent(with: e) { v.keyDown(with: e) }
         }
     }
     let tab = #selector(NSResponder.insertTab(_:)), back = #selector(NSResponder.insertBacktab(_:)),

@@ -120,8 +120,8 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 ## Terminal
 
-- Ghostty, through a pinned prebuilt framework. A panel under the panes, ⌃` to toggle, ⇧Esc to expand and shrink, also from the code while the panel shows, no splits. Named after the running command.
-- Editor font and colours, 10,000 lines of history, no bell, ignores Ghostty's own config. ⌘-click opens paths in Pluto. Asks before closing a running command. ⌘K clears.
+- SwiftTerm, on trial since December 2026 in place of Ghostty, which draws the icons of Nerd Fonts but makes the app larger. A panel under the panes, ⌃` to toggle, ⇧Esc to expand and shrink, also from the code while the panel shows, no splits. Named after the running command.
+- Editor font and colours, 10,000 lines of history, no bell. ⌘-click opens paths in Pluto. Asks before closing a running command. ⌘K clears, ⌘↑ and ⌘↓ go from prompt to prompt. Programs can put text on the clipboard but not read it.
 
 ## Git
 
@@ -193,7 +193,7 @@ To try the servers Pluto downloads: run `testDownloading`, then the `testOwn…`
 
 ## Bundled components
 
-- libghostty: a prebuilt framework, pinned with its checksum in `Package.swift`. Terminfo and shell integration are in `Resources/terminal`.
+- SwiftTerm 1.99.6, a normal dependency. The shell integration in `Resources/terminal` was made for Ghostty and works with it as well.
 - SwaTex 0.6.0, a normal dependency that brings KaTeX's fonts.
 
 The `testRealTypst…` tests try preview and export against the real programs when `PLUTO_TINYMIST` and `PLUTO_TYPST` name them.

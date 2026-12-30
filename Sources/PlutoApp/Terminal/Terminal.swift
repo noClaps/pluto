@@ -1,450 +1,202 @@
 import AppKit
-import libghostty
+import SwiftTerm
 
-/// Ghostty's engine, shared by every terminal. Used from the main thread.
-final class Ghostty {
-    static let shared = Ghostty()
-    private(set) var app: ghostty_app_t!
-    private var config: ghostty_config_t!, written = ""
-    private let observers = Observers()
-    fileprivate let all = NSHashTable<TerminalView>.weakObjects()
-    private static let arguments: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?> = {
-        let a = UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>.allocate(capacity: 1)
-        a.initialize(to: nil)
-        return a
-    }()
-    /// The shell that terminals run.
-    private static let program =
-        ProcessInfo.processInfo.environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh"
-    static let shell = (program as NSString).lastPathComponent
-
-    /// What a surface's callbacks get. These are never freed, because Ghostty's threads may still hold one after its terminal has closed.
-    fileprivate final class Link { weak var view: TerminalView? }
-    private static func view(_ p: UnsafeMutableRawPointer?) -> TerminalView? {
-        p.flatMap { Unmanaged<Link>.fromOpaque($0).takeUnretainedValue().view }
-    }
-    private static let lock = NSLock()
-    private static var ticking = false
-
-    private init() {
-        setenv("GHOSTTY_RESOURCES_DIR", Resources.root.appending(path: "terminal/ghostty").path, 1)
-        // The system's fixed-width font has no name to ask for, but Terminal brings the same one.
-        CTFontManagerRegisterFontURLs(
-            ["Regular", "Bold", "RegularItalic", "BoldItalic"].map {
-                URL(filePath: "/System/Applications/Utilities/Terminal.app/Contents/Resources/Fonts/SF-Mono-\($0).otf")
-            } as CFArray, .process, true, nil)
-        ghostty_init(0, Self.arguments)
-        config = load()
-        var r = ghostty_runtime_config_s(
-            userdata: nil, supports_selection_clipboard: false,
-            wakeup_cb: { _ in
-                guard
-                    Ghostty.lock.withLock({
-                        if Ghostty.ticking { return false }
-                        Ghostty.ticking = true
-                        return true
-                    })
-                else { return }
-                DispatchQueue.main.async {
-                    Ghostty.lock.withLock { Ghostty.ticking = false }
-                    ghostty_app_tick(Ghostty.shared.app)
-                }
-            },
-            action_cb: { _, target, action in
-                guard target.tag == GHOSTTY_TARGET_SURFACE, let s = target.target.surface,
-                    let p = ghostty_surface_userdata(s), let work = Ghostty.read(action)
-                else { return false }
-                // Never at once: Ghostty may hold its lock here, and would wait for itself forever if the work called it,
-                // as opening a clicked file does by taking the focus away. Also, only the main thread may hold the view, or
-                // another could be the last to let go of it.
-                let l = Unmanaged<Link>.fromOpaque(p).takeUnretainedValue()
-                DispatchQueue.main.async { l.view.map(work) }
-                return true
-            },
-            read_clipboard_cb: { p, _, request, _, _, _ in
-                guard let s = Ghostty.view(p)?.surface else { return GHOSTTY_CLIPBOARD_READ_UNSUPPORTED }
-                guard let text = TerminalView.pasteText(.general) else { return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE }
-                text.withCString { t in
-                    "text/plain".withCString { m in
-                        var c = ghostty_clipboard_content_s(mime: m, data: t, len: strlen(t))
-                        withUnsafePointer(to: &c) { c in
-                            var done = ghostty_clipboard_complete_s(
-                                contents: c, contents_len: 1, available: nil, available_len: 0, confirmed: true,
-                                remember: false)
-                            ghostty_surface_complete_clipboard_request(s, &done, request)
-                        }
-                    }
-                }
-                return GHOSTTY_CLIPBOARD_READ_STARTED
-            },
-            confirm_read_clipboard_cb: {  // nothing that would need a confirmation is turned on
-                p, _, request, _ in
-                if let s = Ghostty.view(p)?.surface { ghostty_surface_deny_clipboard_request(s, request) }
-            },
-            write_clipboard_cb: { _, board, contents, n, _ in
-                guard board == GHOSTTY_CLIPBOARD_STANDARD,
-                    let c = UnsafeBufferPointer(start: contents, count: n).first(where: {
-                        String(cString: $0.mime).hasPrefix("text/plain")
-                    })
-                else { return }
-                let s = String(decoding: UnsafeRawBufferPointer(start: c.data, count: c.len), as: UTF8.self)
-                DispatchQueue.main.async {
-                    NSPasteboard.general.put(s)
-                }
-            },
-            close_surface_cb: { p, _ in
-                let l = p.map { Unmanaged<Link>.fromOpaque($0).takeUnretainedValue() }
-                DispatchQueue.main.async { l?.view?.ended() }
-            })
-        app = ghostty_app_new(&r, config)
-        ghostty_app_set_focus(app, true)
-        observers.on(Settings.fontChanged, queue: .main) { [weak self] _ in self?.refresh() }
-    }
-
-    /// Copies what an action carries before its memory goes. Nil when Pluto does not use it.
-    private static func read(_ a: ghostty_action_s) -> ((TerminalView) -> Void)? {
-        switch a.tag {
-        case GHOSTTY_ACTION_SET_TITLE:
-            let s = String(cString: a.action.set_title.title)
-            return { $0.titled(s) }
-        case GHOSTTY_ACTION_PWD:
-            let s = String(cString: a.action.pwd.pwd)
-            return { $0.folder = URL(filePath: s) }
-        case GHOSTTY_ACTION_MOUSE_SHAPE:
-            let s = a.action.mouse_shape
-            return { $0.shape = s }
-        case GHOSTTY_ACTION_MOUSE_VISIBILITY:
-            let v = a.action.mouse_visibility
-            return { _ in NSCursor.setHiddenUntilMouseMoves(v == GHOSTTY_MOUSE_HIDDEN) }
-        case GHOSTTY_ACTION_OPEN_URL:
-            let o = a.action.open_url
-            let s = String(decoding: UnsafeRawBufferPointer(start: o.url, count: Int(o.len)), as: UTF8.self)
-            return { $0.open(link: s) }
-        case GHOSTTY_ACTION_SCROLLBAR:
-            let s = a.action.scrollbar
-            return { $0.scrolled(total: Int(s.total), offset: Int(s.offset), shown: Int(s.len)) }
-        case GHOSTTY_ACTION_COMMAND_FINISHED: return { $0.changed() }
-        case GHOSTTY_ACTION_RING_BELL: return { _ in }
-        default: return nil
+/// The user's shell, and what it is started with.
+enum Shell {
+    static let program = ProcessInfo.processInfo.environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh"
+    static let name = (program as NSString).lastPathComponent
+    /// Its scripts mark the prompts, and report the folder and the running command.
+    private static let scripts = Resources.root.appending(path: "terminal/ghostty/shell-integration").path
+    /// macOS's own bash does not read the file that ENV names.
+    private static let isNewBash = name == "bash" && program != "/bin/bash"
+    static let arguments = isNewBash ? ["--posix"] : []
+    static var environment: [String] {
+        var e = ProcessInfo.processInfo.environment
+        e["TERM"] = "xterm-256color"
+        e["COLORTERM"] = "truecolor"
+        e["TERM_PROGRAM"] = "Pluto"
+        e["TERM_PROGRAM_VERSION"] = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        // Apps have no language set, only shells do.
+        if e["LANG"] == nil {
+            let l = Locale.current
+            let n = "\(l.language.languageCode?.identifier ?? "")_\(l.region?.identifier ?? "").UTF-8"
+            e["LANG"] = URL(filePath: "/usr/share/locale/\(n)").exists ? n : "en_US.UTF-8"
         }
-    }
-
-    // MARK: Configuration
-    /// Applies a new font size or new colours to every terminal.
-    func refresh() {
-        guard text() != written else { return }
-        let old = config
-        config = load()
-        ghostty_app_update_config(app, config)
-        all.allObjects.forEach { if let s = $0.surface { ghostty_surface_update_config(s, config) } }
-        old.map(ghostty_config_free)
-    }
-    private(set) var complaints: [String] = []
-    /// Ghostty reads settings from files only. The user's own Ghostty settings are never read.
-    private func load() -> ghostty_config_t {
-        let c = ghostty_config_new()!
-        let f = State.folder.appending(path: "terminal.conf")
-        written = text()
-        try? FileManager.default.createDirectory(at: State.folder, withIntermediateDirectories: true)
-        try? Data(written.utf8).write(to: f)
-        ghostty_config_load_file(c, f.path)
-        ghostty_config_finalize(c)
-        complaints = (0..<ghostty_config_diagnostics_count(c)).map {
-            String(cString: ghostty_config_get_diagnostic(c, $0).message)
-        }
-        return c
-    }
-    private func text() -> String {
-        var out = ""
-        NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
-            func hex(_ c: NSColor) -> String {
-                let c = c.usingColorSpace(.sRGB)!
-                return String(
-                    format: "#%02x%02x%02x", Int(c.redComponent * 255 + 0.5), Int(c.greenComponent * 255 + 0.5),
-                    Int(c.blueComponent * 255 + 0.5))
+        e["GHOSTTY_SHELL_FEATURES"] = "title"
+        if name == "zsh" {
+            e["GHOSTTY_ZSH_ZDOTDIR"] = e["ZDOTDIR"]
+            e["ZDOTDIR"] = scripts + "/zsh"
+        } else if isNewBash {
+            e["GHOSTTY_BASH_INJECT"] = "1"
+            e["GHOSTTY_BASH_ENV"] = e["ENV"]
+            e["ENV"] = scripts + "/bash/ghostty.bash"
+            if e["HISTFILE"] == nil {
+                e["HISTFILE"] = NSHomeDirectory() + "/.bash_history"
+                e["GHOSTTY_BASH_UNEXPORT_HISTFILE"] = "1"
             }
-            let palette = Theme.terminal.enumerated().map { "palette = \($0)=\(hex($1))" }
-            out =
-                (palette + [
-                    "background = \(hex(Theme.background))", "foreground = \(hex(Theme.plain))",
-                    "cursor-color = \(hex(.controlAccentColor))", "cursor-text = \(hex(Theme.background))",
-                    "selection-background = \(hex(.selectedTextBackgroundColor))",
-                    "selection-foreground = \(hex(.selectedTextColor))",
-                    // Without this Ghostty would run the account's shell, which may be another than SHELL names.
-                    "command = \(Self.program)", "font-family = SF Mono", "font-size = \(Double(Settings.fontSize))",
-                    "window-padding-x = 14", "window-padding-y = 6",
-                    // The shell integration would otherwise change the cursor, and put this app's folder on the PATH.
-                    "cursor-style = bar", "adjust-cursor-thickness = 1",
-                    "shell-integration-features = no-cursor,no-path,ssh-env",
-                    "scrollback-limit = \(Metrics.terminalHistory)",
-                    "bell-features = no-audio,no-system,no-attention,no-title,no-border", "copy-on-select = false",
-                    "clipboard-read = deny", "clipboard-write = allow", "clipboard-paste-protection = false",
-                    "link-url = true", "confirm-close-surface = true",
-                    // Pluto's menus have the shortcuts. These are only for moving around in the terminal.
-                    "keybind = clear", "keybind = super+k=clear_screen", "keybind = super+up=jump_to_prompt:-1",
-                    "keybind = super+down=jump_to_prompt:1", "keybind = super+home=scroll_to_top",
-                    "keybind = super+end=scroll_to_bottom",
-                    "keybind = super+page_up=scroll_page_up", "keybind = super+page_down=scroll_page_down",
-                    "keybind = super+left=text:\\x01", "keybind = super+right=text:\\x05",
-                    "keybind = super+backspace=text:\\x15", "keybind = alt+left=esc:b", "keybind = alt+right=esc:f",
-                ]).joined(separator: "\n") + "\n"
         }
-        return out
+        return e.map { "\($0)=\($1)" }
     }
 }
 
+/// What SwiftTerm asks and reports. Its own answers would let programs read the clipboard.
+private final class Host: TerminalViewDelegate {
+    weak var view: TerminalView?
+    func sizeChanged(source: SwiftTerm.TerminalView, newCols: Int, newRows: Int) {
+        view?.sizeChanged(source: source, newCols: newCols, newRows: newRows)
+    }
+    func send(source: SwiftTerm.TerminalView, data: ArraySlice<UInt8>) { view?.send(source: source, data: data) }
+    func setTerminalTitle(source: SwiftTerm.TerminalView, title: String) { view?.titled(title) }
+    func hostCurrentDirectoryUpdate(source: SwiftTerm.TerminalView, directory: String?) { view?.moved(directory) }
+    func scrolled(source: SwiftTerm.TerminalView, position: Double) {}
+    func rangeChanged(source: SwiftTerm.TerminalView, startY: Int, endY: Int) {}
+    /// Not at once: opening a file takes the focus away, which the click is still in the middle of.
+    func requestOpenLink(source: SwiftTerm.TerminalView, request: TerminalLinkRequest) {
+        DispatchQueue.main.async { [view] in view?.open(link: request.link) }
+    }
+    func requestOpenLink(source: SwiftTerm.TerminalView, link: String, params: [String: String]) {}
+    func bell(source: SwiftTerm.TerminalView) {}
+    func iTermContent(source: SwiftTerm.TerminalView, content: ArraySlice<UInt8>) {}
+    func clipboardCopy(source: SwiftTerm.TerminalView, content: Data) {
+        if let s = String(data: content, encoding: .utf8) { NSPasteboard.general.put(s) }
+    }
+    func clipboardRead(source: SwiftTerm.TerminalView) -> Data? { nil }
+}
+
 /// One terminal.
-final class TerminalView: NSView, NSTextInputClient {
-    private(set) var surface: ghostty_surface_t?
+final class TerminalView: LocalProcessTerminalView {
     /// Where its shell is, for links to files.
-    var folder: URL
+    private(set) var folder: URL
     /// What it is called: the running command, or the shell.
-    private(set) var name = Ghostty.shell
+    private(set) var name = Shell.name
     var onChange: () -> Void = {}, onEnd: () -> Void = {}, onFocus: () -> Void = {},
         onLink: (URL, (Int, Int)?) -> Void = { _, _ in }
-    private var title = "", marked = "", typed: [String]?, settled = false
-    private let observers = Observers()
-    private let bar = NSScroller(frame: .init(x: 0, y: 0, width: 16, height: 100))
-    private var barTimer: Timer?, rows = (total: 0, offset: 0, shown: 0)
-    var shape = GHOSTTY_MOUSE_SHAPE_TEXT {
-        didSet { if shape != oldValue { window?.invalidateCursorRects(for: self) } }
-    }
+    /// `settled` once the first prompt was there.
+    private var title = "", settled = false, atPrompt = false, isOpen = true
+    private let host = Host(), observers = Observers()
+    private var marks: TerminalOscObservation?
 
     init(in f: URL) {
         folder = f
-        super.init(frame: .init(x: 0, y: 0, width: 800, height: 300))
-        wantsLayer = true
-        let link = Ghostty.Link()
-        link.view = self
-        let ghostty = Ghostty.shared
-        ghostty.refresh()
-        var c = ghostty_surface_config_new()
-        c.platform_tag = GHOSTTY_PLATFORM_MACOS
-        c.platform.macos.nsview = Unmanaged.passUnretained(self).toOpaque()
-        c.userdata = Unmanaged.passRetained(link).toOpaque()
-        c.scale_factor = Double(NSScreen.main?.backingScaleFactor ?? 2)
-        c.context = GHOSTTY_SURFACE_CONTEXT_TAB
-        surface = f.path.withCString {
-            c.working_directory = $0
-            return ghostty_surface_new(ghostty.app, &c)
+        super.init(
+            frame: .init(x: 0, y: 0, width: 800, height: 300), font: Self.font,
+            options: .init(
+                cursorStyle: .blinkBar, scrollback: Metrics.terminalHistory, ansi256PaletteStrategy: .xterm,
+                enableRectangularAreaChecksum: false))
+        host.view = self
+        terminalDelegate = host
+        bellStyle = .none
+        fontSmoothing = false
+        linkHighlightMode = .hoverWithModifier
+        colour()
+        pickOption()
+        observers.on(Settings.fontChanged, queue: .main) { [weak self] _ in self?.font = Self.font }
+        observers.on(NSTextInputContext.keyboardSelectionDidChangeNotification, queue: .main) { [weak self] _ in
+            self?.pickOption()
         }
-        ghostty.all.add(self)
-        bar.scrollerStyle = .overlay
-        bar.knobStyle = .default
-        bar.alphaValue = 0
-        bar.target = self
-        bar.action = #selector(dragBar)
-        addSubview(bar)
+        marks = observeOscEvents(codes: [133]) { [weak self] e in
+            let c = e.payload.first.map { Character(Unicode.Scalar($0)) }
+            DispatchQueue.main.async { self?.marked(c) }
+        }
         registerForDraggedTypes([.fileURL, .string])
-        setAccessibilityElement(true)
-        setAccessibilityRole(.textArea)
         setAccessibilityLabel("Terminal")
-        addTrackingArea(
-            .init(
-                rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .inVisibleRect, .activeInKeyWindow],
-                owner: self))
+        startProcess(
+            executable: Shell.program, args: Shell.arguments, environment: Shell.environment,
+            execName: "-" + Shell.name, currentDirectory: f.path)
     }
     required init?(coder: NSCoder) { fatalError() }
-    deinit { close() }
     /// Ends the shell and whatever runs in it.
     func close() {
-        barTimer?.invalidate()
-        if let s = surface {
-            surface = nil
-            ghostty_surface_free(s)
-        }
+        guard isOpen else { return }
+        isOpen = false
+        // What a terminal sends when it goes. Shells ignore the politer signal that SwiftTerm sends.
+        for p in [-tcgetpgrp(process.childfd), process.shellPid] where p < -1 || p > 1 { kill(p, SIGHUP) }
+        marks = nil
+        observers.clear()
+        updateUiClosed()
+        terminate()
     }
-    fileprivate func ended() { if surface != nil { onEnd() } }
+    override func processTerminated(_ source: LocalProcess, exitCode: Int32?) {
+        super.processTerminated(source, exitCode: exitCode)
+        if isOpen { onEnd() }
+    }
+
+    // MARK: Looks
+    private static var font: NSFont { .monospacedSystemFont(ofSize: CGFloat(Settings.fontSize), weight: .regular) }
+    private func colour() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            func fixed(_ c: NSColor) -> NSColor { c.usingColorSpace(.sRGB)! }
+            installColors(
+                Theme.terminal.map {
+                    let c = fixed($0)
+                    func part(_ v: CGFloat) -> UInt16 { UInt16((v * 65535).rounded()) }
+                    return .init(red: part(c.redComponent), green: part(c.greenComponent), blue: part(c.blueComponent))
+                })
+            nativeBackgroundColor = fixed(Theme.background)
+            nativeForegroundColor = fixed(Theme.plain)
+            caretColor = fixed(.controlAccentColor)
+            caretTextColor = fixed(Theme.background)
+            selectedTextBackgroundColor = fixed(.selectedTextBackgroundColor)
+            selectedTextForegroundColor = fixed(.selectedTextColor)
+        }
+        updateColorScheme(effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light)
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if isOpen { colour() }
+    }
 
     // MARK: What is running
     /// The process that has the terminal's attention.
     private var front: String? {
-        guard let s = surface else { return nil }
-        let pid = pid_t(truncatingIfNeeded: ghostty_surface_foreground_pid(s))
+        let pid = tcgetpgrp(process.childfd)
         guard pid > 0 else { return nil }
         var b = [CChar](repeating: 0, count: 256)
         return proc_name(pid, &b, 256) > 0 ? String(cString: b).trimmingCharacters(in: .init(charactersIn: "-")) : nil
     }
     /// Whether closing would interrupt a command. zsh marks its prompts, which also tells its own scripts apart.
     var isBusy: Bool {
-        guard let s = surface, !ghostty_surface_process_exited(s), let f = front else { return false }
-        if f != Ghostty.shell && f != "login" { return true }
-        return settled && Ghostty.shell == "zsh" && ghostty_surface_needs_confirm_quit(s)
+        guard isOpen, process.running, let f = front else { return false }
+        return f != Shell.name || settled && Shell.name == "zsh" && !atPrompt
+    }
+    private func marked(_ c: Character?) {
+        if c == "A" || c == "B" { (atPrompt, settled) = (true, true) }
+        if c == "C" { atPrompt = false }
+        changed()
     }
     fileprivate func titled(_ s: String) {
         title = s
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.changed() }
     }
+    /// A folder on another computer, which ssh may report, is not one to look for files in.
+    fileprivate func moved(_ s: String?) {
+        guard let u = s.flatMap(URL.init(string:)), u.isFileURL else { return }
+        var here = [CChar](repeating: 0, count: 256)
+        gethostname(&here, 255)
+        if ["", "localhost", String(cString: here)].contains(u.host() ?? "") { folder = URL(filePath: u.path) }
+    }
     /// Works out the name again.
     func changed() {
-        guard let s = surface else { return }
-        if !settled, !ghostty_surface_needs_confirm_quit(s) { settled = true }
+        guard isOpen else { return }
         let n =
             isBusy
             ? (title.isEmpty || title.hasPrefix("/") || title.hasPrefix("~") || title.hasPrefix("…")
-                ? front ?? Ghostty.shell : title) : Ghostty.shell
+                ? front ?? Shell.name : title) : Shell.name
         if n != name {
             name = n
             setAccessibilityLabel("Terminal, \(n)")
             onChange()
         }
     }
-
-    // MARK: Size and focus
-    override var isFlipped: Bool { false }
-    override var acceptsFirstResponder: Bool { true }
-    override var mouseDownCanMoveWindow: Bool { false }
-    override func setFrameSize(_ s: NSSize) {
-        super.setFrameSize(s)
-        resize()
-    }
-    override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-        resize()
-    }
-    private func resize() {
-        bar.frame = .init(x: bounds.width - 16, y: 0, width: 16, height: bounds.height)
-        guard let surface, bounds.width > 1, bounds.height > 1 else { return }
-        let k = Double(window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.contentsScale = CGFloat(k)
-        CATransaction.commit()
-        ghostty_surface_set_content_scale(surface, k, k)
-        ghostty_surface_set_size(surface, UInt32(Double(bounds.width) * k), UInt32(Double(bounds.height) * k))
-    }
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        observers.clear()
-        see()
-        guard let window else { return }
-        resize()
-        showScreen()
-        for (n, f) in [
-            (NSWindow.didBecomeKeyNotification, { $0.focusChanged() }),
-            (NSWindow.didResignKeyNotification, { $0.focusChanged() }),
-            (NSWindow.didChangeOcclusionStateNotification, { $0.see() }),
-            (
-                NSWindow.didChangeScreenNotification,
-                {
-                    $0.showScreen()
-                    $0.resize()
-                }
-            ),
-        ] as [(Notification.Name, (TerminalView) -> Void)] {
-            observers.on(n, from: window) { [weak self] _ in self.map(f) }
+    override var hasFocus: Bool {
+        get { super.hasFocus }
+        set {
+            let had = super.hasFocus
+            super.hasFocus = newValue
+            if newValue, !had { onFocus() }
         }
-    }
-    private func showScreen() {
-        if let surface, let n = window?.screen?.deviceDescription[.init("NSScreenNumber")] as? NSNumber {
-            ghostty_surface_set_display_id(surface, n.uint32Value)
-        }
-    }
-    /// Hidden terminals run on but are not drawn.
-    private func see() {
-        if let surface {
-            ghostty_surface_set_occlusion(
-                surface, window != nil && (window!.occlusionState.contains(.visible) || !window!.isVisible))
-        }
-    }
-    private func focusChanged() {
-        if let surface {
-            ghostty_surface_set_focus(surface, window?.isKeyWindow ?? false && window?.firstResponder === self)
-        }
-    }
-    override func becomeFirstResponder() -> Bool {
-        if let surface { ghostty_surface_set_focus(surface, true) }
-        onFocus()
-        return true
-    }
-    override func resignFirstResponder() -> Bool {
-        if let surface { ghostty_surface_set_focus(surface, false) }
-        return true
-    }
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        DispatchQueue.main.async { Ghostty.shared.refresh() }
     }
 
-    // MARK: Scrolling
-    fileprivate func scrolled(total: Int, offset: Int, shown: Int) {
-        let moved = rows.offset != offset && rows.total == total
-        rows = (total, offset, shown)
-        guard total > shown else {
-            bar.alphaValue = 0
-            return
-        }
-        bar.isEnabled = true
-        bar.knobProportion = CGFloat(shown) / CGFloat(total)
-        bar.doubleValue = Double(offset) / Double(total - shown)
-        if moved { flashBar() }
-    }
-    private func flashBar() {
-        bar.alphaValue = 1
-        barTimer?.invalidate()
-        barTimer = .scheduledTimer(withTimeInterval: 0.8, repeats: false) { [weak self] _ in
-            NSAnimationContext.runAnimationGroup {
-                $0.duration = 0.25
-                self?.bar.animator().alphaValue = 0
-            }
-        }
-    }
-    @objc private func dragBar() {
-        run("scroll_to_row:\(Int(bar.doubleValue * Double(rows.total - rows.shown)))")
-        flashBar()
-    }
-    override func scrollWheel(with e: NSEvent) {
-        guard let surface else { return }
-        let precise = e.hasPreciseScrollingDeltas
-        let k = precise ? Double(window?.backingScaleFactor ?? 2) : 1
-        let momentum = Int32(
-            ([.began, .stationary, .changed, .ended, .cancelled, .mayBegin] as [NSEvent.Phase]).firstIndex(
-                of: e.momentumPhase
-            ).map { $0 + 1 } ?? 0)
-        ghostty_surface_mouse_scroll(
-            surface, e.scrollingDeltaX * k, e.scrollingDeltaY * k, (precise ? 1 : 0) | momentum << 1)
-    }
-
-    // MARK: Pointer
-    private func move(_ e: NSEvent) {
-        let p = convert(e.locationInWindow, from: nil)
-        if let surface { ghostty_surface_mouse_pos(surface, p.x, bounds.height - p.y, Self.mods(e.modifierFlags)) }
-    }
-    @discardableResult private func press(_ b: ghostty_input_mouse_button_e, _ down: Bool, _ e: NSEvent) -> Bool {
-        move(e)
-        guard let surface else { return false }
-        return ghostty_surface_mouse_button(
-            surface, down ? GHOSTTY_MOUSE_PRESS : GHOSTTY_MOUSE_RELEASE, b, Self.mods(e.modifierFlags))
-    }
-    override func mouseDown(with e: NSEvent) {
-        window?.makeFirstResponder(self)
-        press(GHOSTTY_MOUSE_LEFT, true, e)
-    }
-    override func mouseUp(with e: NSEvent) { press(GHOSTTY_MOUSE_LEFT, false, e) }
-    override func rightMouseDown(with e: NSEvent) {
-        window?.makeFirstResponder(self)
-        if !press(GHOSTTY_MOUSE_RIGHT, true, e) { super.rightMouseDown(with: e) }
-    }
-    override func rightMouseUp(with e: NSEvent) { press(GHOSTTY_MOUSE_RIGHT, false, e) }
-    override func otherMouseDown(with e: NSEvent) { press(GHOSTTY_MOUSE_MIDDLE, true, e) }
-    override func otherMouseUp(with e: NSEvent) { press(GHOSTTY_MOUSE_MIDDLE, false, e) }
-    override func mouseMoved(with e: NSEvent) { move(e) }
-    override func mouseDragged(with e: NSEvent) { move(e) }
-    override func rightMouseDragged(with e: NSEvent) { move(e) }
-    override func otherMouseDragged(with e: NSEvent) { move(e) }
-    override func mouseExited(with e: NSEvent) {
-        if let surface, NSEvent.pressedMouseButtons == 0 {
-            ghostty_surface_mouse_pos(surface, -1, -1, Self.mods(e.modifierFlags))
-        }
-    }
-    override func resetCursorRects() {
-        addCursorRect(
-            bounds,
-            cursor: shape == GHOSTTY_MOUSE_SHAPE_POINTER
-                ? .pointingHand
-                : shape == GHOSTTY_MOUSE_SHAPE_DEFAULT
-                    ? .arrow : shape == GHOSTTY_MOUSE_SHAPE_CROSSHAIR ? .crosshair : .iBeam)
-    }
     override func menu(for e: NSEvent) -> NSMenu? {
         let m = NSMenu()
         for (t, a) in [
@@ -453,6 +205,9 @@ final class TerminalView: NSView, NSTextInputClient {
             m.addItem(t.isEmpty ? .separator() : .init(title: t, action: a, keyEquivalent: ""))
         }
         return m
+    }
+    override func validateUserInterfaceItem(_ i: NSValidatedUserInterfaceItem) -> Bool {
+        i.action == #selector(clear(_:)) || super.validateUserInterfaceItem(i)
     }
 
     // MARK: Links
@@ -490,15 +245,11 @@ final class TerminalView: NSView, NSTextInputClient {
         }
         return nil
     }
+    override func pointerShowsHand(overLink link: String, isExplicit: Bool) -> Bool { true }
 
     // MARK: Clipboard
-    @discardableResult private func run(_ action: String) -> Bool {
-        surface.map { ghostty_surface_binding_action($0, action, UInt(action.utf8.count)) } ?? false
-    }
-    @objc func copy(_ s: Any?) { run("copy_to_clipboard") }
-    @objc func paste(_ s: Any?) { run("paste_from_clipboard") }
-    @objc func clear(_ s: Any?) { run("clear_screen") }
-    override func selectAll(_ s: Any?) { run("select_all") }
+    override func copy(_ s: Any) { if selectionActive { super.copy(s) } }
+    override func paste(_ s: Any) { Self.pasteText(.general).map { send($0) } }
     /// Text, or the quoted paths of files.
     static func pasteText(_ p: NSPasteboard) -> String? {
         let u = p.files
@@ -509,7 +260,8 @@ final class TerminalView: NSView, NSTextInputClient {
         s.range(of: #"[^\w@%+=:,./-]"#, options: .regularExpression) == nil
             ? s : "'" + s.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
     }
-    func send(_ s: String) { if let surface { ghostty_surface_paste_text(surface, s, UInt(s.utf8.count)) } }
+    /// As if pasted.
+    func send(_ s: String) { pasteText(s) }
     override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation { .copy }
     override func performDragOperation(_ s: NSDraggingInfo) -> Bool {
         guard let t = Self.pasteText(s.draggingPasteboard) else { return false }
@@ -519,177 +271,73 @@ final class TerminalView: NSView, NSTextInputClient {
     }
     /// The text on the screen, or all of it with its history.
     func read(history: Bool = false) -> String {
-        guard let surface else { return "" }
-        let tag = history ? GHOSTTY_POINT_SCREEN : GHOSTTY_POINT_VIEWPORT
-        var t = ghostty_text_s()
-        guard
-            ghostty_surface_read_text(
-                surface,
-                .init(
-                    top_left: .init(tag: tag, coord: GHOSTTY_POINT_COORD_TOP_LEFT, x: 0, y: 0),
-                    bottom_right: .init(tag: tag, coord: GHOSTTY_POINT_COORD_BOTTOM_RIGHT, x: 0, y: 0), rectangle: false
-                ), &t)
-        else { return "" }
-        defer { ghostty_surface_free_text(surface, &t) }
-        return String(decoding: UnsafeRawBufferPointer(start: t.text, count: Int(t.text_len)), as: UTF8.self)
+        if history { return String(decoding: getBufferAsData(kind: .active), as: UTF8.self) }
+        return terminalStateSnapshot().visibleRows.reduce("") { all, r in
+            let t = r.text.replacingOccurrences(of: "[ \0]+$", with: "", options: .regularExpression)
+            return r.row == 0 ? t : all + (r.isWrapped ? "" : "\n") + t
+        }
+    }
+    /// Empties the screen and the history, but for the prompt.
+    @objc func clear(_ s: Any?) {
+        guard scrollThumbsize > 0 else { return }  // a full-screen program has the screen
+        clearScrollback()
+        if isBusy {
+            // The line that the command is on stays, at the top.
+            let c = terminalStateSnapshot().cursor
+            if c.row > 0 { feed(text: "\u{1b}[H\u{1b}[\(c.row)M\u{1b}[1;\(c.col + 1)H") }
+        } else {
+            send([12])  // the shell draws its prompt again
+        }
     }
 
     // MARK: Keys
-    static func mods(_ f: NSEvent.ModifierFlags) -> ghostty_input_mods_e {
-        var m = GHOSTTY_MODS_NONE.rawValue
-        for (a, b) in [
-            (.shift, GHOSTTY_MODS_SHIFT), (.control, GHOSTTY_MODS_CTRL), (.option, GHOSTTY_MODS_ALT),
-            (.command, GHOSTTY_MODS_SUPER), (.capsLock, GHOSTTY_MODS_CAPS),
-        ] as [(NSEvent.ModifierFlags, ghostty_input_mods_e)] where f.contains(a) { m |= b.rawValue }
-        // Right-hand keys count too, for programs that care.
-        for (bit, b) in [
-            (NX_DEVICERSHIFTKEYMASK, GHOSTTY_MODS_SHIFT_RIGHT), (NX_DEVICERCTLKEYMASK, GHOSTTY_MODS_CTRL_RIGHT),
-            (NX_DEVICERALTKEYMASK, GHOSTTY_MODS_ALT_RIGHT), (NX_DEVICERCMDKEYMASK, GHOSTTY_MODS_SUPER_RIGHT),
-        ] where f.rawValue & UInt(bit) != 0 { m |= b.rawValue }
-        return .init(m)
+    /// On U.S. keyboards Option stands for Alt. On others it is needed to type symbols.
+    private func pickOption() {
+        let k = inputContext?.selectedKeyboardInputSource ?? ""
+        optionAsMetaKey = ["US", "USInternational", "USInternational-PC"].contains { k == "com.apple.keylayout." + $0 }
+        optionAsMetaKeyForFunctionalKeys = true
     }
-    private func key(_ e: NSEvent, _ a: ghostty_input_action_e, used: NSEvent.ModifierFlags? = nil)
-        -> ghostty_input_key_s
-    {
-        var k = ghostty_input_key_s()
-        k.action = a
-        k.keycode = UInt32(e.keyCode)
-        k.mods = Self.mods(e.modifierFlags)
-        k.consumed_mods = Self.mods((used ?? e.modifierFlags).subtracting([.control, .command]))
-        if e.type == .keyDown || e.type == .keyUp {
-            k.unshifted_codepoint = e.characters(byApplyingModifiers: [])?.unicodeScalars.first?.value ?? 0
-        }
-        return k
-    }
-    private func send(_ k: ghostty_input_key_s, _ text: String? = nil) {
-        guard let surface else { return }
-        var k = k
-        // Control characters are Ghostty's to encode.
-        if let text, let c = text.unicodeScalars.first?.value, c >= 0x20, c != 0x7F, !(0xF700...0xF8FF ~= c) {
-            text.withCString {
-                k.text = $0
-                _ = ghostty_surface_key(surface, k)
-            }
-        } else {
-            _ = ghostty_surface_key(surface, k)
-        }
-    }
-    private func isBinding(_ e: NSEvent) -> Bool {
-        guard let surface else { return false }
-        return (e.characters ?? "").withCString {
-            var k = key(e, GHOSTTY_ACTION_PRESS)
-            k.text = $0
-            return ghostty_surface_key_is_binding(surface, k, nil)
-        }
-    }
-    /// Everything without ⌘ belongs to the terminal, even where a menu has the same key. Only the key that shows the panel passes.
-    override func performKeyEquivalent(with e: NSEvent) -> Bool {
-        guard e.type == .keyDown, window?.firstResponder === self, surface != nil else { return false }
+    /// Everything without ⌘ belongs to the terminal, even where a menu has the same key. Only the key that shows the
+    /// panel passes. The panel asks this first, since SwiftTerm's view lets nothing in before its own handling.
+    func takes(_ e: NSEvent) -> Bool {
+        guard e.type == .keyDown, window?.firstResponder === self, isOpen else { return false }
         let f = e.modifierFlags.intersection([.command, .control, .option, .shift])
         let c = e.charactersIgnoringModifiers ?? ""
-        if f.contains(.command) {
-            if isBinding(e) {
-                keyDown(with: e)
-                return true
+        if f == .command {
+            switch e.keyCode {
+            case 40: clear(nil)
+            case 126: previousSemanticPromptRow().map { scrollTo(row: $0) }
+            case 125: if let r = nextSemanticPromptRow() { scrollTo(row: r) } else { scroll(toPosition: 1) }
+            case 115: scroll(toPosition: 0)
+            case 119: scroll(toPosition: 1)
+            case 116: pageUp()
+            case 121: pageDown()
+            case 123: send([1])
+            case 124: send([5])
+            case 51: send([21])
+            default: return false
             }
-            return false
+            return true
         }
-        if f == .control, c == "`" { return false }
+        if f.contains(.command) || f == .control && c == "`" { return false }
         guard !f.isDisjoint(with: [.control, .option]) || 0xF700...0xF8FF ~= c.unicodeScalars.first?.value ?? 0 else {
             return false
         }
-        keyDown(with: e)
+        // SwiftTerm would scroll with these.
+        if f.isEmpty, e.keyCode == 116 || e.keyCode == 121, keyboardModes.kittyFlags.isEmpty {
+            send(Array("\u{1b}[\(e.keyCode == 116 ? 5 : 6)~".utf8))
+        } else {
+            keyDown(with: e)
+        }
         return true
     }
-    override func keyDown(with e: NSEvent) {
-        guard let surface else { return }
-        let action = e.isARepeat ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS
-        // Option may stand for a symbol or for Alt, which Ghostty decides.
-        let wanted = ghostty_surface_key_translation_mods(surface, Self.mods(e.modifierFlags)).rawValue
-        var f = e.modifierFlags
-        for (a, b) in [
-            (.shift, GHOSTTY_MODS_SHIFT), (.control, GHOSTTY_MODS_CTRL), (.option, GHOSTTY_MODS_ALT),
-            (.command, GHOSTTY_MODS_SUPER),
-        ] as [(NSEvent.ModifierFlags, ghostty_input_mods_e)] {
-            if wanted & b.rawValue != 0 { f.insert(a) } else { f.remove(a) }
-        }
-        let t =
-            f == e.modifierFlags
-            ? e
-            : NSEvent.keyEvent(
-                with: e.type, location: e.locationInWindow, modifierFlags: f, timestamp: e.timestamp,
-                windowNumber: e.windowNumber, context: nil, characters: e.characters(byApplyingModifiers: f) ?? "",
-                charactersIgnoringModifiers: e.charactersIgnoringModifiers ?? "", isARepeat: e.isARepeat,
-                keyCode: e.keyCode) ?? e
-        let composing = !marked.isEmpty
-        typed = []
-        interpretKeyEvents([t])
-        let text = typed ?? []
-        typed = nil
-        if composing || !marked.isEmpty { preedit() }
-        if !text.isEmpty {
-            for s in text { send(key(e, action, used: t.modifierFlags), s) }
-            return
-        }
-        var k = key(e, action, used: t.modifierFlags)
-        k.composing = composing || !marked.isEmpty
-        var s = t.characters
-        if let c = s?.unicodeScalars.first, s!.unicodeScalars.count == 1, c.value < 0x20 {
-            s = t.characters(byApplyingModifiers: t.modifierFlags.subtracting(.control))
-        }
-        send(k, k.composing || e.modifierFlags.contains(.command) ? nil : s)
-    }
-    override func keyUp(with e: NSEvent) { send(key(e, GHOSTTY_ACTION_RELEASE)) }
-    override func flagsChanged(with e: NSEvent) {
-        guard marked.isEmpty,
-            let f = [
-                0x39: .capsLock, 0x38: .shift, 0x3C: .shift, 0x3B: .control, 0x3E: .control, 0x3A: .option,
-                0x3D: .option, 0x37: .command, 0x36: .command,
-            ][Int(e.keyCode)] as NSEvent.ModifierFlags?
-        else { return }
-        send(key(e, e.modifierFlags.contains(f) ? GHOSTTY_ACTION_PRESS : GHOSTTY_ACTION_RELEASE))
-    }
-    override func doCommand(by s: Selector) {}  // the key itself is sent instead
+}
 
-    // MARK: Composing text
-    private func plain(_ s: Any) -> String { (s as? NSAttributedString)?.string ?? s as? String ?? "" }
-    private func preedit() { if let surface { ghostty_surface_preedit(surface, marked, UInt(marked.utf8.count)) } }
-    func insertText(_ s: Any, replacementRange r: NSRange) {
-        let had = !marked.isEmpty
-        marked = ""
-        if typed != nil {
-            typed!.append(plain(s))
-        } else {
-            if had { preedit() }
-            send(plain(s))
-        }
-    }
-    func setMarkedText(_ s: Any, selectedRange: NSRange, replacementRange r: NSRange) {
-        marked = plain(s)
-        if typed == nil { preedit() }
-    }
-    func unmarkText() {
-        if !marked.isEmpty {
-            marked = ""
-            preedit()
-        }
-    }
-    func selectedRange() -> NSRange { .init(location: 0, length: 0) }
-    func markedRange() -> NSRange {
-        marked.isEmpty ? .init(location: NSNotFound, length: 0) : .init(location: 0, length: marked.utf16.count)
-    }
-    func hasMarkedText() -> Bool { !marked.isEmpty }
-    func attributedSubstring(forProposedRange r: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? { nil }
-    func validAttributesForMarkedText() -> [NSAttributedString.Key] { [] }
-    func characterIndex(for p: NSPoint) -> Int { NSNotFound }
-    func firstRect(forCharacterRange r: NSRange, actualRange: NSRangePointer?) -> NSRect {
-        guard let surface, let window else { return .zero }
-        var x = 0.0
-        var y = 0.0
-        var w = 0.0
-        var h = 0.0
-        ghostty_surface_ime_point(surface, &x, &y, &w, &h)
-        return window.convertToScreen(convert(.init(x: x, y: bounds.height - y, width: w, height: h), to: nil))
+/// Where the terminal is, with some room around it. Clicks into that room are the terminal's too.
+private final class TerminalFrame: NSView {
+    override func hitTest(_ p: NSPoint) -> NSView? {
+        let v = super.hitTest(p)
+        return v === self ? subviews.first ?? v : v
     }
 }
 
@@ -698,7 +346,7 @@ final class TerminalPanel: FillView {
     private(set) var all: [TerminalView] = []
     private(set) var active = -1
     private unowned let owner: ProjectWindow
-    private let body = NSView()
+    private let body = TerminalFrame()
     private var timer: Timer?
     private(set) lazy var expandButton = flatButton(
         "", nil, target: owner, action: #selector(ProjectWindow.expandTerminal(_:)))
@@ -737,6 +385,9 @@ final class TerminalPanel: FillView {
         strip.onClose = { [weak self] in self?.close($0) }
     }
     required init?(coder: NSCoder) { fatalError() }
+    override func performKeyEquivalent(with e: NSEvent) -> Bool {
+        current?.takes(e) == true || super.performKeyEquivalent(with: e)
+    }
     @objc func add() {
         let t = TerminalView(in: owner.terminalFolder)
         t.onChange = { [weak self] in self?.refresh() }
@@ -751,7 +402,7 @@ final class TerminalPanel: FillView {
         if i != active || all[i].superview == nil {
             body.removeSubviews()
             active = i
-            body.fill(all[i])
+            body.fill(all[i], insets: .init(top: 6, left: 14, bottom: 6, right: 0))
         }
         refresh()
         if !isHidden { window?.makeFirstResponder(all[i]) }

@@ -21,7 +21,7 @@ scripts/build-app.sh   # only makes build/Pluto.app
 scripts/build-icon.sh  # compiles the icon again after a change, with Xcode
 ```
 
-The first build also downloads Ghostty's terminal library, the Rust packages and the file icons. Pluto does not update itself: run `scripts/install.sh` again for a newer version.
+The first build also downloads the Swift and Rust packages and the file icons. Pluto does not update itself: run `scripts/install.sh` again for a newer version.
 
 For a `pluto` command in the terminal, choose Pluto > Install “pluto” Command. It opens folders and files: `pluto .`, `pluto src/main.rs:22`.
 

@@ -1,5 +1,4 @@
 import AppKit
-import libghostty
 import WebKit
 import Testing
 
@@ -212,19 +211,28 @@ extension AppTests {
         func walk(_ x: NSView) {
             if x.isHiddenOrHasHiddenAncestor { return }
             let f = v.convert(x.convert(x.bounds, to: nil), from: nil)
-            if let t = x as? TerminalView, let g = t.surface {
-                ghostty_surface_set_occlusion(g, true)
-                for _ in 0..<3 {
-                    ghostty_surface_refresh(g)
-                    ghostty_surface_draw(g)
-                    _ = spin(0.15) { false }
-                }
-            }
-            if x is TerminalView, let c = x.layer?.contents ?? x.layer?.sublayers?.first?.contents,
-                CFGetTypeID(c as CFTypeRef) == IOSurfaceGetTypeID()
+            if let t = x as? TerminalView,
+                let i = NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: Int(f.width * 2), pixelsHigh: Int(f.height * 2),
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
             {
-                let i = NSCIImageRep(ciImage: CIImage(ioSurface: c as! IOSurfaceRef))
-                i.draw(in: f)
+                t.suspendsRenderingWhenNotVisible = false
+                NSGraphicsContext.saveGraphicsState()
+                _ = spin(0.3) { false }
+                t.displayIfNeeded()
+                NSGraphicsContext.restoreGraphicsState()
+                i.size = f.size
+                let c = NSGraphicsContext(bitmapImageRep: i)!
+                if t.layer!.isGeometryFlipped {
+                    c.cgContext.translateBy(x: 0, y: f.height)
+                    c.cgContext.scaleBy(x: 1, y: -1)
+                }
+                t.layer!.render(in: c.cgContext)
+                NSColor(cgColor: t.layer!.backgroundColor!)!.setFill()  // it clears what is under it as it draws
+                f.fill()
+                i.draw(
+                    in: f, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
             }
             if let web = x as? WKWebView {
                 var done = false

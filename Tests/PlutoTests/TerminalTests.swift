@@ -12,13 +12,13 @@ extension AppTests {
         setenv("ZDOTDIR", z.path, 1)
         w.toggleTerminal(nil)
         let t = try #require(w.terminal.current)
-        #expect(Ghostty.shared.complaints == [])
         #expect(spin(10) { t.read().contains("$") }, "no prompt: \(t.read())")
         #expect(spin(5) { !t.isBusy })
         return t
     }
     func run(_ t: TerminalView, _ s: String) {
         t.send(s)
+        _ = spin(0.02) { false }  // what is pasted goes out a moment later, and a key would overtake it
         key(t, "\r", 36)
     }
     @Test func testTerminal() throws {
@@ -30,7 +30,7 @@ extension AppTests {
         run(t, "pwd; echo $TERM; echo é✓; stty size; locale | head -1")
         #expect(
             spin {
-                t.read().contains(self.dir.lastPathComponent) && t.read().contains("xterm-ghostty")
+                t.read().contains(self.dir.lastPathComponent) && t.read().contains("xterm-256color")
                     && t.read().contains("é✓")
             }, "\(t.read())")
         #expect(spin { t.name == "zsh" }, "\(t.name)")  // the last of them may still be running
@@ -82,7 +82,6 @@ extension AppTests {
         #expect(w.window!.firstResponder === w.activePane.editor!.textView)
         w.toggleTerminal(nil)
         #expect(w.terminal.current === t, "hiding keeps it running")
-        _ = spin(0.5) { false }  // Ghostty takes a shell that ends within 250 ms for one that did not start
         run(t, "exit")
         #expect(spin { !self.w.terminalShown }, "\(w.terminal.all.count)")
     }
@@ -139,6 +138,110 @@ extension AppTests {
         print("DBG kept", n)
         run(t, "clear; printf '\\e]52;c;aGk=\\a'; echo done")
         #expect(spin { t.read().contains("done") })
+    }
+    @Test func testTerminalKeys() throws {
+        let t = try startTerminal()
+        for i in 1...3 {
+            run(t, "echo part\(i); jot 40")
+            #expect(
+                spin { t.read(history: true).contains("part\(i)\n1\n") && t.read().contains("\n40\n") && !t.isBusy })
+        }
+        func top() -> String { String(t.read().split(separator: "\n").first ?? "") }
+        key(t, "\u{F700}", 126, .command)
+        #expect(top().hasSuffix("jot 40") && top().contains("part3"), "\(top())")
+        key(t, "\u{F700}", 126, .command)
+        #expect(top().contains("part2"), "\(top())")
+        key(t, "\u{F701}", 125, .command)
+        #expect(top().contains("part3"), "\(top())")
+        key(t, "\u{F729}", 115, .command)
+        #expect(!top().contains("part3"))
+        key(t, "\u{F72B}", 119, .command)
+        #expect(t.read().contains("\n40\n"))
+        key(t, "k", 40, .command)
+        #expect(spin { !t.read(history: true).contains("40") && t.read().contains("$") }, "\(t.read(history: true))")
+        // What programs get.
+        run(t, "clear; cat -v")
+        #expect(spin { t.isBusy })
+        for (c, code, f) in [
+            ("\u{F72C}", 116, []), ("\u{F702}", 123, .option), ("\u{F703}", 124, .option), ("\u{F700}", 126, []),
+            ("a", 0, .control), ("\u{F702}", 123, .command), ("é", 0, []),
+        ] as [(String, UInt16, NSEvent.ModifierFlags)] { key(t, f == .control ? "\u{1}" : c, code, f) }
+        #expect(spin { t.read().contains("^[[5~^[b^[f^[[A^A^A") }, "\(t.read())")
+        key(t, "\r", 36)
+        #expect(spin { t.read().components(separatedBy: "^Aé").count > 2 }, "\(t.read())")
+        run(t, "marker")
+        #expect(spin { t.read().contains("marker\nmarker\n") })
+        key(t, "k", 40, .command)
+        #expect(spin { !t.read(history: true).contains("marker") }, "\(t.read(history: true))")
+        // Letters put together from several keys, as with accents or Japanese.
+        let none = NSRange(location: NSNotFound, length: 0)
+        t.setMarkedText("に", selectedRange: .init(location: 1, length: 0), replacementRange: none)
+        #expect(t.hasMarkedText())
+        t.insertText("日本", replacementRange: none)
+        #expect(!t.hasMarkedText())
+        #expect(spin { t.read().contains("日本") && !t.read().contains("に") }, "\(t.read())")
+        key(t, "\u{3}", 8, .control)
+        #expect(spin { !t.isBusy })
+        // Clicks go to the programs that ask for them.
+        run(t, "clear; printf '\\e[?1000h\\e[?1006h'; cat -v")
+        #expect(spin { t.isBusy && t.currentMouseMode != .off })
+        for k in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let e = NSEvent.mouseEvent(
+                with: k, location: t.convert(.init(x: 30, y: t.bounds.height - 25), to: nil), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: t.window!.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1)!
+            if k == .leftMouseDown { t.mouseDown(with: e) } else { t.mouseUp(with: e) }
+        }
+        #expect(spin { t.read().contains("^[[<0;4;2M^[[<0;4;2m") }, "\(t.read())")
+        key(t, "\u{3}", 8, .control)
+        #expect(spin { !t.isBusy })
+    }
+    @Test func testTerminalFollowsTheTheme() throws {
+        let t = try startTerminal()
+        defer { NSApp.appearance = nil }
+        for a in [NSAppearance.Name.darkAqua, .aqua, .darkAqua] {
+            NSApp.appearance = NSAppearance(named: a)
+            var wanted: NSColor!
+            NSApp.appearance!.performAsCurrentDrawingAppearance {
+                wanted = NSColor(cgColor: Theme.background.cgColor)!.usingColorSpace(.sRGB)
+            }
+            func matches() -> Bool {
+                guard let c = t.layer?.backgroundColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB) else {
+                    return false
+                }
+                return abs(c.redComponent - wanted.redComponent) < 0.01
+                    && abs(c.blueComponent - wanted.blueComponent) < 0.01
+            }
+            #expect(spin { matches() }, "\(a.rawValue)")
+        }
+        #expect(Settings.fontSize > 0 && t.font.pointSize == CGFloat(Settings.fontSize))
+    }
+    /// Programs may put text on the clipboard, but not look at what is there.
+    @Test func testTerminalClipboard() throws {
+        let t = try startTerminal(), p = NSPasteboard.general
+        let old = p.string(forType: .string)
+        defer { p.put(old ?? "") }
+        p.put("secret")
+        run(t, "clear; printf '\\e]52;c;?\\a'; read -s -t 1 -k 40 x; echo \"got ${(V)x}.\"")
+        #expect(spin { t.read().contains("got ") && !t.isBusy })
+        #expect(!t.read().contains("c2VjcmV0"), "\(t.read())")
+        t.copy(self)
+        #expect(p.string(forType: .string) == "secret", "nothing is selected")
+        run(t, "clear; printf '\\e]52;c;aGk=\\a'")
+        #expect(spin { p.string(forType: .string) == "hi" })
+        p.put("echo pasted")
+        t.paste(self)
+        #expect(spin { t.read().contains("$ echo pasted") })
+    }
+    @Test func testClosingATerminalEndsWhatRuns() throws {
+        let t = try startTerminal()
+        run(t, "clear; (trap '' TERM; sleep 987) & sleep 986")
+        #expect(spin { t.isBusy && t.name.hasPrefix("clear") || t.name.hasPrefix("sleep") })
+        let shell = t.process.shellPid
+        #expect(shell > 0)
+        t.close()
+        w.terminal.shutDown()
+        #expect(spin(5) { kill(shell, 0) != 0 }, "the shell is still there")
     }
     @Test func testTerminalPictures() throws {
         guard Self.shots != nil else { try Test.cancel("no folder given") }

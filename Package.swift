@@ -7,6 +7,7 @@ let package = Package(
     dependencies: [
         .package(path: "Packages/CodeEditTextView"),
         .package(url: "https://github.com/PhraseHQ/SwaTex", exact: "0.6.0"),
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm", exact: "1.99.6", traits: []),
     ],
     targets: [
         // Only the header: the code comes with the Rust core, so there is one copy of the parser.
@@ -20,22 +21,17 @@ let package = Package(
         .target(name: "CrashLog"),
         // Crashes on purpose, for the tests.
         .executableTarget(name: "CrashTest", dependencies: ["CrashLog"]),
-        // Ghostty as built by libghostty-spm 2.2.2026121401. The checksum pins it.
-        .binaryTarget(
-            name: "libghostty",
-            url:
-                "https://github.com/Lakr233/libghostty-spm/releases/download/upstream.e92100b9874c/GhosttyKit.xcframework.zip",
-            checksum: "a80aeef0fe520f19d394a0cb692ec02070e7a63987d6fc3305d7bb1ca6dc97aa"),
         .target(
             name: "PlutoApp",
             dependencies: [
-                "TreeSitter", "LanguageList", "PlutoCore", "CrashLog", "CodeEditTextView", "libghostty",
+                "TreeSitter", "LanguageList", "PlutoCore", "CrashLog", "CodeEditTextView",
+                .product(name: "SwiftTerm", package: "SwiftTerm"),
                 .product(name: "SwaTexRender", package: "SwaTex"),
             ],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
                 .unsafeFlags(["-L\(Context.packageDirectory)/target/release"]), .linkedLibrary("pluto_core"),
-                .linkedLibrary("iconv"), .linkedLibrary("c++"), .linkedFramework("Carbon"),
+                .linkedLibrary("iconv"),
             ],
             plugins: ["EmbedLanguages"]
         ),

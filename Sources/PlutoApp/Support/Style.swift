@@ -15,8 +15,8 @@ enum Metrics {
     /// Between live Markdown and the right edge, where the scroll bar is.
     static let liveMargin: CGFloat = 24
     static let uiSize: CGFloat = 11.5
-    /// Height of the panel, and its history in bytes: at least 10,000 lines of 200 columns.
-    static let terminalHeight: CGFloat = 230, terminalHistory = 40_000_000
+    /// Height of the panel, and its history in lines.
+    static let terminalHeight: CGFloat = 230, terminalHistory = 10_000
 }
 
 func dyn(_ light: Int, _ dark: Int) -> NSColor {

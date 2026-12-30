@@ -448,7 +448,7 @@ extension AppTests {
 extension AppTests {
     /// The shell that runs is the one that Pluto expects, also where the account's own is another.
     @Test func testTerminalRunsTheChosenShell() throws {
-        #expect(Ghostty.shell == "zsh")
+        #expect(Shell.name == "zsh")
         let t = try startTerminal()
         run(t, "echo is $0 $ZSH_VERSION")
         #expect(spin { t.read().range(of: #"is -?\S*zsh 5"#, options: .regularExpression) != nil }, "\(t.read())")

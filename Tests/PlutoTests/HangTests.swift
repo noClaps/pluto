@@ -40,7 +40,7 @@ extension AppTests {
     private func asInTheApp() { Document.patience = 0.006 }
     private func later(_ t: Double) { _ = spin(t) { false } }
 
-    /// Ghostty reports a click while it holds a lock that taking the focus away from the terminal needs too.
+    /// The click is still being handled when the file opens and takes the focus away from the terminal.
     @Test func testClickingAPathInTheTerminal() throws {
         let t = try startTerminal()
         run(t, "clear; echo \(dir.path)/src/other.rs")

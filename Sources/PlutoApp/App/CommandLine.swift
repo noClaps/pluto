@@ -279,7 +279,7 @@ extension AppDelegate {
                 a.runModal()
                 return
             }
-            let (file, line) = CommandInstaller.setup(Ghostty.shell)
+            let (file, line) = CommandInstaller.setup(Shell.name)
             let name = (file.path as NSString).abbreviatingWithTildeInPath
             a.informativeText =
                 "Your shell does not look in ~/.local/bin yet. Add this line to \(name), then open a new terminal:\n\n\(line)"
