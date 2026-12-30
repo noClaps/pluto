@@ -4,7 +4,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 ## Scope
 
-- The icon is [Pluto.icon](../Resources/Pluto.icon), in layers, navy in both light and dark. Compiled in `Resources/icon`, so that building needs only Apple’s Command Line Tools. `scripts/build-app.sh` compiles it again when it changes, which needs Xcode.
+- The icon is [Pluto.icon](../Resources/Pluto.icon), in layers, navy in both light and dark. Compiled in `Resources/icon`, so that building needs only Apple’s Command Line Tools. After a change, `scripts/build-icon.sh` compiles it again, which needs Xcode.
 - A personal editor for one user. macOS 27 only, built from source and put in Applications by `scripts/install.sh`, no self-update, except for language servers and grammars. Public on GitHub under the BSD Zero Clause License, keeping the notices of components it uses.
 - Not included: AI, debugger, collaboration, plugins, command palette, minimap, git view, project-wide symbol search.
 - Finished when a full day of work on ncc, discuit or Pluto itself needs no other editor.

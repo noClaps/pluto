@@ -18,6 +18,7 @@ You need an Apple silicon Mac with macOS 27, Rust, and Apple’s Command Line To
 ```sh
 scripts/install.sh     # builds Pluto and puts it in Applications
 scripts/build-app.sh   # only makes build/Pluto.app
+scripts/build-icon.sh  # compiles the icon again after a change, with Xcode
 ```
 
 The first build also downloads Ghostty's terminal library, the Rust packages and the file icons. Pluto does not update itself: run `scripts/install.sh` again for a newer version.
