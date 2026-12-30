@@ -31,6 +31,68 @@ extension AppTests {
         type(e.textView, "pub ")
         #expect(v.string.count == n + 4, "edits elsewhere show up")
     }
+    /// There is one search tab in a window, wherever it is.
+    @Test func testOneSearchTab() throws {
+        func searches() -> Int { w.allTabs.count { $0.view is SearchView } }
+        func isTyping(_ s: SearchView) -> Bool {
+            (w.window!.firstResponder as? NSTextView)?.delegate === s.field
+        }
+        let e = open("src/main.rs")
+        let first = w.activePane!
+        w.searchProject(nil)
+        let s = w.activePane.tab!.view as! SearchView
+        s.search(for: "add", mode: nil)
+        #expect(spin { !s.isSearching })
+        #expect(s.excerpts.allMatches.count == 3)
+        // Back to it from another pane, with its query and results.
+        w.focus(w.split(first, .maxXEdge))
+        open("src/other.rs")
+        #expect(w.activePane !== first)
+        w.searchProject(nil)
+        #expect(w.activePane === first)
+        #expect(w.activePane.tab!.view === s)
+        #expect(isTyping(s))
+        #expect(s.field.stringValue == "add")
+        #expect(s.excerpts.allMatches.count == 3)
+        // A selected result keeps the query too.
+        s.editor.textView.selectionManager.setSelectedRange(s.excerpts.allMatches[0])
+        s.search(for: "/ad+/", mode: nil)
+        #expect(spin { !s.isSearching })
+        s.editor.textView.selectionManager.setSelectedRange(s.excerpts.allMatches[0])
+        w.searchProject(nil)
+        #expect(s.field.stringValue == "/ad+/")
+        // Selected text is searched for.
+        first.select(0)
+        e.textView.selectionManager.setSelectedRange((e.document.text as NSString).range(of: "main"))
+        w.searchProject(nil)
+        #expect(s.field.stringValue == "main")
+        #expect(spin { !s.isSearching })
+        #expect(!s.excerpts.allMatches.isEmpty)
+        #expect(searches() == 1)
+        // A closed one opens again, but never beside another.
+        w.closeTab(nil)
+        #expect(searches() == 0)
+        w.searchProject(nil)
+        let new = w.activePane.tab!.view as! SearchView
+        #expect(new !== s)
+        w.reopenTab(nil)
+        #expect(searches() == 1)
+        #expect(new.field.stringValue == "main")
+        // Windows from before had more.
+        func tab(_ q: String) -> State.TabState { .init(query: q) }
+        let old = State.WindowState(
+            root: dir.path, frame: NSStringFromRect(w.window!.frame), sidebarHidden: false, sidebarWidth: 200,
+            panes: .init(children: [
+                .init(
+                    tabs: [tab("a"), tab("b"), .init(path: dir.appending(path: "src/main.rs").path)], active: 2,
+                    focused: true)
+            ]), recent: [], expanded: [], terminalShown: false, terminalHeight: 200)
+        let n = ProjectWindow(root: dir, state: old)
+        defer { n.window?.close() }
+        #expect(n.allTabs.count == 2)
+        #expect(n.activePane.tab?.name == "main.rs")
+        #expect(n.searchTab?.view.field.stringValue == "a")
+    }
     @Test func testFind() throws {
         let e = open("src/main.rs")
         w.showReplace(nil)

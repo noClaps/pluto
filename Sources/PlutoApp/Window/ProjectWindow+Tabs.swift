@@ -25,7 +25,15 @@ extension ProjectWindow {
         if activePane.tab == nil { NSSound.beep() } else { activePane.close(activePane.active) }
     }
     @objc func reopenTab(_ s: Any?) {
-        guard let (t, i) = closedTabs.popLast(), let tab = make(t) else {
+        guard let (t, i) = closedTabs.popLast() else {
+            NSSound.beep()
+            return
+        }
+        if let q = t.query, searchTab != nil {
+            showSearch(q, mode: t.mode.flatMap(SearchMode.init))
+            return
+        }
+        guard let tab = make(t) else {
             NSSound.beep()
             return
         }
@@ -72,21 +80,43 @@ extension ProjectWindow {
     @objc func goToFile(_ s: Any?) { if root != nil { finder.show() } else { NSSound.beep() } }
     @objc func goToLine(_ s: Any?) { if activePane.editor != nil { finder.show(":") } }
     @objc func searchProject(_ s: Any?) {
-        guard let root else {
+        guard root != nil else {
             NSSound.beep()
             return
         }
         var q = ""
-        if let e = activePane.editor, let r = e.textView.selection, r.length > 0,
-            r.length < 200
+        // A selected result of the search is not what to search for next.
+        if let e = activePane.editor, let r = e.textView.selection, r.length > 0, r.length < 200,
+            !(e.excerpts?.allMatches.contains(r) ?? false)
         {
             let s = e.document.text.substring(with: r)
             if !s.contains("\n") { q = s }
         }
-        let v = SearchView(root: root, query: q)
-        activePane.insert(Tab(v))
-        window?.makeFirstResponder(v.field)
-        v.field.selectText(nil)
+        showSearch(q)
+    }
+    /// The one search tab of the window. Without a query, it keeps the one it has.
+    private func showSearch(_ query: String, mode: SearchMode? = nil) {
+        guard let root else { return }
+        jump {
+            let view: SearchView
+            if let (pane, i, v) = searchTab {
+                view = v
+                if activePane !== pane { focus(pane) }
+                pane.select(i)
+                if !query.isEmpty { v.search(for: query, mode: mode) }
+            } else {
+                view = SearchView(root: root, query: query, mode: mode)
+                activePane.insert(Tab(view))
+            }
+            window?.makeFirstResponder(view.field)
+            view.field.selectText(nil)
+        }
+    }
+    var searchTab: (pane: PaneView, index: Int, view: SearchView)? {
+        for p in allPanes {
+            for (i, t) in p.tabs.enumerated() { if case .search(let v) = t.kind { return (p, i, v) } }
+        }
+        return nil
     }
     /// From an excerpt to the file it shows.
     @objc func openExcerpt(_ s: Any?) {

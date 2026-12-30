@@ -327,9 +327,13 @@ final class SearchView: ExcerptsView, NSSearchFieldDelegate {
         replaceRow.isHidden = true
         build(top)
         controls.changed = { [weak self] in self?.search() }
+        if !query.isEmpty { search(for: query, mode: mode) }
+    }
+    func search(for query: String, mode: SearchMode?) {
+        pending?.cancel()
         field.stringValue = query
         controls.choose(mode)
-        if !query.isEmpty { search() }
+        search()
     }
     required init?(coder: NSCoder) { fatalError() }
     func controlTextDidChange(_ n: Notification) {

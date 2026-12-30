@@ -58,7 +58,7 @@ What was agreed while planning. Terms are defined in [CONTEXT.md](../CONTEXT.md)
 
 - File finder (⌘P): a Spotlight-like panel, recent files first, `file:line`, ⌘-Return for a split.
 - Find (⌘F): a bar under the breadcrumbs with count, case, word and mode controls, and a button (or ⌥⌘F) for replace. A regular expression that takes long is searched for in the background, and given up after 10 seconds with a note.
-- Project search (⇧⌘F): editable excerpts in a new tab each time, include and exclude filters, searching as you type if fast enough. Leaving the tab or ⌘S saves every changed file; undo spans files.
+- Project search (⇧⌘F): editable excerpts in one tab per window, which ⇧⌘F goes back to with its query, or searches again for the selected text. Include and exclude filters, searching as you type if fast enough. Leaving the tab or ⌘S saves every changed file; undo spans files.
 - In every list of excerpts, clicking a file's name opens it at its first result, and clicking a line's number opens it at that line. The arrow beside a name hides that file's results, with ⌥ those of all files, and so do Fold and Fold All. Hidden results are still replaced. Going to one shows its file again, and a new search shows all of them.
 - Small arrows beside the first and last line shown of a file show ten more lines there. The grey line in a gap shows ten more on both sides.
 - Modes in both: Text, Regex, Symbol (by kind, definitions or uses) and Pattern (`foo($A, $B)`). Pluto guesses only from clear signals (`$A`, `fn parse`, `/…/`), shows the guess, and one click overrides it. Replace works in every mode; a Pattern replacement can reuse `$A`.

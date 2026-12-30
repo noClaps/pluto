@@ -73,26 +73,37 @@ extension ProjectWindow {
             terminalHeight: terminalShown && !content.panes.isHidden ? terminal.frame.height : terminalHeight)
     }
     func restore(_ s: State.PaneState, into v: NSSplitView) {
+        var hasSearch = false
+        restore(s, into: v, &hasSearch)
+    }
+    private func restore(_ s: State.PaneState, into v: NSSplitView, _ hasSearch: inout Bool) {
         v.isVertical = s.vertical ?? true
         for c in s.children ?? [] {
             if c.children != nil {
                 let n = NSSplitView()
                 n.dividerStyle = .thin
                 v.addArrangedSubview(n)
-                restore(c, into: n)
+                restore(c, into: n, &hasSearch)
                 continue
             }
             let p = PaneView(self)
             v.addArrangedSubview(p)
             if c.focused ?? false || activePane == nil { activePane = p }
-            for t in c.tabs ?? [] {
+            var active = c.active
+            for (i, t) in (c.tabs ?? []).enumerated() {
+                // There can be more than one from before there was only one search tab.
+                if t.query != nil, hasSearch {
+                    if let a = c.active, i < a { active = active.map { $0 - 1 } }
+                    continue
+                }
+                if t.query != nil { hasSearch = true }
                 if let tab = make(t) {
                     p.insert(tab, at: p.tabs.count, focus: false)
                     let at = min(t.cursor, tab.document?.storage.length ?? 0)
                     if at > 0 { restored.append((tab, at)) }
                 }
             }
-            if let a = c.active { p.select(min(a, p.tabs.count - 1), focus: false) }
+            if let a = active { p.select(min(a, p.tabs.count - 1), focus: false) }
         }
     }
     func resize(_ s: State.PaneState, _ v: NSSplitView) {
