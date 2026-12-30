@@ -1,5 +1,5 @@
 import AppKit
-import XCTest
+import Testing
 
 @testable import CodeEditTextView
 @testable import PlutoApp
@@ -46,25 +46,25 @@ extension AppTests {
         e.assist.complete(asked: true)
         v.showFind(nil)
         open("b.md")
-        XCTAssertTrue(spin { LivePictures.shared.count == 1 })
+        #expect(spin { LivePictures.shared.count == 1 })
         _ = spin(0.3) { false }
         open("a.svg")
         v.showPreviewAside(nil)
         _ = v.activePane.open(dir.appending(path: "c.bin"), keep: true)
         let s = SearchView(root: dir, query: "add")
         v.activePane.insert(Tab(s))
-        XCTAssertTrue(spin { !s.isSearching })
+        #expect(spin { !s.isSearching })
         v.showProblems(nil)
         let below = v.split(v.activePane, .minYEdge)
         below.insert(Tab(e.document))
         v.goToFile(nil)
         v.finder.hide()
-        XCTAssertGreaterThan(v.allPanes.count, 2)
+        #expect(v.allPanes.count > 2)
     }
     private func closeEverything() {
         for p in w.allPanes.reversed() { while !p.tabs.isEmpty { p.close(p.tabs.count - 1) } }
     }
-    func testClosedWindowsGoAway() throws {
+    @Test func testClosedWindowsGoAway() throws {
         let all = Watched()
         autoreleasepool {
             w.window?.close()
@@ -78,16 +78,16 @@ extension AppTests {
             let t = try startTerminal()
             all.add(v, v.window, v.top, v.content, v.split, v.intelligence, v.sidebar, v.finder, v.terminal, t)
             v.allPanes.forEach(all.add)
-            XCTAssertGreaterThan(all.count, 80)
+            #expect(all.count > 80)
             v.window!.close()
             w = nil
         }
-        XCTAssertTrue(spin(10) { all.left.isEmpty }, "\(all.left)")
-        XCTAssertTrue(autoreleasepool { Document.all.isEmpty })
-        XCTAssertTrue(spin { LivePictures.shared.count == 0 }, "pictures that nothing shows")
+        #expect(spin(10) { all.left.isEmpty }, "\(all.left)")
+        #expect(autoreleasepool { Document.all.isEmpty })
+        #expect(spin { LivePictures.shared.count == 0 }, "pictures that nothing shows")
     }
     /// The same while the window stays open.
-    func testClosedTabsGoAway() throws {
+    @Test func testClosedTabsGoAway() throws {
         // The first pane that is ever taken out of a window stays, whatever was in it. macOS keeps that one, and no more.
         try autoreleasepool {
             try openEverything()
@@ -98,15 +98,15 @@ extension AppTests {
             try openEverything()
             w.allPanes.forEach(all.add)
             closeEverything()
-            XCTAssertEqual(w.allPanes.count, 1)
+            #expect(w.allPanes.count == 1)
             all.forget(ObjectIdentifier(w.allPanes[0]), ObjectIdentifier(w.allPanes[0].strip))
-            XCTAssertGreaterThan(all.count, 60)
+            #expect(all.count > 60)
         }
-        XCTAssertTrue(spin(10) { all.left.isEmpty }, "\(all.left)")
-        XCTAssertTrue(autoreleasepool { Document.all.isEmpty })
-        XCTAssertTrue(spin { LivePictures.shared.count == 0 }, "pictures that nothing shows")
+        #expect(spin(10) { all.left.isEmpty }, "\(all.left)")
+        #expect(autoreleasepool { Document.all.isEmpty })
+        #expect(spin { LivePictures.shared.count == 0 }, "pictures that nothing shows")
     }
-    func testClosedTerminalsGoAway() throws {
+    @Test func testClosedTerminalsGoAway() throws {
         let all = Watched()
         try autoreleasepool {
             _ = try startTerminal()
@@ -117,7 +117,7 @@ extension AppTests {
                 w.terminal.current?.onEnd()
             }
         }
-        XCTAssertEqual(all.count, 3)
-        XCTAssertTrue(spin { all.left.isEmpty }, "\(all.left)")
+        #expect(all.count == 3)
+        #expect(spin { all.left.isEmpty }, "\(all.left)")
     }
 }

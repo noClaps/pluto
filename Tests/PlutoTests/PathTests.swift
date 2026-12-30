@@ -1,5 +1,5 @@
 import AppKit
-import XCTest
+import Testing
 
 @testable import PlutoApp
 
@@ -12,60 +12,60 @@ extension AppTests {
             try write(p, "x\n")
         }
     }
-    func testTypedPaths() {
+    @Test func testTypedPaths() {
         for (s, folder, name) in [
             ("./", "./", ""), ("a ../", "../", ""), ("from \"./src/ma", "./src/", "ma"), ("(../../x/.e", "../../x/", ".e"),
             ("=./a-b", "./", "a-b"),
         ] {
             let p = TypedPath(endOf: s)
-            XCTAssertEqual(p?.folder, folder, s)
-            XCTAssertEqual(p?.name, name, s)
+            #expect(p?.folder == folder, "\(s)")
+            #expect(p?.name == name, "\(s)")
         }
         for s in ["", ".", "..", "a/b", "a./", ".../", "/../", "~/../", "${x}/../", "./a b", "./a\"", "./a)"] {
-            XCTAssertNil(TypedPath(endOf: s), s)
+            #expect(TypedPath(endOf: s) == nil, "\(s)")
         }
     }
-    func testFilePaths() throws {
+    @Test func testFilePaths() throws {
         try tree()
         // Folders come first, and choosing one goes on inside it.
         let v = try rust("run |", "src/x.sh")
         type(v, ".")
-        XCTAssertFalse(v.editor!.assist.completion.isOpen)
+        #expect(!v.editor!.assist.completion.isOpen)
         type(v, "/")
-        XCTAssertEqual(labels(v), ["deep/", ".hidden", "b c.md", "main.rs", "other.rs", "x.sh"])
+        #expect(labels(v) == ["deep/", ".hidden", "b c.md", "main.rs", "other.rs", "x.sh"])
         type(v, "de")
-        XCTAssertEqual(labels(v), ["deep/"])
+        #expect(labels(v) == ["deep/"])
         key(v, tab)
-        XCTAssertEqual(shown(v), "run ./deep/|")
-        XCTAssertEqual(labels(v), ["a.txt"])
+        #expect(shown(v) == "run ./deep/|")
+        #expect(labels(v) == ["a.txt"])
         key(v, enter)
-        XCTAssertEqual(shown(v), "run ./deep/a.txt|")
-        XCTAssertFalse(v.editor!.assist.completion.isOpen)
+        #expect(shown(v) == "run ./deep/a.txt|")
+        #expect(!v.editor!.assist.completion.isOpen)
         // Upwards, with a hyphen in the name and in a string.
         let u = try rust("x = \"|\"", "src/y.sh")
         type(u, "../top-")
-        XCTAssertEqual(labels(u), ["top-one.sh"])
+        #expect(labels(u) == ["top-one.sh"])
         key(u, tab)
-        XCTAssertEqual(shown(u), "x = \"../top-one.sh|\"")
+        #expect(shown(u) == "x = \"../top-one.sh|\"")
         // Hidden files, and nothing where there is no such folder or no path.
         let h = try rust("|", "src/z.txt")
         type(h, "./.h")
-        XCTAssertEqual(labels(h), [".hidden"])
+        #expect(labels(h) == [".hidden"])
         type(h, "x")
-        XCTAssertEqual(labels(h), [])
+        #expect(labels(h) == [])
         for s in [" ./none/", " and/"] {
             type(h, s)
-            XCTAssertFalse(h.editor!.assist.completion.isOpen, s)
+            #expect(!h.editor!.assist.completion.isOpen, "\(s)")
         }
         // Addresses in Markdown have no spaces.
         let m = try rust("[a](|)", "src/m.md")
         type(m, "./b")
-        XCTAssertEqual(labels(m), ["b c.md"])
+        #expect(labels(m) == ["b c.md"])
         key(m, tab)
-        XCTAssertEqual(shown(m), "[a](./b%20c.md|)")
+        #expect(shown(m) == "[a](./b%20c.md|)")
         let f = try rust("$a|$", "src/n.md")
         type(f, " ./")
-        XCTAssertFalse(f.editor!.assist.completion.isOpen, "in a formula it is a fraction")
+        #expect(!f.editor!.assist.completion.isOpen, "in a formula it is a fraction")
     }
     /// Stands in for rust-analyzer, and counts how often it is asked.
     private static let completer = #"""
@@ -86,7 +86,7 @@ extension AppTests {
                 log.write("asked\n"); send({"id": m["id"], "result": [{"label": "own.rs"}] if "own" in text else [] if TRIGGERS else [{"label": "everything"}]})
             elif "id" in m and k: send({"id": m["id"], "result": None})
         """#
-    func testFilePathsWithServers() throws {
+    @Test func testFilePathsWithServers() throws {
         try tree()
         defer { State.shared.trust(dir, false) }
         for (triggers, asks) in [("[\"/\"]", true), ("[]", false)] {
@@ -95,18 +95,18 @@ extension AppTests {
             Toolbox.shared.usePath(dir.appending(path: "bin").path + ":/usr/bin:/bin")
             let v = try rust("|\n", "src/\(asks).rs")
             w.intelligence!.trust(true)
-            XCTAssertTrue(spin(10) { self.w.intelligence!.servers["rust-analyzer"]?.phase == .ready })
+            #expect(spin(10) { self.w.intelligence!.servers["rust-analyzer"]?.phase == .ready })
             type(v, "\"../")
-            XCTAssertTrue(spin(5) { self.labels(v).contains("top-one.sh") }, triggers)
-            XCTAssertFalse(labels(v).contains("everything"))
+            #expect(spin(5) { self.labels(v).contains("top-one.sh") }, "\(triggers)")
+            #expect(!labels(v).contains("everything"))
             let log = try? String(contentsOf: dir.appending(path: "bin/rust-analyzer.log"), encoding: .utf8)
-            if asks { XCTAssertNotNil(log) }
+            if asks { #expect(log != nil) }
             key(v, #selector(NSResponder.cancelOperation(_:)))
             // What the server offers comes instead of the files.
             guard asks else { continue }
             v.insertText("own ./", replacementRange: v.selectedRange())
             v.editor!.assist.complete(trigger: "/")
-            XCTAssertTrue(spin(5) { self.labels(v) == ["own.rs"] }, "\(labels(v))")
+            #expect(spin(5) { self.labels(v) == ["own.rs"] }, "\(labels(v))")
         }
     }
 }

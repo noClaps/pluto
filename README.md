@@ -13,7 +13,7 @@ A small, opinionated code editor for macOS, built for one person's daily use. Th
 
 ## Building
 
-You need an Apple silicon Mac with macOS 27, Rust, and Apple’s Command Line Tools 27 (`xcode-select --install`). Xcode 27 works too, and is only needed for the tests and for changing the icon. Then:
+You need an Apple silicon Mac with macOS 27, Rust, and Apple’s Command Line Tools 27 (`xcode-select --install`). Xcode 27 works too, and is only needed for changing the icon. Then:
 
 ```sh
 scripts/install.sh     # builds Pluto and puts it in Applications

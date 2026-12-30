@@ -1,11 +1,11 @@
 import AppKit
-import XCTest
+import Testing
 
 @testable import CodeEditTextView
 @testable import PlutoApp
 
 extension AppTests {
-    func testReverting() throws {
+    @Test func testReverting() throws {
         try git("init", "-q")
         try git("add", ".")
         try git("commit", "-qm", "x")
@@ -20,25 +20,26 @@ extension AppTests {
             try git("commit", "-qm", f)
             try write(f, now)
             let e = open(f)
-            XCTAssertTrue(spin { !e.hunks.isEmpty }, now)
-            XCTAssertEqual(e.hunks.count, 1)
+            #expect(spin { !e.hunks.isEmpty }, "\(now)")
+            #expect(e.hunks.count == 1)
             let h = e.hunks[0]
             let line = min(h.start, e.document.lines.count - 1)
-            XCTAssertEqual(e.hunk(at: line), h, now)
+            #expect(e.hunk(at: line) == h, "\(now)")
             let layout = e.textView.layoutManager!
             let height = layout.estimatedHeight()
             e.changes.toggle([h])
-            XCTAssertEqual(
-                layout.estimatedHeight(), height + CGFloat(h.oldCount) * layout.estimateLineHeight(), accuracy: 0.01, now)
+            #expect(
+                abs(layout.estimatedHeight() - (height + CGFloat(h.oldCount) * layout.estimateLineHeight())) <= 0.01,
+                "\(now)")
             e.revert(h)
-            XCTAssertEqual(e.textView.string, before, now)
-            XCTAssertTrue(spin { e.hunks.isEmpty && e.changes.open.isEmpty })
-            XCTAssertEqual(layout.estimatedHeight(), 6 * layout.estimateLineHeight(), accuracy: 0.01, now)
+            #expect(e.textView.string == before, "\(now)")
+            #expect(spin { e.hunks.isEmpty && e.changes.open.isEmpty })
+            #expect(abs(layout.estimatedHeight() - (6 * layout.estimateLineHeight())) <= 0.01, "\(now)")
             e.document.undo.undo()
-            XCTAssertEqual(e.textView.string, now)
+            #expect(e.textView.string == now)
         }
     }
-    func testChangesInTheText() throws {
+    @Test func testChangesInTheText() throws {
         try git("init", "-q")
         let before = (0..<200).map { "let line\($0) = \($0);" }
         try write("a.rs", before.joined(separator: "\n"))
@@ -54,7 +55,7 @@ extension AppTests {
         let v = e.textView
         let layout = v.layoutManager!
         let h = layout.estimateLineHeight()
-        XCTAssertTrue(spin { e.hunks.count == 4 })
+        #expect(spin { e.hunks.count == 4 })
         func old() -> [String] {
             v.layoutSubtreeIfNeeded()
             return e.changes.views.compactMap { $0 as? NSTextView }.filter { !$0.isHidden && $0.superview === v }.map(\.string)
@@ -65,38 +66,38 @@ extension AppTests {
         e.reveal(line: 10)
         let place = y(10)
         v.toggleChange(nil)
-        XCTAssertEqual(e.changes.open.count, 1)
-        XCTAssertEqual(old(), ["let line10 = 10;"])
-        XCTAssertEqual(y(10), place + h, accuracy: 0.01)
-        XCTAssertEqual(y(9), place - h, accuracy: 0.01)
-        XCTAssertEqual(v.string, now.joined(separator: "\n"), "the text itself stays as it is")
+        #expect(e.changes.open.count == 1)
+        #expect(old() == ["let line10 = 10;"])
+        #expect(abs(y(10) - (place + h)) <= 0.01)
+        #expect(abs(y(9) - (place - h)) <= 0.01)
+        #expect(v.string == now.joined(separator: "\n"), "the text itself stays as it is")
         // The cursor goes along with its line. It glides there, but not while the screen is asleep.
         w.window!.makeFirstResponder(v)
         v.selectionManager.updateSelectionViews()
-        XCTAssertEqual(v.selectionManager.textSelections[0].boundingRect.minY, place + h + 1, accuracy: 0.5)
+        #expect(abs(v.selectionManager.textSelections[0].boundingRect.minY - (place + h + 1)) <= 0.5)
         // Clicks on old lines are theirs, and the lines around them are found where they are.
         let point = NSPoint(x: 60, y: place + h / 2)
-        XCTAssertTrue(v.hitTest(v.convert(point, to: v.superview)) is NSTextView)
-        XCTAssertEqual(layout.textOffsetAtPoint(.init(x: 0, y: place + h * 1.5)), e.document.lines.start(10))
+        #expect(v.hitTest(v.convert(point, to: v.superview)) is NSTextView)
+        #expect(layout.textOffsetAtPoint(.init(x: 0, y: place + h * 1.5)) == e.document.lines.start(10))
         // The cursor passes over them.
         v.moveUp(nil)
-        XCTAssertEqual(e.document.lines.line(at: e.cursor), 9)
+        #expect(e.document.lines.line(at: e.cursor) == 9)
         v.moveDown(nil)
-        XCTAssertEqual(e.document.lines.line(at: e.cursor), 10)
+        #expect(e.document.lines.line(at: e.cursor) == 10)
         v.addCursorAbove(nil)
-        XCTAssertEqual(v.selectionManager.textSelections.map { e.document.lines.line(at: $0.range.location) }, [9, 10])
+        #expect(v.selectionManager.textSelections.map { e.document.lines.line(at: $0.range.location) } == [9, 10])
         e.reveal(line: 10)
         // They stay with their line while the text changes.
         e.reveal(line: 5)
         v.insertText("let more = 0;\n", replacementRange: .init(location: NSNotFound, length: 0))
-        XCTAssertEqual(y(11), place + h * 2, accuracy: 0.01)
-        XCTAssertTrue(spin { e.hunks.count == 5 })
-        XCTAssertEqual(e.changes.open.map(\.start), [11])
-        XCTAssertEqual(old(), ["let line10 = 10;"])
+        #expect(abs(y(11) - (place + h * 2)) <= 0.01)
+        #expect(spin { e.hunks.count == 5 })
+        #expect(e.changes.open.map(\.start) == [11])
+        #expect(old() == ["let line10 = 10;"])
         // Escape closes them.
         v.cancelOperation(nil)
-        XCTAssertEqual(old(), [])
-        XCTAssertEqual(y(11), place + h, accuracy: 0.01)
+        #expect(old() == [])
+        #expect(abs(y(11) - (place + h)) <= 0.01)
 
         // All at once, with what is seen staying in place.
         e.reveal(line: 151)
@@ -104,22 +105,22 @@ extension AppTests {
         let seen = y(151) - v.visibleRect.minY
         v.showAllChanges(nil)
         v.layoutSubtreeIfNeeded()
-        XCTAssertEqual(e.changes.open.count, 5)
-        XCTAssertEqual(y(151) - v.visibleRect.minY, seen + h, accuracy: 1)
-        XCTAssertEqual(layout.estimatedHeight(), CGFloat(200 + 5) * h, accuracy: 0.01)
+        #expect(e.changes.open.count == 5)
+        #expect(abs(y(151) - v.visibleRect.minY - (seen + h)) <= 1)
+        #expect(abs(layout.estimatedHeight() - (CGFloat(200 + 5) * h)) <= 0.01)
         // Through all of them, and around.
         var stops: [Int] = []
         for _ in 0..<6 {
             v.nextChange(nil)
             stops.append(e.document.lines.line(at: e.cursor))
         }
-        XCTAssertEqual(stops, [5, 11, 51, 103, 150, 5])
+        #expect(stops == [5, 11, 51, 103, 150, 5])
         v.previousChange(nil)
-        XCTAssertEqual(e.document.lines.line(at: e.cursor), 150)
+        #expect(e.document.lines.line(at: e.cursor) == 150)
         v.cancelOperation(nil)
-        XCTAssertEqual(layout.estimatedHeight(), 200 * h, accuracy: 0.01)
+        #expect(abs(layout.estimatedHeight() - (200 * h)) <= 0.01)
     }
-    func testFoldedChanges() throws {
+    @Test func testFoldedChanges() throws {
         try git("init", "-q")
         try write("f.rs", "fn a() {\n    one();\n    two();\n    three();\n}\nfn b() {}\n")
         try git("add", ".")
@@ -129,32 +130,32 @@ extension AppTests {
         let v = e.textView
         let layout = v.layoutManager!
         let h = layout.estimateLineHeight()
-        XCTAssertTrue(spin { e.hunks.count == 1 })
+        #expect(spin { e.hunks.count == 1 })
         e.changes.open(e.hunks)
         v.layoutSubtreeIfNeeded()
-        XCTAssertEqual(layout.estimatedHeight(), 8 * h, accuracy: 0.01)
+        #expect(abs(layout.estimatedHeight() - (8 * h)) <= 0.01)
         v.toggleFold(line: 0)
         v.layoutSubtreeIfNeeded()
-        XCTAssertEqual(layout.estimatedHeight(), 3 * h, accuracy: 0.01)
-        XCTAssertTrue(e.changes.views.allSatisfy { $0.isHidden })
+        #expect(abs(layout.estimatedHeight() - (3 * h)) <= 0.01)
+        #expect(e.changes.views.allSatisfy { $0.isHidden })
         v.toggleFold(line: 0)
         v.layoutSubtreeIfNeeded()
-        XCTAssertEqual(layout.estimatedHeight(), 8 * h, accuracy: 0.01)
+        #expect(abs(layout.estimatedHeight() - (8 * h)) <= 0.01)
         // Closed while folded.
         v.toggleFold(line: 0)
         e.changes.closeAll()
         v.toggleFold(line: 0)
         v.layoutSubtreeIfNeeded()
-        XCTAssertEqual(layout.estimatedHeight(), 7 * h, accuracy: 0.01)
+        #expect(abs(layout.estimatedHeight() - (7 * h)) <= 0.01)
         // Opening unfolds.
         v.toggleFold(line: 0)
         e.changes.open(e.hunks)
         v.layoutSubtreeIfNeeded()
-        XCTAssertFalse(v.isFolded(0))
-        XCTAssertEqual(layout.estimatedHeight(), 8 * h, accuracy: 0.01)
+        #expect(!v.isFolded(0))
+        #expect(abs(layout.estimatedHeight() - (8 * h)) <= 0.01)
     }
     /// The pointer can cross other names on its way to what is shown.
-    func testReachingTheHover() throws {
+    @Test func testReachingTheHover() throws {
         try write("h.rs", "one two three four\n\n\n\n\n\n")
         let e = open("h.rs")
         let v = e.textView
@@ -168,30 +169,30 @@ extension AppTests {
             return .init(x: r.midX, y: r.midY + dy)
         }
         e.assist.pointer(at: point(1))
-        XCTAssertTrue(spin(2) { e.assist.hovered.contains("Wrong") })
+        #expect(spin(2) { e.assist.hovered.contains("Wrong") })
         // Onto the next name, which used to hide it at once.
         e.assist.pointer(at: point(5))
-        XCTAssertTrue(e.assist.hovered.contains("Wrong"))
+        #expect(e.assist.hovered.contains("Wrong"))
         // Closer and closer for longer than it would stay.
         for i in 1...8 {
             _ = spin(0.1) { false }
             e.assist.pointer(at: point(5, CGFloat(i)))
         }
-        XCTAssertTrue(e.assist.hovered.contains("Wrong"))
+        #expect(e.assist.hovered.contains("Wrong"))
         // Away from it, and it goes.
         e.assist.pointer(at: point(5, 60))
         e.assist.pointer(at: .init(x: 500, y: 90))
-        XCTAssertTrue(e.assist.hovered.contains("Wrong"))
-        XCTAssertTrue(spin(2) { e.assist.hovered.isEmpty })
+        #expect(e.assist.hovered.contains("Wrong"))
+        #expect(spin(2) { e.assist.hovered.isEmpty })
     }
-    func testChangedWords() {
+    @Test func testChangedWords() {
         func words(_ a: String, _ b: String) -> [[String]] {
             let d = Changes.differences(a, b)
             return [d.old.map { (a as NSString).substring(with: $0) }, d.new.map { (b as NSString).substring(with: $0) }]
         }
-        XCTAssertEqual(words("let a = one(2);", "let a = two(2);"), [["one"], ["two"]])
-        XCTAssertEqual(words("a b", "a b"), [[], []])
-        XCTAssertEqual(words("f(a)", "f(a, b)"), [[], [", b"]])
-        XCTAssertEqual(words("é1 x", "é1 y"), [["x"], ["y"]])
+        #expect(words("let a = one(2);", "let a = two(2);") == [["one"], ["two"]])
+        #expect(words("a b", "a b") == [[], []])
+        #expect(words("f(a)", "f(a, b)") == [[], [", b"]])
+        #expect(words("é1 x", "é1 y") == [["x"], ["y"]])
     }
 }

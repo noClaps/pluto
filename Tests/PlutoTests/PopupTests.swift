@@ -1,5 +1,5 @@
 import AppKit
-import XCTest
+import Testing
 
 @testable import PlutoApp
 
@@ -27,17 +27,17 @@ extension AppTests {
         Toolbox.shared.usePath(dir.appending(path: "bin").path + ":/usr/bin:/bin")
         let v = try rust(s)
         w.intelligence!.trust(true)
-        XCTAssertTrue(spin(10) { self.w.intelligence!.servers["rust-analyzer"]?.phase == .ready })
+        #expect(spin(10) { self.w.intelligence!.servers["rust-analyzer"]?.phase == .ready })
         w.window!.makeFirstResponder(v)
         v.layoutSubtreeIfNeeded()
         return v.editor!
     }
     private func untrust() { State.shared.trust(dir, false) }
-    private func signature(_ e: EditorView, _ line: UInt = #line) {
-        XCTAssertTrue(spin(5) { !e.assist.signatureShown.isEmpty }, "help with the call", line: line)
+    private func signature(_ e: EditorView, _ at: SourceLocation = #_sourceLocation) {
+        #expect(spin(5) { !e.assist.signatureShown.isEmpty }, "help with the call", sourceLocation: at)
     }
-    private func names(_ e: EditorView, _ line: UInt = #line) {
-        XCTAssertTrue(spin(5) { e.assist.completion.isOpen }, "completion", line: line)
+    private func names(_ e: EditorView, _ at: SourceLocation = #_sourceLocation) {
+        #expect(spin(5) { e.assist.completion.isOpen }, "completion", sourceLocation: at)
     }
     private func point(_ e: EditorView, _ o: Int) -> NSPoint {
         let r = e.textView.layoutManager.rectForOffset(o)!
@@ -45,7 +45,7 @@ extension AppTests {
     }
     private static let escape = #selector(NSResponder.cancelOperation(_:))
 
-    func testSignatureLeavesInsideOfArguments() throws {
+    @Test func testSignatureLeavesInsideOfArguments() throws {
         defer { untrust() }
         let e = try helped("fn a() {\n    |\n}\n")
         let v = e.textView
@@ -56,10 +56,10 @@ extension AppTests {
         _ = spin(0.5) { false }
         signature(e)
         v.insertNewline(nil)
-        XCTAssertTrue(spin(1) { e.assist.signatureShown.isEmpty }, "inside of an object over several lines")
+        #expect(spin(1) { e.assist.signatureShown.isEmpty }, "inside of an object over several lines")
         type(v, "b: [1,")
         _ = spin(0.6) { false }
-        XCTAssertEqual(e.assist.signatureShown, "", "and it doesn't come back there")
+        #expect(e.assist.signatureShown == "", "and it doesn't come back there")
         // Another call in there has its own help, also for its type.
         type(v, "other(")
         signature(e)
@@ -67,7 +67,7 @@ extension AppTests {
         type(v, "1), Map<")
         signature(e)
     }
-    func testSignatureOverSeveralLines() throws {
+    @Test func testSignatureOverSeveralLines() throws {
         defer { untrust() }
         let e = try helped("fn a() {\n    |\n}\n")
         type(e.textView, "call(")
@@ -77,7 +77,7 @@ extension AppTests {
         _ = spin(0.6) { false }
         signature(e)
     }
-    func testPopupsLeaveWithTheFocus() throws {
+    @Test func testPopupsLeaveWithTheFocus() throws {
         defer { untrust() }
         let e = try helped("fn a() {\n    |\n}\n")
         let v = e.textView
@@ -86,25 +86,25 @@ extension AppTests {
         type(v, "a")
         names(e)
         w.window!.makeFirstResponder(nil)
-        XCTAssertEqual(e.assist.signatureShown, "")
-        XCTAssertFalse(e.assist.completion.isOpen)
+        #expect(e.assist.signatureShown == "")
+        #expect(!e.assist.completion.isOpen)
         // Nor do answers that come only then bring anything back.
         w.window!.makeFirstResponder(v)
         type(v, ",")
         e.assist.complete(asked: true)
         w.window!.makeFirstResponder(nil)
         _ = spin(0.8) { false }
-        XCTAssertEqual(e.assist.signatureShown, "")
-        XCTAssertFalse(e.assist.completion.isOpen)
+        #expect(e.assist.signatureShown == "")
+        #expect(!e.assist.completion.isOpen)
         // To another window or app, wherever the keyboard was.
         e.assist.pointer(at: point(e, 0))
-        XCTAssertTrue(spin(3) { !e.assist.hovered.isEmpty })
+        #expect(spin(3) { !e.assist.hovered.isEmpty })
         v.link = .init(location: 0, length: 2)
         NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: w.window)
-        XCTAssertEqual(e.assist.hovered, "")
-        XCTAssertNil(v.link, "⌘ is let go of elsewhere, after ⌘Tab")
+        #expect(e.assist.hovered == "")
+        #expect(v.link == nil, "⌘ is let go of elsewhere, after ⌘Tab")
     }
-    func testEscapeAlsoStopsWhatIsOnItsWay() throws {
+    @Test func testEscapeAlsoStopsWhatIsOnItsWay() throws {
         defer { untrust() }
         let e = try helped("fn a() {\n    |\n}\n")
         type(e.textView, "call(")
@@ -113,10 +113,10 @@ extension AppTests {
         key(e.textView, Self.escape)
         key(e.textView, Self.escape)
         _ = spin(0.8) { false }
-        XCTAssertEqual(e.assist.signatureShown, "")
-        XCTAssertFalse(e.assist.completion.isOpen)
+        #expect(e.assist.signatureShown == "")
+        #expect(!e.assist.completion.isOpen)
     }
-    func testPopupsFollowTheText() throws {
+    @Test func testPopupsFollowTheText() throws {
         defer { untrust() }
         let e = try helped("fn a() {\n\n\n\n\n\n\n\n\n\n    |\n}\n" + String(repeating: "\n", count: 200))
         w.window!.setContentSize(.init(width: 900, height: 600))
@@ -131,19 +131,19 @@ extension AppTests {
         }
         let clip = e.scroll.contentView
         let before = panels(), top = clip.bounds.minY
-        XCTAssertEqual(before.count, 2)
+        #expect(before.count == 2)
         clip.scroll(to: .init(x: 0, y: top + 40))
-        XCTAssertTrue(spin(1) { zip(panels(), before).allSatisfy { abs($0.minY - $1.minY - 40) < 1 } }, "\(panels())")
-        XCTAssertEqual(panels().count, 2)
+        #expect(spin(1) { zip(panels(), before).allSatisfy { abs($0.minY - $1.minY - 40) < 1 } }, "\(panels())")
+        #expect(panels().count == 2)
         clip.scroll(to: .init(x: 0, y: top + 1500))
-        XCTAssertTrue(spin(1) { panels().isEmpty }, "out of sight: \(panels())")
+        #expect(spin(1) { panels().isEmpty }, "out of sight: \(panels())")
     }
-    func testHoverIsAboutWhatThePointerIsOn() throws {
+    @Test func testHoverIsAboutWhatThePointerIsOn() throws {
         defer { untrust() }
         let e = try helped("one two three\n\n\n\n\nfour|\n")
-        func quiet(_ line: UInt = #line) {
+        func quiet(_ at: SourceLocation = #_sourceLocation) {
             _ = spin(0.8) { false }
-            XCTAssertEqual(e.assist.hovered, "", line: line)
+            #expect(e.assist.hovered == "", sourceLocation: at)
         }
         // Gone again before the server answered.
         e.assist.pointer(at: point(e, 1))
@@ -152,24 +152,24 @@ extension AppTests {
         quiet()
         // The keyboard moved on.
         e.assist.pointer(at: point(e, 5))
-        XCTAssertTrue(spin(3) { !e.assist.hovered.isEmpty })
+        #expect(spin(3) { !e.assist.hovered.isEmpty })
         key(e.textView, #selector(NSResponder.moveLeft(_:)))
-        XCTAssertEqual(e.assist.hovered, "")
+        #expect(e.assist.hovered == "")
         e.assist.pointerLeft()
         // Scrolled away from under the pointer.
         e.assist.pointer(at: point(e, 5))
-        XCTAssertTrue(spin(3) { !e.assist.hovered.isEmpty })
+        #expect(spin(3) { !e.assist.hovered.isEmpty })
         e.scroll.contentView.scroll(to: .init(x: 0, y: e.scroll.contentView.bounds.minY + 60))
-        XCTAssertTrue(spin(1.5) { e.assist.hovered.isEmpty })
+        #expect(spin(1.5) { e.assist.hovered.isEmpty })
     }
-    func testCompletionLeavesWithItsWord() throws {
+    @Test func testCompletionLeavesWithItsWord() throws {
         defer { untrust() }
         let e = try helped("fn a() {\n    |\n}\n")
         let v = e.textView
         type(v, "a")
         names(e)
         key(v, #selector(NSResponder.deleteBackward(_:)))
-        XCTAssertFalse(e.assist.completion.isOpen, "nothing is typed any more")
+        #expect(!e.assist.completion.isOpen, "nothing is typed any more")
         type(v, "x.")
         names(e)
         type(v, "a")
@@ -177,9 +177,9 @@ extension AppTests {
         names(e)
         // A snippet taking its place.
         e.assist.expand(Snippet("alph$1 $0"), [.init(location: e.cursor, length: 0)])
-        XCTAssertFalse(e.assist.completion.isOpen)
+        #expect(!e.assist.completion.isOpen)
     }
-    func testNoPopupsOfClosedWindows() throws {
+    @Test func testNoPopupsOfClosedWindows() throws {
         defer { untrust() }
         let e = try helped("fn a() {\n    |\n}\n")
         type(e.textView, "call(")
@@ -188,20 +188,20 @@ extension AppTests {
         let closed = w.window!
         closed.close()
         _ = spin(0.8) { false }
-        XCTAssertEqual(e.assist.signatureShown, "")
-        XCTAssertTrue((closed.childWindows ?? []).filter(\.isVisible).isEmpty)
+        #expect(e.assist.signatureShown == "")
+        #expect((closed.childWindows ?? []).filter(\.isVisible).isEmpty)
     }
-    func testMathPreviewIsOfThisFormula() throws {
+    @Test func testMathPreviewIsOfThisFormula() throws {
         let e = try rust("$x^2$ and $\\frac{$|\n", "m.md").editor!
         let v = e.textView
         w.window!.makeFirstResponder(v)
         v.selectionManager.setSelectedRange(.init(location: 2, length: 0))
-        XCTAssertTrue(spin(15) { MathPreview.shared.isShown })
+        #expect(spin(15) { MathPreview.shared.isShown })
         w.window!.makeFirstResponder(nil)
-        XCTAssertFalse(MathPreview.shared.isShown)
+        #expect(!MathPreview.shared.isShown)
         w.window!.makeFirstResponder(v)
-        XCTAssertTrue(spin(2) { MathPreview.shared.isShown }, "and it comes back")
+        #expect(spin(2) { MathPreview.shared.isShown }, "and it comes back")
         v.selectionManager.setSelectedRange(.init(location: 14, length: 0))
-        XCTAssertFalse(MathPreview.shared.isShown, "not the one from before, when this can't be drawn")
+        #expect(!MathPreview.shared.isShown, "not the one from before, when this can't be drawn")
     }
 }

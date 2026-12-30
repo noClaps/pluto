@@ -1,13 +1,13 @@
 import AppKit
-import XCTest
+import Testing
 
 @testable import CodeEditTextView
 @testable import PlutoApp
 
 extension AppTests {
     /// Run in an optimised build: PLUTO_SPEED=1.
-    func testSpeed() throws {
-        guard ProcessInfo.processInfo.environment["PLUTO_SPEED"] != nil else { throw XCTSkip("only on request") }
+    @Test func testSpeed() throws {
+        guard ProcessInfo.processInfo.environment["PLUTO_SPEED"] != nil else { try Test.cancel("only on request") }
         func ms(_ f: () -> Void) -> Double {
             let t = CACurrentMediaTime()
             f()

@@ -1,12 +1,14 @@
 import AppKit
-import XCTest
+import Testing
 
 @testable import CodeEditTextView
 @testable import PlutoApp
 
-final class AppTests: XCTestCase {
+@Suite(.serialized, OnMainLoop()) final class AppTests {
     var dir: URL!, w: ProjectWindow!
-    override class func setUp() {
+    private static let prepared: Void = {
+        // From scripts/test.sh. The programs that tests start don't need them.
+        for v in ["DYLD_FRAMEWORK_PATH", "DYLD_LIBRARY_PATH"] { unsetenv(v) }
         setenv(
             "PLUTO_STATE",
             ProcessInfo.processInfo.environment["PLUTO_DOWNLOADS"] ?? NSTemporaryDirectory()
@@ -15,7 +17,7 @@ final class AppTests: XCTestCase {
         NSApplication.shared.setActivationPolicy(.accessory)
         Unseen.start()
         LiveMarkdown.isDragging = { false }
-    }
+    }()
     static let repo = URL(filePath: #filePath).appending(path: "../../..").standardizedFileURL
     /// The ones scripts/test.sh downloaded.
     private static func useGrammars() throws {
@@ -31,9 +33,10 @@ final class AppTests: XCTestCase {
             }
         }
         Grammars.load()
-        for l in Language.all { XCTAssertNotNil(l.grammar, "\(l.id) is missing. scripts/test.sh downloads it.") }
+        for l in Language.all { #expect(l.grammar != nil, "\(l.id) is missing. scripts/test.sh downloads it.") }
     }
-    override func setUpWithError() throws {
+    init() throws {
+        Self.prepared
         try Self.useGrammars()
         if ProcessInfo.processInfo.environment["PLUTO_SPEED"] == nil { Document.patience = 2 }  // so that colours are there right after an edit
         dir = URL(filePath: NSTemporaryDirectory()).appending(path: "pluto-test-\(UUID().uuidString)")
@@ -48,10 +51,7 @@ final class AppTests: XCTestCase {
         State.shared.trust(dir, false)
         w = ProjectWindow(root: dir)
     }
-    override func tearDown() {
-        w.window?.close()
-        w = nil
-    }
+    deinit { w?.window?.close() }
     func write(_ p: String, _ s: String) throws {
         try s.write(to: dir.appending(path: p), atomically: true, encoding: .utf8)
     }
@@ -103,7 +103,7 @@ final class AppTests: XCTestCase {
         p.standardOutput = nil
         try p.run()
         p.waitUntilExit()
-        XCTAssertEqual(p.terminationStatus, 0)
+        #expect(p.terminationStatus == 0)
     }
     func key(_ v: CodeTextView, _ s: Selector) { v.doCommand(by: s) }
     func key(_ v: NSView, _ c: String, _ code: UInt16, _ f: NSEvent.ModifierFlags = []) {

@@ -1,5 +1,5 @@
 import AppKit
-import XCTest
+import Testing
 
 @testable import PlutoApp
 
@@ -11,82 +11,82 @@ extension AppTests {
         try "PS1='%1~ $ '\nunset HISTFILE\n".write(to: z.appending(path: ".zshrc"), atomically: true, encoding: .utf8)
         setenv("ZDOTDIR", z.path, 1)
         w.toggleTerminal(nil)
-        let t = try XCTUnwrap(w.terminal.current)
-        XCTAssertEqual(Ghostty.shared.complaints, [])
-        XCTAssertTrue(spin(10) { t.read().contains("$") }, "no prompt: \(t.read())")
-        XCTAssertTrue(spin(5) { !t.isBusy })
+        let t = try #require(w.terminal.current)
+        #expect(Ghostty.shared.complaints == [])
+        #expect(spin(10) { t.read().contains("$") }, "no prompt: \(t.read())")
+        #expect(spin(5) { !t.isBusy })
         return t
     }
     func run(_ t: TerminalView, _ s: String) {
         t.send(s)
         key(t, "\r", 36)
     }
-    func testTerminal() throws {
+    @Test func testTerminal() throws {
         let e = open("src/main.rs")
         type(e.textView, "// new\n")
         let t = try startTerminal()
-        XCTAssertTrue(disk("src/main.rs").hasPrefix("// new"), "saved on the way")
-        XCTAssertTrue(w.window!.firstResponder === t)
+        #expect(disk("src/main.rs").hasPrefix("// new"), "saved on the way")
+        #expect(w.window!.firstResponder === t)
         run(t, "pwd; echo $TERM; echo é✓; stty size; locale | head -1")
-        XCTAssertTrue(
+        #expect(
             spin {
                 t.read().contains(self.dir.lastPathComponent) && t.read().contains("xterm-ghostty")
                     && t.read().contains("é✓")
-            }, t.read())
-        XCTAssertTrue(spin { t.name == "zsh" }, t.name)  // the last of them may still be running
+            }, "\(t.read())")
+        #expect(spin { t.name == "zsh" }, "\(t.name)")  // the last of them may still be running
         for c in "echo typed" { key(t, String(c), 0) }
         key(t, "\r", 36)
-        XCTAssertTrue(spin { t.read().components(separatedBy: "typed").count > 2 }, t.read())
+        #expect(spin { t.read().components(separatedBy: "typed").count > 2 }, "\(t.read())")
         run(t, "sleep 30")
-        XCTAssertTrue(spin { t.isBusy && t.name.hasPrefix("sleep") }, t.name)
-        XCTAssertEqual(w.busyTerminals.count, 1)
+        #expect(spin { t.isBusy && t.name.hasPrefix("sleep") }, "\(t.name)")
+        #expect(w.busyTerminals.count == 1)
         key(t, "\u{3}", 8, .control)
-        XCTAssertTrue(spin { !t.isBusy && t.name == "zsh" }, t.name)
+        #expect(spin { !t.isBusy && t.name == "zsh" }, "\(t.name)")
         run(t, "cd src")
-        XCTAssertTrue(spin { t.folder.lastPathComponent == "src" })
+        #expect(spin { t.folder.lastPathComponent == "src" })
         let f = t.file("other.rs:2:5: error")
-        XCTAssertEqual(f?.0.lastPathComponent, "other.rs")
-        XCTAssertEqual(f?.1?.0, 1)
-        XCTAssertEqual(f?.1?.1, 4)
-        XCTAssertNil(t.file("nothing.rs:2"))
-        XCTAssertEqual(t.file("other.rs and more")?.0.lastPathComponent, "other.rs")
+        #expect(f?.0.lastPathComponent == "other.rs")
+        #expect(f?.1?.0 == 1)
+        #expect(f?.1?.1 == 4)
+        #expect(t.file("nothing.rs:2") == nil)
+        #expect(t.file("other.rs and more")?.0.lastPathComponent == "other.rs")
         t.open(link: "other.rs:2:5")
-        XCTAssertEqual(w.activePane.tab?.name, "other.rs")
-        XCTAssertEqual(w.activePane.editor?.position.line, 1)
-        XCTAssertFalse(w.terminal.hasFocus)
-        XCTAssertEqual(TerminalView.quote("/a b/it's"), #"'/a b/it'\''s'"#)
-        XCTAssertEqual(TerminalView.quote("/a/b.rs"), "/a/b.rs")
+        #expect(w.activePane.tab?.name == "other.rs")
+        #expect(w.activePane.editor?.position.line == 1)
+        #expect(!w.terminal.hasFocus)
+        #expect(TerminalView.quote("/a b/it's") == #"'/a b/it'\''s'"#)
+        #expect(TerminalView.quote("/a/b.rs") == "/a/b.rs")
         // Shortcuts act on whichever has the focus.
         w.window!.makeFirstResponder(t)
         w.newTab(nil)
-        XCTAssertEqual(w.terminal.all.count, 2)
-        XCTAssertEqual(w.activePane.tabs.count, 2)
+        #expect(w.terminal.all.count == 2)
+        #expect(w.activePane.tabs.count == 2)
         let i = NSMenuItem()
         i.tag = 1
         w.pickTab(i)
-        XCTAssertTrue(w.terminal.current === t)
+        #expect(w.terminal.current === t)
         w.nextTab(nil)
-        XCTAssertTrue(
+        #expect(
             spin(30) { self.w.terminal.current?.isBusy == false },
             "closing a shell that is still starting would ask first")
         w.closeTab(nil)
-        XCTAssertEqual(w.terminal.all.count, 1)
+        #expect(w.terminal.all.count == 1)
         let h = w.terminal.frame.height
         w.expandTerminal(nil)
-        XCTAssertTrue(w.allPanes[0].isHiddenOrHasHiddenAncestor)
-        XCTAssertGreaterThan(w.terminal.frame.height, h + 200)
+        #expect(w.allPanes[0].isHiddenOrHasHiddenAncestor)
+        #expect(w.terminal.frame.height > h + 200)
         w.expandTerminal(nil)
-        XCTAssertEqual(w.terminal.frame.height, h, accuracy: 2)
+        #expect(abs(w.terminal.frame.height - h) <= 2)
         w.toggleTerminal(nil)
-        XCTAssertFalse(w.terminalShown)
-        XCTAssertTrue(w.window!.firstResponder === w.activePane.editor!.textView)
+        #expect(!w.terminalShown)
+        #expect(w.window!.firstResponder === w.activePane.editor!.textView)
         w.toggleTerminal(nil)
-        XCTAssertTrue(w.terminal.current === t, "hiding keeps it running")
+        #expect(w.terminal.current === t, "hiding keeps it running")
         _ = spin(0.5) { false }  // Ghostty takes a shell that ends within 250 ms for one that did not start
         run(t, "exit")
-        XCTAssertTrue(spin { !self.w.terminalShown }, "\(w.terminal.all.count)")
+        #expect(spin { !self.w.terminalShown }, "\(w.terminal.all.count)")
     }
-    func testExpandingTheTerminal() throws {
+    @Test func testExpandingTheTerminal() throws {
         let old = (NSApp.mainMenu, NSApp.helpMenu, NSApp.windowsMenu)
         AppDelegate.shared.buildMenus()
         defer { (NSApp.mainMenu, NSApp.helpMenu, NSApp.windowsMenu) = old }
@@ -104,44 +104,44 @@ extension AppTests {
         var isExpanded: Bool { w.terminalShown && w.allPanes[0].isHiddenOrHasHiddenAncestor }
         let e = open("src/main.rs")
         press()
-        XCTAssertFalse(w.terminalShown, "nothing to expand yet")
+        #expect(!w.terminalShown, "nothing to expand yet")
         _ = try startTerminal()
         let b = w.terminal.expandButton
-        XCTAssertEqual(b.toolTip, "Expand Terminal")
+        #expect(b.toolTip == "Expand Terminal")
         let icon = b.image?.tiffRepresentation
-        XCTAssertNotNil(icon)
+        #expect(icon != nil)
         press()
-        XCTAssertTrue(isExpanded)
-        XCTAssertEqual(b.toolTip, "Shrink Terminal")
-        XCTAssertEqual(b.image?.accessibilityDescription, "Shrink Terminal")
-        XCTAssertNotEqual(b.image?.tiffRepresentation, icon)
+        #expect(isExpanded)
+        #expect(b.toolTip == "Shrink Terminal")
+        #expect(b.image?.accessibilityDescription == "Shrink Terminal")
+        #expect(b.image?.tiffRepresentation != icon)
         press(again: true)
-        XCTAssertTrue(isExpanded, "held down")
+        #expect(isExpanded, "held down")
         press()
-        XCTAssertFalse(isExpanded)
-        XCTAssertEqual(b.toolTip, "Expand Terminal")
-        XCTAssertEqual(b.image?.tiffRepresentation, icon)
+        #expect(!isExpanded)
+        #expect(b.toolTip == "Expand Terminal")
+        #expect(b.image?.tiffRepresentation == icon)
         // From the code as well, and hiding an expanded terminal starts over.
         w.window!.makeFirstResponder(e.textView)
         press()
-        XCTAssertTrue(isExpanded)
+        #expect(isExpanded)
         w.toggleTerminal(nil)
-        XCTAssertEqual(b.toolTip, "Expand Terminal")
+        #expect(b.toolTip == "Expand Terminal")
         w.toggleTerminal(nil)
-        XCTAssertFalse(isExpanded)
+        #expect(!isExpanded)
     }
-    func testTerminalHistory() throws {
+    @Test func testTerminalHistory() throws {
         let t = try startTerminal()
         run(t, "jot 12000")
-        XCTAssertTrue(spin(20) { t.read().contains("\n12000\n") })
+        #expect(spin(20) { t.read().contains("\n12000\n") })
         let n = t.read(history: true).split(separator: "\n").compactMap { Int($0) }.count
-        XCTAssertGreaterThanOrEqual(n, 10_000)
+        #expect(n >= 10_000)
         print("DBG kept", n)
         run(t, "clear; printf '\\e]52;c;aGk=\\a'; echo done")
-        XCTAssertTrue(spin { t.read().contains("done") })
+        #expect(spin { t.read().contains("done") })
     }
-    func testTerminalPictures() throws {
-        guard Self.shots != nil else { throw XCTSkip("no folder given") }
+    @Test func testTerminalPictures() throws {
+        guard Self.shots != nil else { try Test.cancel("no folder given") }
         NSApp.activate()
         open("src/main.rs")
         let t = try startTerminal()

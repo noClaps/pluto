@@ -1,14 +1,14 @@
 import AppKit
 import libghostty
 import WebKit
-import XCTest
+import Testing
 
 @testable import PlutoApp
 
 extension AppTests {
-    func testPictures() throws {
+    @Test func testPictures() throws {
         let env = ProcessInfo.processInfo.environment
-        guard let out = env["PLUTO_SHOTS"], let demo = env["PLUTO_DEMO"] else { throw XCTSkip("no folder given") }
+        guard let out = env["PLUTO_SHOTS"], let demo = env["PLUTO_DEMO"] else { try Test.cancel("no folder given") }
         let sel = NSSelectorFromString("engine:willBreakConstraint:dueToMutuallyExclusiveConstraints:")
         if let m = class_getInstanceMethod(NSView.self, sel) {
             let f: @convention(block) (AnyObject, AnyObject, AnyObject, AnyObject) -> Void = { _, _, c, all in
@@ -98,8 +98,8 @@ extension AppTests {
         snap("narrow-light")
         NSApp.appearance = nil
     }
-    func testIntelligencePictures() throws {
-        guard let out = ProcessInfo.processInfo.environment["PLUTO_SHOTS"] else { throw XCTSkip("no folder given") }
+    @Test func testIntelligencePictures() throws {
+        guard let out = ProcessInfo.processInfo.environment["PLUTO_SHOTS"] else { try Test.cancel("no folder given") }
         func shoot(_ win: NSWindow?, _ n: String) {
             guard let win else {
                 print("DBG no window", n)
@@ -130,19 +130,19 @@ extension AppTests {
         let i = try serve("rust-analyzer")
         let v = e.textView
         func at(_ s: String, _ n: Int = 0) -> Int { d.text.range(of: s).location + n }
-        XCTAssertTrue(spin(60) { i.counts.errors > 0 && !d.tokens.isEmpty })
+        #expect(spin(60) { i.counts.errors > 0 && !d.tokens.isEmpty })
         w.window!.makeFirstResponder(v)
         e.reveal(.init(location: at("steps: i32", 2), length: 0))
         snap("i-problems-light")
         let q = v.layoutManager.rectForOffset(at("distance(&end)", 2))!
         e.assist.pointer(at: .init(x: q.midX, y: q.midY))
-        XCTAssertTrue(spin(10) { e.assist.hovered.contains("steps") })
+        #expect(spin(10) { e.assist.hovered.contains("steps") })
         snap("i-hover-light")
         e.reveal(.init(location: at("    println!"), length: 0))
         type(v, "    let far = start.")
-        XCTAssertTrue(spin(10) { e.assist.completion.isOpen })
+        #expect(spin(10) { e.assist.completion.isOpen })
         type(v, "d")
-        XCTAssertTrue(spin(10) { e.assist.completion.shown.contains { $0.label.hasPrefix("distance") } })
+        #expect(spin(10) { e.assist.completion.shown.contains { $0.label.hasPrefix("distance") } })
         _ = spin(10) { e.assist.completion.documentation.contains("steps") }
         snap("i-complete-light")
         NSApp.appearance = NSAppearance(named: .darkAqua)

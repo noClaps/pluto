@@ -1,4 +1,5 @@
-import XCTest
+import AppKit
+import Testing
 @testable import CodeEditTextView
 
 final class DemoTextAttachment: TextAttachment {
@@ -17,17 +18,16 @@ final class DemoTextAttachment: TextAttachment {
     }
 }
 
-class TypesetterTests: XCTestCase {
+@Suite
+@MainActor
+final class TypesetterTests {
     // NOTE: makes chars that are ~6.18 pts wide
     let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)]
     var typesetter: Typesetter!
 
-    override func setUp() {
-        typesetter = Typesetter()
-        continueAfterFailure = false
-    }
+    init() { typesetter = Typesetter() }
 
-    func test_LineFeedBreak() {
+    @Test func test_LineFeedBreak() {
         typesetter.typeset(
             NSAttributedString(string: "testline\n"),
             documentRange: NSRange(location: 0, length: 9),
@@ -40,7 +40,7 @@ class TypesetterTests: XCTestCase {
             markedRanges: nil
         )
 
-        XCTAssertEqual(typesetter.lineFragments.count, 1, "Typesetter typeset incorrect number of lines.")
+        #expect(typesetter.lineFragments.count == 1, "Typesetter typeset incorrect number of lines.")
 
         typesetter.typeset(
             NSAttributedString(string: "testline\n"),
@@ -54,10 +54,10 @@ class TypesetterTests: XCTestCase {
             markedRanges: nil
         )
 
-        XCTAssertEqual(typesetter.lineFragments.count, 1, "Typesetter typeset incorrect number of lines.")
+        #expect(typesetter.lineFragments.count == 1, "Typesetter typeset incorrect number of lines.")
     }
 
-    func test_carriageReturnBreak() {
+    @Test func test_carriageReturnBreak() {
         typesetter.typeset(
             NSAttributedString(string: "testline\r"),
             documentRange: NSRange(location: 0, length: 9),
@@ -70,7 +70,7 @@ class TypesetterTests: XCTestCase {
             markedRanges: nil
         )
 
-        XCTAssertEqual(typesetter.lineFragments.count, 1, "Typesetter typeset incorrect number of lines.")
+        #expect(typesetter.lineFragments.count == 1, "Typesetter typeset incorrect number of lines.")
 
         typesetter.typeset(
             NSAttributedString(string: "testline\r"),
@@ -84,10 +84,10 @@ class TypesetterTests: XCTestCase {
             markedRanges: nil
         )
 
-        XCTAssertEqual(typesetter.lineFragments.count, 1, "Typesetter typeset incorrect number of lines.")
+        #expect(typesetter.lineFragments.count == 1, "Typesetter typeset incorrect number of lines.")
     }
 
-    func test_carriageReturnLineFeedBreak() {
+    @Test func test_carriageReturnLineFeedBreak() {
         typesetter.typeset(
             NSAttributedString(string: "testline\r\n"),
             documentRange: NSRange(location: 0, length: 10),
@@ -100,7 +100,7 @@ class TypesetterTests: XCTestCase {
             markedRanges: nil
         )
 
-        XCTAssertEqual(typesetter.lineFragments.count, 1, "Typesetter typeset incorrect number of lines.")
+        #expect(typesetter.lineFragments.count == 1, "Typesetter typeset incorrect number of lines.")
 
         typesetter.typeset(
             NSAttributedString(string: "testline\r\n"),
@@ -114,10 +114,10 @@ class TypesetterTests: XCTestCase {
             markedRanges: nil
         )
 
-        XCTAssertEqual(typesetter.lineFragments.count, 1, "Typesetter typeset incorrect number of lines.")
+        #expect(typesetter.lineFragments.count == 1, "Typesetter typeset incorrect number of lines.")
     }
 
-    func test_wrapLinesReturnsValidFragmentRanges() throws {
+    @Test func test_wrapLinesReturnsValidFragmentRanges() throws {
         // Ensure that when wrapping, each wrapped line fragment has correct ranges.
         typesetter.typeset(
             NSAttributedString(string: String(repeating: "A", count: 1000), attributes: attributes),
@@ -132,20 +132,20 @@ class TypesetterTests: XCTestCase {
             attachments: []
         )
 
-        let firstFragment = try XCTUnwrap(typesetter.lineFragments.first)
+        let firstFragment = try #require(typesetter.lineFragments.first)
 
         for fragment in typesetter.lineFragments {
             // The end of the fragment shouldn't extend beyond the valid document range
-            XCTAssertLessThanOrEqual(fragment.range.max, 1000)
+            #expect(fragment.range.max <= 1000)
             // Because we're breaking on characters, and filling each line with the same char
             // Each fragment should be as long or shorter than the first fragment.
-            XCTAssertLessThanOrEqual(fragment.range.length, firstFragment.range.length)
+            #expect(fragment.range.length <= firstFragment.range.length)
         }
     }
 
     // MARK: - Attachments
 
-    func test_layoutSingleFragmentWithAttachment() throws {
+    @Test func test_layoutSingleFragmentWithAttachment() throws {
         let attachment = DemoTextAttachment()
         typesetter.typeset(
             NSAttributedString(string: "ABC"),
@@ -160,22 +160,19 @@ class TypesetterTests: XCTestCase {
             attachments: [AnyTextAttachment(range: NSRange(location: 1, length: 1), attachment: attachment)]
         )
 
-        XCTAssertEqual(typesetter.lineFragments.count, 1)
-        let fragment = try XCTUnwrap(typesetter.lineFragments.first?.data)
-        XCTAssertEqual(fragment.contents.count, 3)
-        XCTAssertTrue(fragment.contents[0].isText)
-        XCTAssertFalse(fragment.contents[1].isText)
-        XCTAssertTrue(fragment.contents[2].isText)
-        XCTAssertEqual(
-            fragment.contents[1],
-            .init(
+        #expect(typesetter.lineFragments.count == 1)
+        let fragment = try #require(typesetter.lineFragments.first?.data)
+        #expect(fragment.contents.count == 3)
+        #expect(fragment.contents[0].isText)
+        #expect(!fragment.contents[1].isText)
+        #expect(fragment.contents[2].isText)
+        #expect(fragment.contents[1] == .init(
                 data: .attachment(attachment: .init(range: NSRange(location: 1, length: 1), attachment: attachment)),
                 width: attachment.width
-            )
-        )
+            ))
     }
 
-    func test_layoutSingleFragmentEntirelyAttachment() throws {
+    @Test func test_layoutSingleFragmentEntirelyAttachment() throws {
         let attachment = DemoTextAttachment()
         typesetter.typeset(
             NSAttributedString(string: "ABC"),
@@ -190,20 +187,17 @@ class TypesetterTests: XCTestCase {
             attachments: [AnyTextAttachment(range: NSRange(location: 0, length: 3), attachment: attachment)]
         )
 
-        XCTAssertEqual(typesetter.lineFragments.count, 1)
-        let fragment = try XCTUnwrap(typesetter.lineFragments.first?.data)
-        XCTAssertEqual(fragment.contents.count, 1)
-        XCTAssertFalse(fragment.contents[0].isText)
-        XCTAssertEqual(
-            fragment.contents[0],
-            .init(
+        #expect(typesetter.lineFragments.count == 1)
+        let fragment = try #require(typesetter.lineFragments.first?.data)
+        #expect(fragment.contents.count == 1)
+        #expect(!fragment.contents[0].isText)
+        #expect(fragment.contents[0] == .init(
                 data: .attachment(attachment: .init(range: NSRange(location: 0, length: 3), attachment: attachment)),
                 width: attachment.width
-            )
-        )
+            ))
     }
 
-    func test_wrapLinesWithAttachment() throws {
+    @Test func test_wrapLinesWithAttachment() throws {
         let attachment = DemoTextAttachment(width: 130)
 
         // Total should be slightly > 160px, breaking off 2 and 3
@@ -220,20 +214,20 @@ class TypesetterTests: XCTestCase {
             attachments: [.init(range: NSRange(location: 1, length: 1), attachment: attachment)]
         )
 
-        XCTAssertEqual(typesetter.lineFragments.count, 2)
+        #expect(typesetter.lineFragments.count == 2)
 
-        var fragment = try XCTUnwrap(typesetter.lineFragments.first?.data)
-        XCTAssertEqual(fragment.contents.count, 3) // First fragment includes the attachment and characters after
-        XCTAssertTrue(fragment.contents[0].isText)
-        XCTAssertFalse(fragment.contents[1].isText)
-        XCTAssertTrue(fragment.contents[2].isText)
+        var fragment = try #require(typesetter.lineFragments.first?.data)
+        #expect(fragment.contents.count == 3) // First fragment includes the attachment and characters after
+        #expect(fragment.contents[0].isText)
+        #expect(!fragment.contents[1].isText)
+        #expect(fragment.contents[2].isText)
 
-        fragment = try XCTUnwrap(typesetter.lineFragments.getLine(atIndex: 1)?.data)
-        XCTAssertEqual(fragment.contents.count, 1) // Second fragment is only text
-        XCTAssertTrue(fragment.contents[0].isText)
+        fragment = try #require(typesetter.lineFragments.getLine(atIndex: 1)?.data)
+        #expect(fragment.contents.count == 1) // Second fragment is only text
+        #expect(fragment.contents[0].isText)
     }
 
-    func test_wrapLinesWithWideAttachment() throws {
+    @Test func test_wrapLinesWithWideAttachment() throws {
         // Attachment takes up more than the available room.
         // Expected result: attachment is on it's own line fragment with no other text.
         let attachment = DemoTextAttachment(width: 150)
@@ -251,22 +245,22 @@ class TypesetterTests: XCTestCase {
             attachments: [.init(range: NSRange(location: 1, length: 1), attachment: attachment)]
         )
 
-        XCTAssertEqual(typesetter.lineFragments.count, 3)
+        #expect(typesetter.lineFragments.count == 3)
 
-        var fragment = try XCTUnwrap(typesetter.lineFragments.first?.data)
-        XCTAssertEqual(fragment.contents.count, 1)
-        XCTAssertTrue(fragment.contents[0].isText)
+        var fragment = try #require(typesetter.lineFragments.first?.data)
+        #expect(fragment.contents.count == 1)
+        #expect(fragment.contents[0].isText)
 
-        fragment = try XCTUnwrap(typesetter.lineFragments.getLine(atIndex: 1)?.data)
-        XCTAssertEqual(fragment.contents.count, 1)
-        XCTAssertFalse(fragment.contents[0].isText)
+        fragment = try #require(typesetter.lineFragments.getLine(atIndex: 1)?.data)
+        #expect(fragment.contents.count == 1)
+        #expect(!fragment.contents[0].isText)
 
-        fragment = try XCTUnwrap(typesetter.lineFragments.getLine(atIndex: 2)?.data)
-        XCTAssertEqual(fragment.contents.count, 1)
-        XCTAssertTrue(fragment.contents[0].isText)
+        fragment = try #require(typesetter.lineFragments.getLine(atIndex: 2)?.data)
+        #expect(fragment.contents.count == 1)
+        #expect(fragment.contents[0].isText)
     }
 
-    func test_wrapLinesDoesNotBreakOnLastNewline() throws {
+    @Test func test_wrapLinesDoesNotBreakOnLastNewline() throws {
         let attachment = DemoTextAttachment(width: 50)
         let string =  NSAttributedString(string: "AB CD\n12 34\nWX YZ\n", attributes: attributes)
         typesetter.typeset(
@@ -282,7 +276,7 @@ class TypesetterTests: XCTestCase {
             attachments: [.init(range: NSRange(start: 4, end: 15), attachment: attachment)]
         )
 
-        XCTAssertEqual(typesetter.lineFragments.count, 1)
+        #expect(typesetter.lineFragments.count == 1)
     }
 
     /// How text is wrapped where 8 characters fit.
@@ -301,8 +295,7 @@ class TypesetterTests: XCTestCase {
         return Array(typesetter.lineFragments).map { (text as NSString).substring(with: $0.range) }
     }
 
-    func test_wrappingKeepsWordsWhole() {
-        continueAfterFailure = true
+    @Test func test_wrappingKeepsWordsWhole() {
         for lines in [
             // Apostrophes
             ["I'm ", "don't go"], ["abc ", "don\u{2019}t"], ["a l'\u{e9}t\u{e9} ", "b"], ["abcd ef' ", "gh"],
@@ -321,11 +314,11 @@ class TypesetterTests: XCTestCase {
             ["abcdefgh ", "i"], ["abc efgh ", "i"], ["abcdefgh ", " i"], ["abcdefg. ", "i"], ["abcdefgh\n"],
             ["abcdefgh\r\n"], ["abcdefgh "]
         ] {
-            XCTAssertEqual(wrapped(lines.joined()), lines)
+            #expect(wrapped(lines.joined()) == lines)
         }
     }
 
-    func test_wordsStayWholeAfterAttachments() {
+    @Test func test_wordsStayWholeAfterAttachments() {
         // An attachment instead of the X, and then room for about 2 or 3 characters.
         for (text, lines) in [
             ("Xa b", ["Xa ", "b"]), ("Xcode b", ["X", "code b"]), ("X code b", ["X ", "code b"]),
@@ -343,7 +336,7 @@ class TypesetterTests: XCTestCase {
                 ]
             )
             let found = Array(typesetter.lineFragments).map { (text as NSString).substring(with: $0.range) }
-            XCTAssertEqual(found, lines)
+            #expect(found == lines)
         }
     }
 }

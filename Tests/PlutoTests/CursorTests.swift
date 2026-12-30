@@ -1,5 +1,5 @@
 import AppKit
-import XCTest
+import Testing
 
 @testable import CodeEditTextView
 @testable import PlutoApp
@@ -7,7 +7,7 @@ import XCTest
 /// Moving the cursor with the keyboard.
 extension AppTests {
     /// Each case is a text with | at its cursors, commands, and what it is afterwards. 'abc types.
-    func testCursorKeys() throws {
+    @Test func testCursorKeys() throws {
         let long = "let abcdefghijklmnop = 1;"
         let cases = [
             // The column stays through shorter lines, also when nothing was drawn before the cursor was placed.
@@ -58,19 +58,19 @@ extension AppTests {
                 if k.hasPrefix("'") { type(v, String(k.dropFirst())) } else { v.doCommand(by: Selector(k + ":")) }
                 _ = spin(0.02) { false }
             }
-            XCTAssertEqual(shown(v), want, "\(text.debugDescription) \(keys)")
+            #expect(shown(v) == want, "\(text.debugDescription) \(keys)")
         }
     }
     /// The first and last line of a file can have several rows too.
-    func testArrowsInWrappedLines() throws {
+    @Test func testArrowsInWrappedLines() throws {
         let p = (0..<60).map { "word\($0)" }.joined(separator: " ")
         try write("w.md", p + "\n\nmid\n\n" + p)
         let v = open("w.md").textView
         w.window!.makeFirstResponder(v)
         _ = spin(0.4) { false }
         let m = v.layoutManager!
-        let rows = try XCTUnwrap(m.textLineForOffset(0)).data.lineFragments.count
-        XCTAssertGreaterThan(rows, 2)
+        let rows = try #require(m.textLineForOffset(0)).data.lineFragments.count
+        #expect(rows > 2)
         let all = 2 * rows + 3, end = v.ns.length
         for (from, to, key) in [
             (10, end, #selector(NSResponder.moveDown(_:))), (end - 10, 0, #selector(NSResponder.moveUp(_:))),
@@ -81,14 +81,14 @@ extension AppTests {
                 v.doCommand(by: key)
                 seen.insert(m.rectForOffset(v.selectedRange().location)!.minY)
             }
-            XCTAssertEqual(seen.count, all, "one row at a time")
-            XCTAssertNotEqual(v.selectedRange().location, to)
+            #expect(seen.count == all, "one row at a time")
+            #expect(v.selectedRange().location != to)
             v.doCommand(by: key)
-            XCTAssertEqual(v.selectedRange().location, to)
+            #expect(v.selectedRange().location == to)
         }
     }
     /// What is drawn instead of its lines opens where the cursor comes from.
-    func testArrowsReachEveryLine() throws {
+    @Test func testArrowsReachEveryLine() throws {
         try write(
             "a.md",
             "a\n\n$$\n\\frac{1}{2}\n$$\n\nb\n\n|a|b|\n|-|-|\n|c|d|\n\n> q\n> r\n\n<details>\n<summary>s</summary>\n\nc\n\n</details>\n\nd")
@@ -107,7 +107,7 @@ extension AppTests {
                 _ = spin(0.03) { false }
                 seen.append(lines.line(at: v.selectedRange().location))
             }
-            XCTAssertEqual(seen, from == 0 ? Array(0..<lines.count) : (0..<lines.count).reversed())
+            #expect(seen == (from == 0 ? Array(0..<lines.count) : (0..<lines.count).reversed()))
         }
     }
 }

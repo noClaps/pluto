@@ -1,4 +1,5 @@
-import XCTest
+import AppKit
+import Testing
 
 @testable import PlutoApp
 
@@ -16,7 +17,7 @@ extension AppTests {
     }
     private func isRunning(_ id: Int32) -> Bool { kill(id, 0) == 0 }
 
-    func testServerMessages() {
+    @Test func testServerMessages() {
         /// Read in pieces of every size, as pipes do.
         func messages(_ s: String, _ size: Int) -> [String] {
             var rest = Array(s.utf8)[...]
@@ -32,75 +33,75 @@ extension AppTests {
         }
         let two =
             "Content-Length: 2\r\nContent-Type: x\r\n\r\n{}content-length: 6\r\n\r\n[\"é\"]Content-Length: 9\r\n\r\ncut"
-        for size in [1, 2, 3, 7, 1000] { XCTAssertEqual(messages(two, size), ["{}", "[\"é\"]"], "\(size)") }
-        XCTAssertEqual(messages("Content-Length: 0\r\n\r\nContent-Length: 1\r\n\r\n1", 5), ["", "1"])
+        for size in [1, 2, 3, 7, 1000] { #expect(messages(two, size) == ["{}", "[\"é\"]"], "\(size)") }
+        #expect(messages("Content-Length: 0\r\n\r\nContent-Length: 1\r\n\r\n1", 5) == ["", "1"])
         for bad in ["", "\r\n\r\n", "Content-Length: -1\r\n\r\n{}", "Content-Length: x\r\n\r\n{}", "Content-Length: 2"] {
-            XCTAssertEqual(messages(bad, 4), [], bad)
+            #expect(messages(bad, 4) == [], "\(bad)")
         }
-        XCTAssertEqual(messages("Content-Length: 9000000000000000000\r\n\r\n{}", 4), [], "claims no memory")
+        #expect(messages("Content-Length: 9000000000000000000\r\n\r\n{}", 4) == [], "claims no memory")
     }
-    func testServerEchoesAndEnds() throws {
+    @Test func testServerEchoesAndEnds() throws {
         let h = Heard()
         var s = start(["/bin/cat"], h)
-        XCTAssertNotNil(s)
+        #expect(s != nil)
         // Far more than a pipe holds, so writing and reading have to go on at the same time.
         let long = Data(repeating: 97, count: 3_000_000)
         s?.send(Data(#"{"a":1}"#.utf8))
         s?.send(long)
         s?.send(Data("{}".utf8))
         s = nil  // what was sent still arrives
-        XCTAssertTrue(spin { h.ended })
-        XCTAssertEqual(h.all, [Data(#"{"a":1}"#.utf8), long, Data("{}".utf8), nil])
+        #expect(spin { h.ended })
+        #expect(h.all == [Data(#"{"a":1}"#.utf8), long, Data("{}".utf8), nil])
     }
     /// One that ignores being asked is ended anyway, with what it started.
-    func testStubbornServers() throws {
+    @Test func testStubbornServers() throws {
         let h = Heard()
         let log = dir.appending(path: "log")
         var s = start(
             ["/bin/sh", "-c", "trap '' TERM; sleep 60 & echo $$ $! >&2; while :; do sleep 0.2; done"], h, log: log.path)
-        XCTAssertNotNil(s)
-        XCTAssertTrue(spin { disk("log").hasSuffix("\n") })
+        #expect(s != nil)
+        #expect(spin { disk("log").hasSuffix("\n") })
         let ids = disk("log").split { $0 == " " || $0 == "\n" }.compactMap { Int32($0) }
-        XCTAssertEqual(ids.count, 2)
-        XCTAssertTrue(ids.allSatisfy(isRunning))
+        #expect(ids.count == 2)
+        #expect(ids.allSatisfy(isRunning))
         s = nil
-        XCTAssertTrue(spin(10) { h.ended })
-        XCTAssertTrue(spin { !ids.contains(where: isRunning) })
+        #expect(spin(10) { h.ended })
+        #expect(spin { !ids.contains(where: isRunning) })
     }
     /// A server that stops listening must not take Pluto with it.
-    func testWritingToADeadServer() throws {
+    @Test func testWritingToADeadServer() throws {
         let h = Heard()
         let s = start(["/bin/sh", "-c", "exec <&-; sleep 1"], h)
-        XCTAssertNotNil(s)
+        #expect(s != nil)
         _ = spin(0.4) { false }
         for _ in 0..<3 {
             s?.send(Data("{}".utf8))
             _ = spin(0.1) { false }
         }
-        XCTAssertTrue(spin { h.ended })
+        #expect(spin { h.ended })
         s?.send(Data("{}".utf8))
         _ = spin(0.1) { false }
-        XCTAssertEqual(h.all, [nil], "ends once")
+        #expect(h.all == [nil], "ends once")
     }
-    func testServersThatCannotStart() {
+    @Test func testServersThatCannotStart() {
         let h = Heard()
-        XCTAssertNil(start(["/no/such"], h))
-        XCTAssertNil(ServerProcess(["/bin/cat"], folder: "/no/such", path: "", log: "/dev/null") { h.add($0) })
-        XCTAssertEqual(h.all, [])
+        #expect(start(["/no/such"], h) == nil)
+        #expect(ServerProcess(["/bin/cat"], folder: "/no/such", path: "", log: "/dev/null") { h.add($0) } == nil)
+        #expect(h.all == [])
     }
     /// Its folder, PATH and log, and none of Pluto's other files.
-    func testWhatServersGet() throws {
+    @Test func testWhatServersGet() throws {
         let h = Heard()
         let log = dir.appending(path: "log")
         let s = ServerProcess(
             ["/bin/sh", "-c", "pwd >&2; echo $PATH >&2; i=3; while [ $i -lt 60 ]; do [ -e /dev/fd/$i ] && echo open $i >&2; i=$((i+1)); done"], folder: dir.path, path: "/bin:/x",
             log: log.path
         ) { h.add($0) }
-        XCTAssertNotNil(s)
-        XCTAssertTrue(spin { h.ended })
+        #expect(s != nil)
+        #expect(spin { h.ended })
         let said = disk("log").split(separator: "\n").map(String.init)
-        XCTAssertEqual(said.count, 2, "\(said)")
-        XCTAssertTrue(said[0].hasSuffix(dir.path), "\(said)")
-        XCTAssertEqual(said[1], "/bin:/x")
+        #expect(said.count == 2, "\(said)")
+        #expect(said[0].hasSuffix(dir.path), "\(said)")
+        #expect(said[1] == "/bin:/x")
     }
 }

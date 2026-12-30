@@ -1,7 +1,7 @@
 import AppKit
 import CodeEditTextView
 import PDFKit
-import XCTest
+import Testing
 
 @testable import PlutoApp
 
@@ -44,106 +44,106 @@ extension AppTests {
         try g("commit", "-m", "x")
     }
 
-    func testTreeActions() throws {
-        XCTAssertTrue(spin { row("notes.md") >= 0 })
+    @Test func testTreeActions() throws {
+        #expect(spin { row("notes.md") >= 0 })
         pick("notes.md", "newFile")
         finishName("made.txt")
-        XCTAssertEqual(disk("made.txt"), "")
-        XCTAssertEqual(w.activePane.tab?.name, "made.txt", "a new file opens")
-        XCTAssertTrue(spin { row("made.txt") >= 0 })
+        #expect(disk("made.txt") == "")
+        #expect(w.activePane.tab?.name == "made.txt", "a new file opens")
+        #expect(spin { row("made.txt") >= 0 })
         pick("made.txt", "rename")
         let e = w.window!.firstResponder as! NSTextView
-        XCTAssertEqual((e.string as NSString).substring(with: e.selectedRange()), "made")
+        #expect((e.string as NSString).substring(with: e.selectedRange()) == "made")
         finishName("moved.rs")
-        XCTAssertEqual(w.activePane.tab?.name, "moved.rs", "the tab goes along")
-        XCTAssertEqual(w.activePane.tab?.document?.language?.id, "rust")
-        XCTAssertEqual(disk("made.txt"), "<missing>")
+        #expect(w.activePane.tab?.name == "moved.rs", "the tab goes along")
+        #expect(w.activePane.tab?.document?.language?.id == "rust")
+        #expect(disk("made.txt") == "<missing>")
         pick("notes.md", "duplicate")
-        XCTAssertEqual(disk("notes copy.md"), disk("notes.md"))
+        #expect(disk("notes copy.md") == disk("notes.md"))
         pick("notes.md", "duplicate")
-        XCTAssertEqual(disk("notes copy 2.md"), disk("notes.md"))
+        #expect(disk("notes copy 2.md") == disk("notes.md"))
         pick("notes.md", "newFolder")
         finishName("folder")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appending(path: "folder").path))
-        XCTAssertTrue(spin { row("folder") >= 0 })
-        XCTAssertLessThan(row("src"), row("moved.rs"), "folders first")
-        XCTAssertLessThan(row("folder"), row("src"))
+        #expect(FileManager.default.fileExists(atPath: dir.appending(path: "folder").path))
+        #expect(spin { row("folder") >= 0 })
+        #expect(row("src") < row("moved.rs"), "folders first")
+        #expect(row("folder") < row("src"))
         // Names that are taken are never overwritten.
         pick("moved.rs", "rename")
         finishName("notes.md")
-        XCTAssertEqual(disk("notes.md"), "# Notes\n\n- one\n")
-        XCTAssertEqual(disk("moved.rs"), "")
+        #expect(disk("notes.md") == "# Notes\n\n- one\n")
+        #expect(disk("moved.rs") == "")
         w.window!.attachedSheet.map { w.window!.endSheet($0) }
         pick("notes.md", "copyPath")
-        XCTAssertEqual(NSPasteboard.general.string(forType: .string), dir.appending(path: "notes.md").path)
+        #expect(NSPasteboard.general.string(forType: .string) == dir.appending(path: "notes.md").path)
         open("notes copy.md")
-        XCTAssertTrue(spin { row("notes copy.md") >= 0 })
+        #expect(spin { row("notes copy.md") >= 0 })
         pick("notes copy.md", "trash")
-        XCTAssertEqual(disk("notes copy.md"), "<missing>")
-        XCTAssertTrue(spin { w.activePane.tab?.isDeleted ?? false }, "its tab stays, struck through")
+        #expect(disk("notes copy.md") == "<missing>")
+        #expect(spin { w.activePane.tab?.isDeleted ?? false }, "its tab stays, struck through")
     }
-    func testFoldersInNames() throws {
-        XCTAssertTrue(spin { row("notes.md") >= 0 })
+    @Test func testFoldersInNames() throws {
+        #expect(spin { row("notes.md") >= 0 })
         func make(_ at: String, _ name: String, _ action: String = "newFile") {
             pick(at, action)
             finishName(name)
         }
         func isFolder(_ p: String) -> Bool { dir.appending(path: p).isFolder }
-        func refused(_ line: UInt = #line) {
-            XCTAssertTrue(spin(2) { w.window!.attachedSheet != nil }, "says why", line: line)
+        func refused(_ at: SourceLocation = #_sourceLocation) {
+            #expect(spin(2) { w.window!.attachedSheet != nil }, "says why", sourceLocation: at)
             w.window!.attachedSheet.map { w.window!.endSheet($0) }
         }
         // New folders, and then the same ones again.
         make("notes.md", "a/b/c.rs")
-        XCTAssertEqual(disk("a/b/c.rs"), "")
-        XCTAssertEqual(disk("untitled"), "<missing>")
-        XCTAssertEqual(w.activePane.tab?.url?.path, dir.appending(path: "a/b/c.rs").path)
-        XCTAssertGreaterThan(row("c.rs"), row("b"), "it shows in the tree")
+        #expect(disk("a/b/c.rs") == "")
+        #expect(disk("untitled") == "<missing>")
+        #expect(w.activePane.tab?.url?.path == dir.appending(path: "a/b/c.rs").path)
+        #expect(row("c.rs") > row("b"), "it shows in the tree")
         make("notes.md", "a/b/d.rs")
-        XCTAssertEqual(disk("a/b/d.rs"), "")
-        XCTAssertEqual(w.activePane.tab?.name, "d.rs")
-        XCTAssertGreaterThan(row("d.rs"), row("c.rs"))
+        #expect(disk("a/b/d.rs") == "")
+        #expect(w.activePane.tab?.name == "d.rs")
+        #expect(row("d.rs") > row("c.rs"))
         // From the folder it was made in, up to the top of the project and no further.
         make("c.rs", "../../src/e.rs")
-        XCTAssertEqual(disk("src/e.rs"), "")
+        #expect(disk("src/e.rs") == "")
         make("notes.md", "../out.rs")
         refused()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appending(path: "../out.rs").path))
-        XCTAssertTrue(spin { row("untitled") >= 0 })
+        #expect(!FileManager.default.fileExists(atPath: dir.appending(path: "../out.rs").path))
+        #expect(spin { row("untitled") >= 0 })
         pick("untitled", "trash")
         // Folders are found whatever the case, where the disk doesn't tell it apart either.
         if isFolder("SRC") {
             make("notes.md", "SRC/f.rs")
-            XCTAssertEqual(w.activePane.tab?.url?.path, dir.appending(path: "src/f.rs").path)
-            XCTAssertGreaterThan(row("f.rs"), row("src"))
+            #expect(w.activePane.tab?.url?.path == dir.appending(path: "src/f.rs").path)
+            #expect(row("f.rs") > row("src"))
         }
         // Folders alone.
         make("notes.md", "one/two", "newFolder")
-        XCTAssertTrue(isFolder("one/two"))
-        XCTAssertGreaterThan(row("two"), row("one"))
+        #expect(isFolder("one/two"))
+        #expect(row("two") > row("one"))
         make("notes.md", "one/three/")
-        XCTAssertTrue(isFolder("one/three"))
-        XCTAssertEqual(disk("untitled"), "<missing>")
+        #expect(isFolder("one/three"))
+        #expect(disk("untitled") == "<missing>")
         // Renaming moves, and takes the tab along.
         make("d.rs", "new/g.rs", "rename")
-        XCTAssertEqual(disk("a/b/new/g.rs"), "")
-        XCTAssertTrue(w.activePane.tabs.contains { $0.url?.path == dir.appending(path: "a/b/new/g.rs").path })
+        #expect(disk("a/b/new/g.rs") == "")
+        #expect(w.activePane.tabs.contains { $0.url?.path == dir.appending(path: "a/b/new/g.rs").path })
         make("notes.md", "one/", "rename")
-        XCTAssertEqual(disk("one/notes.md"), "# Notes\n\n- one\n")
+        #expect(disk("one/notes.md") == "# Notes\n\n- one\n")
         // A file in the way, a name that is taken, and a folder into itself change nothing.
         make("notes.md", "main.rs/h.rs", "rename")
-        XCTAssertEqual(disk("one/main.rs/h.rs"), "# Notes\n\n- one\n", "not a file here")
+        #expect(disk("one/main.rs/h.rs") == "# Notes\n\n- one\n", "not a file here")
         make("h.rs", "../../../a/b/c.rs/i.rs", "rename")
         refused()
         make("h.rs", "../../../a/b/c.rs", "rename")
         refused()
-        XCTAssertEqual(disk("a/b/c.rs"), "")
+        #expect(disk("a/b/c.rs") == "")
         make("a", "a/x/y", "rename")
         refused()
-        XCTAssertFalse(isFolder("a/x"))
-        XCTAssertEqual(disk("one/main.rs/h.rs"), "# Notes\n\n- one\n")
+        #expect(!isFolder("a/x"))
+        #expect(disk("one/main.rs/h.rs") == "# Notes\n\n- one\n")
     }
-    func testTreeLooks() throws {
+    @Test func testTreeLooks() throws {
         try write(".gitignore", "out\n.cache\nlogs/\nold\n")
         try write("out", "x")
         for (f, n) in [(".github", "a.yml"), (".cache", "b"), ("logs", "c"), ("half", "out"), ("empty", nil)] {
@@ -158,34 +158,34 @@ extension AppTests {
         try FileManager.default.createSymbolicLink(
             at: dir.appending(path: "link"), withDestinationURL: dir.appending(path: "src"))
         func words(_ n: String) -> [String] { cell(n).map { views($0, NSTextField.self).map(\.stringValue) } ?? [] }
-        XCTAssertTrue(
+        #expect(
             spin {
                 words("notes.md").contains("M") && words("src").contains("•")
                     && cell("out")?.textField?.textColor == .tertiaryLabelColor
             }, "\(words("notes.md")) \(words("src"))")
-        XCTAssertEqual(cell("notes.md")?.textField?.textColor, .labelColor)
+        #expect(cell("notes.md")?.textField?.textColor == .labelColor)
         func dim(_ n: String) -> Bool? {
             cell(n).map { $0.textField?.textColor == .tertiaryLabelColor && $0.imageView?.alphaValue == 0.5 }
         }
         for n in [".gitignore", ".github", "half", "empty", "src"] {
-            XCTAssertEqual(dim(n), false, "\(n) is not ignored")
+            #expect(dim(n) == false, "\(n) is not ignored")
         }
-        for n in ["out", ".cache", "logs", "old"] { XCTAssertTrue(spin { dim(n) == true }, "\(n) is ignored") }
+        for n in ["out", ".cache", "logs", "old"] { #expect(spin { dim(n) == true }, "\(n) is ignored") }
         for n in [".gitignore", ".github", "half", "empty", "src", "link"] {
-            XCTAssertEqual(dim(n), false, "\(n) is still not ignored")
+            #expect(dim(n) == false, "\(n) is still not ignored")
         }
         let c = cell("notes.md")!
         let m = views(c, NSTextField.self).last!
-        XCTAssertEqual(m.textColor, .systemOrange)
+        #expect(m.textColor == .systemOrange)
         c.backgroundStyle = .emphasized
-        XCTAssertEqual(m.textColor, .white)
+        #expect(m.textColor == .white)
         // A link to a folder opens like one, and is not a file to find.
-        XCTAssertTrue(spin { row("link") >= 0 })
+        #expect(spin { row("link") >= 0 })
         let n = tree.item(atRow: row("link")) as! Node
-        XCTAssertTrue(n.isFolder)
-        XCTAssertEqual(n.kids.map(\.name).sorted(), ["main.rs", "new.rs", "other.rs"])
-        XCTAssertEqual(cell("link")?.textField?.textColor, .labelColor)
-        XCTAssertTrue(
+        #expect(n.isFolder)
+        #expect(n.kids.map(\.name).sorted() == ["main.rs", "new.rs", "other.rs"])
+        #expect(cell("link")?.textField?.textColor == .labelColor)
+        #expect(
             spin {
                 let f = w.files?.find("", limit: 99).map(\.path) ?? []
                 return f.contains("src/new.rs") && !f.contains("link") && !f.contains("out")
@@ -195,10 +195,10 @@ extension AppTests {
         try write("src/mod.rs", "")
         open("parser/mod.rs")
         open("src/mod.rs")
-        XCTAssertEqual(TabItem.items(w.activePane.tabs).map(\.folder), ["parser", "src"])
-        XCTAssertEqual(w.sidebar?.selected?.lastPathComponent, "mod.rs", "the tree follows")
+        #expect(TabItem.items(w.activePane.tabs).map(\.folder) == ["parser", "src"])
+        #expect(w.sidebar?.selected?.lastPathComponent == "mod.rs", "the tree follows")
     }
-    func testCommitsRecordedElsewhere() throws {
+    @Test func testCommitsRecordedElsewhere() throws {
         let outer = dir!
         let inner = dir.appending(path: "src")
         try repository(at: outer)
@@ -206,18 +206,18 @@ extension AppTests {
         let p = ProjectWindow(root: inner)
         defer { p.window?.close() }
         let e = p.activePane.open(inner.appending(path: "main.rs"), keep: true)!.editor!
-        XCTAssertTrue(spin { p.branch == "main" })
-        XCTAssertTrue(spin { e.hunks.isEmpty })
+        #expect(spin { p.branch == "main" })
+        #expect(spin { e.hunks.isEmpty })
         type(e.textView, "x")
-        XCTAssertTrue(spin { !e.hunks.isEmpty })
+        #expect(spin { !e.hunks.isEmpty })
         p.autosaveAll()
         _ = spin(0.6) { false }
         try git("commit", "-qam", "y")
-        XCTAssertTrue(spin { e.hunks.isEmpty }, "a commit above the project clears the marks")
+        #expect(spin { e.hunks.isEmpty }, "a commit above the project clears the marks")
         try git("switch", "-qc", "side")
-        XCTAssertTrue(spin { p.branch == "side" })
+        #expect(spin { p.branch == "side" })
     }
-    func testOtherFiles() throws {
+    @Test func testOtherFiles() throws {
         func pdf(_ n: Int) -> Data {
             let d = PDFDocument()
             for i in 0..<n {
@@ -248,67 +248,67 @@ extension AppTests {
         let x = other(a)
         let y = other(b)
         let z = other(c)
-        XCTAssertEqual(x.pdf?.document?.pageCount, 3)
-        XCTAssertEqual(y.picture?.image?.size.width, 10)
-        XCTAssertNotNil(z.hex)
+        #expect(x.pdf?.document?.pageCount == 3)
+        #expect(y.picture?.image?.size.width == 10)
+        #expect(z.hex != nil)
         _ = spin(1.1) { false }
         try pdf(5).write(to: a)
         try png(20).write(to: b)
         try Data([0, 1]).write(to: c)
-        XCTAssertTrue(
+        #expect(
             spin { x.pdf?.document?.pageCount == 5 && y.picture?.image?.size.width == 20 && z.hex?.place == "2 bytes" })
-        XCTAssertTrue(spin { row("b.png") >= 0 })
+        #expect(spin { row("b.png") >= 0 })
         pick("b.png", "rename")
         finishName("d.png")
-        XCTAssertEqual(p.tabs.map(\.name), ["a.pdf", "d.png", "c.bin"])
-        XCTAssertFalse(p.tabs[1].isDeleted)
+        #expect(p.tabs.map(\.name) == ["a.pdf", "d.png", "c.bin"])
+        #expect(!p.tabs[1].isDeleted)
         try FileManager.default.removeItem(at: c)
-        XCTAssertTrue(spin { p.strip.items.last?.deleted ?? false }, "struck through")
+        #expect(spin { p.strip.items.last?.deleted ?? false }, "struck through")
     }
-    func testScrollingRules() throws {
+    @Test func testScrollingRules() throws {
         let v = try rust((0..<300).map { "let a\($0) = 0;" }.joined(separator: "\n"))
         let m = v.layoutManager!
         func line() -> NSRect { m.rectForOffset(v.selectionManager.textSelections[0].range.location)! }
         w.window!.layoutIfNeeded()
         v.selectionManager.setSelectedRange(.init(location: 0, length: 0))
         for _ in 0..<120 { v.moveDown(nil) }
-        XCTAssertGreaterThanOrEqual(v.visibleRect.maxY - line().maxY, line().height * 3 - 1, "three lines stay below")
+        #expect(v.visibleRect.maxY - line().maxY >= line().height * 3 - 1, "three lines stay below")
         for _ in 0..<60 { v.moveUp(nil) }
-        XCTAssertGreaterThanOrEqual(line().minY - v.visibleRect.minY, line().height * 3 - 1, "and above")
+        #expect(line().minY - v.visibleRect.minY >= line().height * 3 - 1, "and above")
         v.scroll(.init(x: 0, y: 1e6))
         let clip = v.enclosingScrollView!.contentView
         clip.scroll(
             to: clip.constrainBoundsRect(.init(x: 0, y: 1e6, width: clip.bounds.width, height: clip.bounds.height))
                 .origin)
-        XCTAssertEqual(
-            m.rectForOffset(v.string.utf16.count)!.maxY - clip.bounds.minY, clip.bounds.height / 2, accuracy: 30,
+        #expect(
+            abs(m.rectForOffset(v.string.utf16.count)!.maxY - clip.bounds.minY - (clip.bounds.height / 2)) <= 30,
             "the last line stops mid-window")
-        XCTAssertFalse(v.wrapLines)
-        XCTAssertTrue(open("notes.md").textView.wrapLines)
+        #expect(!v.wrapLines)
+        #expect(open("notes.md").textView.wrapLines)
     }
-    func testBareWindow() throws {
+    @Test func testBareWindow() throws {
         let b = ProjectWindow(root: nil)
         defer { b.window?.close() }
-        XCTAssertNil(b.sidebar)
-        XCTAssertNil(b.intelligence)
+        #expect(b.sidebar == nil)
+        #expect(b.intelligence == nil)
         let e = b.activePane.open(dir.appending(path: "src/main.rs"), keep: true)!.editor!
-        XCTAssertEqual(e.document.language?.id, "rust")
+        #expect(e.document.language?.id == "rust")
         func can(_ s: Selector) -> Bool { b.validateMenuItem(NSMenuItem(title: "", action: s, keyEquivalent: "")) }
-        XCTAssertFalse(can(#selector(ProjectWindow.searchProject(_:))))
-        XCTAssertFalse(can(#selector(ProjectWindow.toggleSidebar(_:))))
-        XCTAssertFalse(can(#selector(ProjectWindow.showProblems(_:))))
-        XCTAssertTrue(can(#selector(ProjectWindow.showFind(_:))))
+        #expect(!can(#selector(ProjectWindow.searchProject(_:))))
+        #expect(!can(#selector(ProjectWindow.toggleSidebar(_:))))
+        #expect(!can(#selector(ProjectWindow.showProblems(_:))))
+        #expect(can(#selector(ProjectWindow.showFind(_:))))
         _ = b.split(b.activePane, .maxXEdge)
-        XCTAssertEqual(b.allPanes.count, 2)
+        #expect(b.allPanes.count == 2)
     }
-    func testLargeFilesArePlain() throws {
+    @Test func testLargeFilesArePlain() throws {
         try write("big.rs", String(repeating: "fn a() {}\n", count: 1_010_000))
         let e = open("big.rs")
-        XCTAssertNil(e.document.language)
-        XCTAssertNil(e.document.tree)
+        #expect(e.document.language == nil)
+        #expect(e.document.tree == nil)
     }
     /// Every shortcut is used once, and everything a menu names exists.
-    func testMenus() {
+    @Test func testMenus() {
         let old = NSApp.mainMenu
         let help = NSApp.helpMenu
         AppDelegate.shared.buildMenus()
@@ -322,18 +322,18 @@ extension AppTests {
             NSTextView.self,
         ]
         for i in NSApp.mainMenu!.items.flatMap({ $0.submenu!.items }) where !i.isSeparatorItem && i.action != nil {
-            XCTAssertTrue(
+            #expect(
                 takers.contains { $0.instancesRespond(to: i.action!) }
                     || ["undo:", "redo:"].contains(NSStringFromSelector(i.action!)), "\(i.title) does nothing")
             guard !i.keyEquivalent.isEmpty else { continue }
             let k = "\(i.keyEquivalentModifierMask.rawValue) \(i.keyEquivalent)"
-            XCTAssertNil(seen[k], "\(i.title) and \(seen[k] ?? "")")
+            #expect(seen[k] == nil, "\(i.title) and \(seen[k] ?? "")")
             seen[k] = i.title
         }
         // The last menu is the one macOS searches all menus from.
-        XCTAssertEqual(NSApp.mainMenu!.items.last?.submenu?.title, "Help")
-        XCTAssertTrue(NSApp.helpMenu === NSApp.mainMenu!.items.last?.submenu)
-        func has(_ t: String, _ k: String, _ f: NSEvent.ModifierFlags) { XCTAssertEqual(seen["\(f.rawValue) \(k)"], t) }
+        #expect(NSApp.mainMenu!.items.last?.submenu?.title == "Help")
+        #expect(NSApp.helpMenu === NSApp.mainMenu!.items.last?.submenu)
+        func has(_ t: String, _ k: String, _ f: NSEvent.ModifierFlags) { #expect(seen["\(f.rawValue) \(k)"] == t) }
         has("Toggle Sidebar", "b", .command)
         has("Add Next Occurrence", "d", .command)
         let (left, right) = ("\u{F702}", "\u{F703}")
@@ -359,7 +359,7 @@ extension AppTests {
         has("Find and Replace…", "f", [.command, .option])
         has("Last Tab", "9", .command)
     }
-    func testTabShortcuts() throws {
+    @Test func testTabShortcuts() throws {
         for i in 1...10 {
             try write("t\(i).txt", "")
             open("t\(i).txt")
@@ -370,57 +370,57 @@ extension AppTests {
             w.pickTab(i)
             return w.activePane.tab?.name
         }
-        XCTAssertEqual(press(1), "t1.txt")
-        XCTAssertEqual(press(8), "t8.txt")
-        XCTAssertEqual(press(9), "t10.txt")
+        #expect(press(1) == "t1.txt")
+        #expect(press(8) == "t8.txt")
+        #expect(press(9) == "t10.txt")
         w.previousTab(nil)
-        XCTAssertEqual(w.activePane.tab?.name, "t9.txt")
+        #expect(w.activePane.tab?.name == "t9.txt")
         // The empty pane explains itself.
         while !w.activePane.tabs.isEmpty { w.closeTab(nil) }
-        XCTAssertTrue(
+        #expect(
             views(w.activePane, NSTextField.self).contains { $0.stringValue == "⌘P" && !$0.isHiddenOrHasHiddenAncestor }
         )
-        XCTAssertEqual(w.allPanes.count, 1)
+        #expect(w.allPanes.count == 1)
         // A temporary tab stays once it is edited, and ⌘T's empty one gives way.
         let e = w.activePane.open(dir.appending(path: "t1.txt"), keep: false)!
-        XCTAssertTrue(e.temporary)
+        #expect(e.temporary)
         type(e.editor!.textView, "a")
-        XCTAssertFalse(e.temporary)
-        XCTAssertTrue(w.activePane.strip.items[0].dirty)
+        #expect(!e.temporary)
+        #expect(w.activePane.strip.items[0].dirty)
         w.newTab(nil)
-        XCTAssertEqual(w.activePane.tabs.count, 2)
+        #expect(w.activePane.tabs.count == 2)
         w.openFound(dir.appending(path: "t2.txt"), at: nil, split: false)
-        XCTAssertEqual(w.activePane.tabs.map(\.name), ["t1.txt", "t2.txt"])
-        XCTAssertEqual(disk("t1.txt"), "a\n", "leaving a tab saves")
+        #expect(w.activePane.tabs.map(\.name) == ["t1.txt", "t2.txt"])
+        #expect(disk("t1.txt") == "a\n", "leaving a tab saves")
         w.closeTab(nil)
         w.closeTab(nil)
         w.reopenTab(nil)
         w.reopenTab(nil)
-        XCTAssertEqual(Set(w.activePane.tabs.map(\.name)), ["t1.txt", "t2.txt"])
+        #expect(Set(w.activePane.tabs.map(\.name)) == ["t1.txt", "t2.txt"])
     }
-    func testSidebarButton() throws {
+    @Test func testSidebarButton() throws {
         let b = views(w.window!.contentView!, NSButton.self).first {
             $0.toolTip == "Toggle Sidebar" || $0.accessibilityLabel() == "Toggle Sidebar"
         }!
         w.window!.layoutIfNeeded()
         func x() -> CGFloat { b.convert(b.bounds, to: nil).minX }
-        XCTAssertEqual(b.frame.width, 36)
-        XCTAssertEqual(b.frame.height, 36)
+        #expect(b.frame.width == 36)
+        #expect(b.frame.height == 36)
         let open = x()
-        XCTAssertEqual(open, w.sidebar!.view.convert(w.sidebar!.view.bounds, to: nil).maxX - 44, accuracy: 12)
+        #expect(abs(open - (w.sidebar!.view.convert(w.sidebar!.view.bounds, to: nil).maxX - 44)) <= 12)
         w.toggleSidebar(nil)
-        XCTAssertTrue(
+        #expect(
             spin {
                 w.window!.layoutIfNeeded()
                 return abs(x() - Metrics.trafficLightWidth) < 1
             }, "\(x())")
         w.toggleSidebar(nil)
-        XCTAssertTrue(spin { abs(x() - open) < 1 })
+        #expect(spin { abs(x() - open) < 1 })
     }
 }
 extension AppTests {
     /// Against an index made afresh, after every one of many random edits.
-    func testLineIndex() {
+    @Test func testLineIndex() {
         let s = NSMutableString(string: "a\nbb\n\nccc\r\nd")
         var l = LineIndex(s)
         var seed = 7 as UInt64
@@ -439,7 +439,7 @@ extension AppTests {
             guard l.count == fresh.count, l.length == fresh.length,
                 (0...l.count).allSatisfy({ l.start($0) == fresh.start($0) }), l.line(at: a) == fresh.line(at: a)
             else {
-                XCTFail("edit \(k): \(r) \(t)")
+                Issue.record("edit \(k): \(r) \(t)")
                 return
             }
         }
@@ -447,16 +447,16 @@ extension AppTests {
 }
 extension AppTests {
     /// The shell that runs is the one that Pluto expects, also where the account's own is another.
-    func testTerminalRunsTheChosenShell() throws {
-        XCTAssertEqual(Ghostty.shell, "zsh")
+    @Test func testTerminalRunsTheChosenShell() throws {
+        #expect(Ghostty.shell == "zsh")
         let t = try startTerminal()
         run(t, "echo is $0 $ZSH_VERSION")
-        XCTAssertTrue(spin { t.read().range(of: #"is -?\S*zsh 5"#, options: .regularExpression) != nil }, t.read())
+        #expect(spin { t.read().range(of: #"is -?\S*zsh 5"#, options: .regularExpression) != nil }, "\(t.read())")
     }
 }
 extension AppTests {
     /// The terminal's divider goes away with it, instead of doubling the status bar's line.
-    func testTerminalLeavesNoLine() throws {
+    @Test func testTerminalLeavesNoLine() throws {
         open("src/main.rs")
         w.window!.layoutIfNeeded()
         let panes = w.allPanes[0]
@@ -466,23 +466,23 @@ extension AppTests {
             return panes.convert(panes.bounds, to: nil)
         }
         let t = try startTerminal()
-        XCTAssertEqual(now().minY - w.terminal.convert(w.terminal.bounds, to: nil).maxY, 1, accuracy: 0.1)
+        #expect(abs(now().minY - w.terminal.convert(w.terminal.bounds, to: nil).maxY - 1) <= 0.1)
         let split = w.terminal.superview!
         w.expandTerminal(nil)
         w.window!.layoutIfNeeded()
-        XCTAssertEqual(w.terminal.frame.height, split.bounds.height, accuracy: 0.1)
+        #expect(abs(w.terminal.frame.height - split.bounds.height) <= 0.1)
         w.expandTerminal(nil)
         w.toggleTerminal(nil)
-        XCTAssertEqual(now(), before)
+        #expect(now() == before)
         w.toggleTerminal(nil)
-        XCTAssertTrue(w.terminal.current === t)
+        #expect(w.terminal.current === t)
         w.toggleTerminal(nil)
-        XCTAssertEqual(now(), before)
+        #expect(now() == before)
     }
 }
 extension AppTests {
     /// A held arrow key moves once for each time the Mac repeats it, and never by itself.
-    func testHoldingAnArrowKey() throws {
+    @Test func testHoldingAnArrowKey() throws {
         let v = try rust("|" + String(repeating: "x", count: 100))
         w.window!.makeFirstResponder(v)
         func at() -> Int { v.selectionManager.textSelections[0].range.location }
@@ -494,14 +494,14 @@ extension AppTests {
                     characters: "\u{F703}", charactersIgnoringModifiers: "\u{F703}", isARepeat: again, keyCode: 124)!)
         }
         press(again: false)
-        XCTAssertEqual(at(), 1)
+        #expect(at() == 1)
         _ = spin(NSEvent.keyRepeatDelay + 0.2) { false }
-        XCTAssertEqual(at(), 1, "only the Mac repeats it")
+        #expect(at() == 1, "only the Mac repeats it")
         for _ in 0..<5 { press(again: true) }
-        XCTAssertEqual(at(), 6)
+        #expect(at() == 6)
     }
     /// Lines longer than the pane can be scrolled to, as far as the longest one goes.
-    func testScrollingSideways() throws {
+    @Test func testScrollingSideways() throws {
         let long = "let long = \"" + String(repeating: "abcdefghi ", count: 60) + "\";"
         let v = try rust("|fn a() {}\n" + long + "\nlet b = 1;\n")
         let m = v.layoutManager!
@@ -520,72 +520,71 @@ extension AppTests {
         func sees(_ o: Int, _ s: String) {
             settle()
             let r = m.rectForOffset(o)!
-            XCTAssertTrue(
-                r.minX >= clip.bounds.minX && r.minX + 2 <= clip.bounds.maxX, "\(s): \(r.minX) in \(clip.bounds)")
+            #expect(r.minX >= clip.bounds.minX && r.minX + 2 <= clip.bounds.maxX, "\(s): \(r.minX) in \(clip.bounds)")
         }
         settle()
         let end = 10 + long.utf16.count
         let edge = m.rectForOffset(end)!.minX
-        XCTAssertGreaterThan(edge, clip.bounds.width)
-        XCTAssertEqual(farthest() + clip.bounds.width, edge + 20, accuracy: 2, "stops just past the longest line")
+        #expect(edge > clip.bounds.width)
+        #expect(abs(farthest() + clip.bounds.width - (edge + 20)) <= 2, "stops just past the longest line")
         _ = spin(0.05) { false }  // a scroll view takes no wheel before the event loop has run once
         let wheel = CGEvent(
             scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: -120, wheel3: 0)!
         scroll.scrollWheel(with: NSEvent(cgEvent: wheel)!)
-        XCTAssertTrue(spin(2) { clip.bounds.minX > 50 }, "the wheel scrolls it")
+        #expect(spin(2) { clip.bounds.minX > 50 }, "the wheel scrolls it")
         // The cursor is followed both ways.
         v.selectionManager.setSelectedRange(.init(location: 12, length: 0))
         v.moveToRightEndOfLine(nil)
         sees(end, "end of line")
-        XCTAssertGreaterThan(clip.bounds.minX, 0)
+        #expect(clip.bounds.minX > 0)
         v.moveToBeginningOfLine(nil)
         settle()
-        XCTAssertEqual(clip.bounds.minX, 0)
+        #expect(clip.bounds.minX == 0)
         // Going somewhere scrolls sideways only when it must.
         let e = v.editor!
         e.reveal(.init(location: end - 5, length: 3))
         sees(end - 5, "revealed")
         e.reveal(.init(location: 3, length: 1))
         settle()
-        XCTAssertEqual(clip.bounds.minX, 0, "back to the left")
+        #expect(clip.bounds.minX == 0, "back to the left")
         // Wrapping leaves nothing to scroll, and comes back.
         v.moveToRightEndOfLine(nil)
         v.selectionManager.setSelectedRange(.init(location: end, length: 0))
         v.scrollSelectionToVisible()
         v.toggleWrap(nil)
-        XCTAssertEqual(farthest(), 0)
-        XCTAssertEqual(clip.bounds.minX, 0)
+        #expect(farthest() == 0)
+        #expect(clip.bounds.minX == 0)
         v.toggleWrap(nil)
-        XCTAssertGreaterThan(farthest(), 100)
+        #expect(farthest() > 100)
         // Without the long line there is nothing to scroll to, and a pasted one is followed.
         v.apply([(.init(location: 10, length: long.utf16.count), "")])
-        XCTAssertEqual(farthest(), 0, "the long line is gone")
-        XCTAssertEqual(clip.bounds.minX, 0)
+        #expect(farthest() == 0, "the long line is gone")
+        #expect(clip.bounds.minX == 0)
         v.selectionManager.setSelectedRange(.init(location: 10, length: 0))
         v.insertText(long, replacementRange: .init(location: NSNotFound, length: 0))
         sees(v.editor!.cursor, "inserted")
-        XCTAssertGreaterThan(clip.bounds.minX, 0)
+        #expect(clip.bounds.minX > 0)
         v._undoManager?.undo()
-        XCTAssertEqual(farthest(), 0, "undone")
+        #expect(farthest() == 0, "undone")
         // Smaller text needs less room.
         v._undoManager?.redo()
         let wide = farthest()
         let size = Settings.fontSize
         defer { Settings.fontSize = size }
         Settings.fontSize = size - 3
-        XCTAssertLessThan(farthest(), wide - 50)
+        #expect(farthest() < wide - 50)
     }
     /// Brackets find each other at once, also around a hundred thousand items.
-    func testBracketsAroundManyItems() throws {
+    @Test func testBracketsAroundManyItems() throws {
         let many = "[" + (0..<100_000).map(String.init).joined(separator: ",") + "]"
         let s = Syntax(Language.named("json")!)!
         s.parse(many as NSString)
         let end = many.utf16.count - 1
         let t = CACurrentMediaTime()
-        XCTAssertEqual(s.partner(of: 0), end)
-        XCTAssertEqual(s.partner(of: end), 0)
-        XCTAssertNil(s.partner(of: 1))
-        XCTAssertLessThan(CACurrentMediaTime() - t, 0.1)
+        #expect(s.partner(of: 0) == end)
+        #expect(s.partner(of: end) == 0)
+        #expect(s.partner(of: 1) == nil)
+        #expect(CACurrentMediaTime() - t < 0.1)
         print("DBG brackets", (CACurrentMediaTime() - t) * 1000)
         let r = Syntax(Language.named("rust")!)!
         let code = "fn a(b: [u8; 3]) { (1, (2), [3]); }" as NSString
@@ -593,12 +592,12 @@ extension AppTests {
         for (a, b) in [("(b", ") {"), ("[u8", "])"), ("{", "}"), ("(1", ");"), ("(2", "), [")] {
             let x = code.range(of: a).location
             let y = code.range(of: b).location
-            XCTAssertEqual(r.partner(of: x), y, a)
-            XCTAssertEqual(r.partner(of: y), x, b)
+            #expect(r.partner(of: x) == y, "\(a)")
+            #expect(r.partner(of: y) == x, "\(b)")
         }
     }
     /// The breadcrumbs of a large file are found in the background, and follow the cursor and what is typed.
-    func testBreadcrumbsOfLargeFiles() throws {
+    @Test func testBreadcrumbsOfLargeFiles() throws {
         try write("big.rs", (0..<2000).map { "fn number_\($0)() {\n    let x = 1;\n}\n" }.joined())
         let e = open("big.rs")
         func all(_ v: NSView) -> [String] {
@@ -606,15 +605,15 @@ extension AppTests {
         }
         func shows(_ s: String) -> Bool { spin { all(w.window!.contentView!).contains(s) } }
         e.reveal(line: 4501, column: 4)
-        XCTAssertTrue(shows("number_1500"))
+        #expect(shows("number_1500"))
         type(e.textView, "let y = 2; ")
         e.reveal(line: 0, column: 9)
         type(e.textView, "z")
-        XCTAssertTrue(shows("numberz_0"))
-        XCTAssertTrue(shows("numberz_0"))
+        #expect(shows("numberz_0"))
+        #expect(shows("numberz_0"))
     }
     /// Tabs are kept when another changes, and always show what they stand for, in order.
-    func testTabsAreKept() throws {
+    @Test func testTabsAreKept() throws {
         for n in "abcde" { try write("\(n).txt", "x\n") }
         let p = w.activePane!
         for n in "abcde" { open("\(n).txt") }
@@ -626,28 +625,29 @@ extension AppTests {
             p.strip.layoutSubtreeIfNeeded()
             return find(p.strip)
         }
-        func check(_ names: [String], _ active: Int, line: UInt = #line) {
+        func check(_ names: [String], _ active: Int, at: SourceLocation = #_sourceLocation) {
             let v = views()
-            XCTAssertEqual(v.map { $0.accessibilityLabel() }, names.map { $0 + ".txt" }, line: line)
-            XCTAssertEqual(v.map(\.toolTip), names.map { $0 + ".txt" }, line: line)
-            XCTAssertEqual(
-                v.map { $0.accessibilityValue() as? Int }, names.indices.map { $0 == active ? 1 : 0 }, line: line)
-            XCTAssertEqual(v.map(\.frame.minX), v.map(\.frame.minX).sorted(), line: line)
-            XCTAssertEqual(Set(v.map(\.frame.minX)).count, names.count, line: line)
+            #expect(v.map { $0.accessibilityLabel() } == names.map { $0 + ".txt" }, sourceLocation: at)
+            #expect(v.map(\.toolTip) == names.map { $0 + ".txt" }, sourceLocation: at)
+            #expect(
+                v.map { $0.accessibilityValue() as? Int } == names.indices.map { $0 == active ? 1 : 0 },
+                sourceLocation: at)
+            #expect(v.map(\.frame.minX) == v.map(\.frame.minX).sorted(), sourceLocation: at)
+            #expect(Set(v.map(\.frame.minX)).count == names.count, sourceLocation: at)
         }
         check(["a", "b", "c", "d", "e"], 4)
         let before = views()
         p.select(1)
         check(["a", "b", "c", "d", "e"], 1)
         type(p.tabs[1].editor!.textView, "y")
-        XCTAssertTrue(p.strip.items[1].dirty)
-        XCTAssertEqual(views(), before)
+        #expect(p.strip.items[1].dirty)
+        #expect(views() == before)
         try p.tabs[1].document!.save()
         p.close(2)
         check(["a", "b", "d", "e"], p.active)
-        XCTAssertEqual(views(), [before[0], before[1], before[3], before[4]])
+        #expect(views() == [before[0], before[1], before[3], before[4]])
         let last = views()[3]
-        XCTAssertTrue(last.accessibilityPerformPress())
+        #expect(last.accessibilityPerformPress())
         check(["a", "b", "d", "e"], 3)
         p.close(0)
         check(["b", "d", "e"], 2)
@@ -655,7 +655,7 @@ extension AppTests {
         check(["b", "d", "e", "c"], 3)
     }
     /// Whatever happens to a file outside is noticed, though a file that looks untouched isn't read again.
-    func testDiskIsCompared() throws {
+    @Test func testDiskIsCompared() throws {
         let u = dir.appending(path: "a.txt")
         let old = dir.appending(path: "a.bak")
         let fm = FileManager.default
@@ -664,41 +664,41 @@ extension AppTests {
         let d = e.document
         d.checkDisk()
         d.checkDisk()
-        XCTAssertEqual(d.conflict, .none)
+        #expect(d.conflict == .none)
         try fm.moveItem(at: u, to: old)
         try write("a.txt", "two\n")
         d.checkDisk()
-        XCTAssertEqual(e.textView.string, "two\n")
+        #expect(e.textView.string == "two\n")
         d.checkDisk()
         try fm.removeItem(at: u)
         d.checkDisk()
-        XCTAssertEqual(d.conflict, .deleted)
+        #expect(d.conflict == .deleted)
         try fm.moveItem(at: old, to: u)
         d.checkDisk()
-        XCTAssertEqual(e.textView.string, "one é 🙂\r\n")
-        XCTAssertEqual(d.conflict, .none)
+        #expect(e.textView.string == "one é 🙂\r\n")
+        #expect(d.conflict == .none)
         e.textView.moveToBeginningOfDocument(nil)
         type(e.textView, "ü")
         try d.save()
-        XCTAssertEqual(disk("a.txt"), "üone é 🙂\r\n")
+        #expect(disk("a.txt") == "üone é 🙂\r\n")
         let ours = try Data(contentsOf: u)
         d.checkDisk()
-        XCTAssertFalse(d.isDirty)
+        #expect(!d.isDirty)
         type(e.textView, "x")
         d.checkDisk()
-        XCTAssertEqual(d.conflict, .none)
+        #expect(d.conflict == .none)
         try write("a.txt", "three\n")
         d.checkDisk()
-        XCTAssertEqual(d.conflict, .changed)
+        #expect(d.conflict == .changed)
         d.takeDisk()
-        XCTAssertEqual(e.textView.string, "three\n")
+        #expect(e.textView.string == "three\n")
         try ours.write(to: u)
         d.checkDisk()
-        XCTAssertEqual(e.textView.string, "üone é 🙂\r\n", "what was written before is there again")
+        #expect(e.textView.string == "üone é 🙂\r\n", "what was written before is there again")
         try write("b.txt", String(repeating: "é日🙂a\n", count: 5000))
         let b = open("b.txt")
         type(b.textView, "z")
         try b.document.save()
-        XCTAssertEqual(disk("b.txt"), b.textView.string)
+        #expect(disk("b.txt") == b.textView.string)
     }
 }

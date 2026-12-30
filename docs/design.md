@@ -189,7 +189,7 @@ To try the servers Pluto downloads: run `testDownloading`, then the `testOwn…`
 
 ## Tests
 
-`scripts/test.sh` runs everything. GitHub runs it on the `xcode-27` runner for every push and pull request (`.github/workflows/tests.yml`), with the newest Xcode 27 there, `rust-analyzer` from rustup, and the grammars, icons and Rust packages cached. It first downloads the languages and icons in `languages.json` to `build`, and later only what changed there.
+`scripts/test.sh` runs everything, and needs only Apple’s Command Line Tools: the tests use Swift Testing, as XCTest comes with Xcode. Every test of the app runs in a process of its own. GitHub runs it on the `xcode-27` runner for every push and pull request (`.github/workflows/tests.yml`), with the newest Xcode 27 there, `rust-analyzer` from rustup, and the grammars, icons and Rust packages cached. It first downloads the languages and icons in `languages.json` to `build`, and later only what changed there.
 
 ## Bundled components
 

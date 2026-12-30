@@ -1,87 +1,87 @@
 import AppKit
-import XCTest
+import Testing
 
 @testable import PlutoApp
 
 extension AppTests {
-    func testTyping() throws {
+    @Test func testTyping() throws {
         var v = try rust("fn a() |")
         type(v, "{\nlet x = f(1")
-        XCTAssertEqual(shown(v), "fn a() {\n    let x = f(1|)\n}")
+        #expect(shown(v) == "fn a() {\n    let x = f(1|)\n}")
         type(v, ");")
-        XCTAssertEqual(shown(v), "fn a() {\n    let x = f(1);|\n}")
+        #expect(shown(v) == "fn a() {\n    let x = f(1);|\n}")
         v = try rust("a|\nb|\n", "b.rs")
         type(v, "(x")
-        XCTAssertEqual(shown(v), "a(x|)\nb(x|)\n")
+        #expect(shown(v) == "a(x|)\nb(x|)\n")
         v._undoManager?.undo()
-        XCTAssertFalse(v.string.contains("x"))
+        #expect(!v.string.contains("x"))
         v = try rust("(|)", "c.rs")
         v.deleteBackward(nil)
-        XCTAssertEqual(shown(v), "|")
+        #expect(shown(v) == "|")
         v = try rust("a\n    b\n        |x", "d.rs")
         v.deleteBackward(nil)
-        XCTAssertEqual(shown(v), "a\n    b\n    |x")
+        #expect(shown(v) == "a\n    b\n    |x")
         v = try rust("// hi|", "e.rs")
         type(v, "\n")
-        XCTAssertEqual(shown(v), "// hi\n// |")
+        #expect(shown(v) == "// hi\n// |")
         v = try rust("- one|", "f.md")
         type(v, "\ntwo\n\n")
-        XCTAssertEqual(shown(v), "- one\n- two\n|")
+        #expect(shown(v) == "- one\n- two\n|")
         v = try rust("fn a() {\n    x\n    |\n}", "g.rs")
         type(v, "}")
-        XCTAssertEqual(shown(v), "fn a() {\n    x\n}|\n}")
+        #expect(shown(v) == "fn a() {\n    x\n}|\n}")
         v = try rust("|abc", "h.rs")
         v.selectionManager.setSelectedRange(.init(location: 0, length: 3))
         type(v, "\"")
-        XCTAssertEqual(v.string, "\"abc\"")
+        #expect(v.string == "\"abc\"")
     }
-    func testLineCommands() throws {
+    @Test func testLineCommands() throws {
         var v = try rust("a\n|b\nc")
         v.moveLinesUp(nil)
-        XCTAssertEqual(shown(v), "|b\na\nc")
+        #expect(shown(v) == "|b\na\nc")
         v.moveLinesDown(nil)
         v.moveLinesDown(nil)
-        XCTAssertEqual(shown(v), "a\nc\n|b")
+        #expect(shown(v) == "a\nc\n|b")
         v.duplicateLines(nil)
-        XCTAssertEqual(shown(v), "a\nc\nb\n|b")
+        #expect(shown(v) == "a\nc\nb\n|b")
         v.deleteLines(nil)
-        XCTAssertEqual(v.string, "a\nc\nb")
+        #expect(v.string == "a\nc\nb")
         v = try rust("    a|\n    b|", "b.rs")
         v.toggleComment(nil)
-        XCTAssertEqual(v.string, "    // a\n    // b")
+        #expect(v.string == "    // a\n    // b")
         v.toggleComment(nil)
-        XCTAssertEqual(v.string, "    a\n    b")
+        #expect(v.string == "    a\n    b")
         v.indentLines(nil)
-        XCTAssertEqual(v.string, "        a\n        b")
+        #expect(v.string == "        a\n        b")
         v.outdentLines(nil)
         v.outdentLines(nil)
-        XCTAssertEqual(v.string, "a\nb")
+        #expect(v.string == "a\nb")
         v = try rust("a|\n    b", "c.rs")
         v.joinLines(nil)
-        XCTAssertEqual(shown(v), "a| b")
+        #expect(shown(v) == "a| b")
         v.newlineAbove(nil)
-        XCTAssertEqual(shown(v), "|\na b")
+        #expect(shown(v) == "|\na b")
         v.newlineBelow(nil)
-        XCTAssertEqual(shown(v), "\n|\na b")
+        #expect(shown(v) == "\n|\na b")
     }
-    func testCursors() throws {
+    @Test func testCursors() throws {
         let v = try rust("fo|o food foo\nfoo")
         v.selectNextOccurrence(nil)
         v.selectNextOccurrence(nil)
         v.selectNextOccurrence(nil)
-        XCTAssertEqual(v.selectionManager.textSelections.map(\.range.location), [0, 9, 13])
+        #expect(v.selectionManager.textSelections.map(\.range.location) == [0, 9, 13])
         type(v, "x")
-        XCTAssertEqual(v.string, "x food x\nx")
+        #expect(v.string == "x food x\nx")
         let u = try rust("fo|o food foo\nfoo", "u.rs")
         u.selectAllOccurrences(nil)
-        XCTAssertEqual(u.selectionManager.textSelections.count, 3)
+        #expect(u.selectionManager.textSelections.count == 3)
         let c = try rust("a|b\ncd\nef", "c.rs")
         c.addCursorBelow(nil)
         c.addCursorBelow(nil)
         type(c, "-")
-        XCTAssertEqual(c.string, "a-b\nc-d\ne-f")
+        #expect(c.string == "a-b\nc-d\ne-f")
     }
-    func testClipboard() throws {
+    @Test func testClipboard() throws {
         let p = NSPasteboard.general
         let before = p.string(forType: .string)
         defer {
@@ -91,45 +91,45 @@ extension AppTests {
         let v = try rust("on|e\ntwo")
         v.copy(self)
         v.paste(self)
-        XCTAssertEqual(v.string, "one\none\ntwo")
+        #expect(v.string == "one\none\ntwo")
         let m = try rust("|a |b", "m.rs")
         m.selectionManager.setSelectedRanges([.init(location: 0, length: 1), .init(location: 2, length: 1)])
         m.copy(self)
         m.selectionManager.setSelectedRanges([.init(location: 1, length: 0), .init(location: 3, length: 0)])
         m.paste(self)
-        XCTAssertEqual(m.string, "aa bb")
+        #expect(m.string == "aa bb")
     }
-    func testFolding() throws {
+    @Test func testFolding() throws {
         let v = open("src/main.rs").textView
         let before = v.layoutManager.estimatedHeight()
         v.toggleFold(line: 0)
-        XCTAssertTrue(v.isFolded(0))
-        XCTAssertLessThan(v.layoutManager.estimatedHeight(), before - 30)
+        #expect(v.isFolded(0))
+        #expect(v.layoutManager.estimatedHeight() < before - 30)
         v.toggleFold(line: 0)
-        XCTAssertEqual(v.layoutManager.estimatedHeight(), before, accuracy: 1)
+        #expect(abs(v.layoutManager.estimatedHeight() - before) <= 1)
         v.foldAll(nil)
-        XCTAssertTrue(v.isFolded(5))
+        #expect(v.isFolded(5))
         v.unfoldAll(nil)
-        XCTAssertFalse(v.isFolded(5))
+        #expect(!v.isFolded(5))
     }
-    func testTwoViewsOfOneFile() throws {
+    @Test func testTwoViewsOfOneFile() throws {
         let a = open("src/main.rs")
         let other = w.split(w.activePane, .maxXEdge)
         let b = other.open(dir.appending(path: "src/main.rs"), keep: true)!.editor!
-        XCTAssertTrue(a.document === b.document)
+        #expect(a.document === b.document)
         let start = b.textView.string
         b.textView.selectionManager.setSelectedRange(.init(location: 0, length: 0))
         type(b.textView, "// top\n")
         a.textView.selectionManager.setSelectedRange(.init(location: a.document.storage.length, length: 0))
         type(a.textView, "// end")
-        XCTAssertEqual(a.textView.string, "// top\n// " + start + "// end")
-        XCTAssertEqual(a.textView.layoutManager.lineCount, b.textView.layoutManager.lineCount)
+        #expect(a.textView.string == "// top\n// " + start + "// end")
+        #expect(a.textView.layoutManager.lineCount == b.textView.layoutManager.lineCount)
         while b.document.undo.canUndo { b.textView.tryToPerform(NSSelectorFromString("undo:"), with: nil) }
-        XCTAssertEqual(a.textView.string, start)
-        XCTAssertEqual(b.textView.layoutManager.lineCount, a.document.lines.count)
-        XCTAssertEqual(a.textView.layoutManager.lineCount, a.document.lines.count)
+        #expect(a.textView.string == start)
+        #expect(b.textView.layoutManager.lineCount == a.document.lines.count)
+        #expect(a.textView.layoutManager.lineCount == a.document.lines.count)
     }
-    func testClosingRightAfterTyping() throws {
+    @Test func testClosingRightAfterTyping() throws {
         for _ in 0..<5 {
             let n = ProjectWindow(root: dir)
             let e = n.activePane.open(dir.appending(path: "notes.md"), keep: true)!.editor!
@@ -146,13 +146,13 @@ extension AppTests {
         _ = spin(1.5) { false }
     }
     /// Slow parses move to the background, and must end up the same as parsing afresh.
-    func testColoursAfterFastTyping() throws {
+    @Test func testColoursAfterFastTyping() throws {
         let v = try rust((0..<3000).map { "fn f\($0)(a: i32) -> i32 { let b = a + \($0); b }\n" }.joined(), "big.rs")
         let e = w.activePane.editor!
         let d = e.document
         v.selectionManager.setSelectedRanges((0..<40).map { .init(location: d.lines.start($0 * 50), length: 0) })
         type(v, "/* x */ struct A; ")
-        XCTAssertTrue(
+        #expect(
             spin(3) {
                 let s = Syntax(d.language!)!
                 s.parse(d.text)
@@ -161,24 +161,25 @@ extension AppTests {
                     == s.colours(in: r, of: d.text, lines: d.lines).map(\.0)
             })
     }
-    func testMarks() {
+    @Test func testMarks() {
         var m = Marks([
             (NSRange(location: 2, length: 3), "a"), (NSRange(location: 8, length: 2), "b"),
             (NSRange(location: 12, length: 0), "c"),
         ])
         m.edit(.init(location: 8, length: 0), "xx")
         m.edit(.init(location: 0, length: 1), "")
-        XCTAssertEqual(
-            m.list().map(\.range),
-            [.init(location: 1, length: 3), .init(location: 9, length: 2), .init(location: 13, length: 0)])
+        #expect(
+            m.list().map(\.range) == [
+                .init(location: 1, length: 3), .init(location: 9, length: 2), .init(location: 13, length: 0),
+            ])
         m.edit(.init(location: 4, length: 0), "n")
-        XCTAssertEqual(m.list()[0].range.length, 4)
+        #expect(m.list()[0].range.length == 4)
         m.edit(.init(location: 5, length: 0), " ")
-        XCTAssertEqual(m.list()[0].range.length, 4)
+        #expect(m.list()[0].range.length == 4)
         m.edit(.init(location: 0, length: 6), "")
-        XCTAssertEqual(m.list().map(\.value), ["b", "c"])
+        #expect(m.list().map(\.value) == ["b", "c"])
     }
-    func testSmallestChanges() {
+    @Test func testSmallestChanges() {
         func apply(_ a: String, _ b: String) -> (String, Int) {
             let e = Intelligence.changes(from: a as NSString, to: b as NSString)
             let s = NSMutableString(string: a)
@@ -190,11 +191,11 @@ extension AppTests {
             ("é😀x\n", "é😁x\n", 4), ("", "a\n", 2), ("a", "", 1),
         ] {
             let r = apply(a, b)
-            XCTAssertEqual(r.0, b)
-            XCTAssertLessThanOrEqual(r.1, n, "\(a) → \(b)")
+            #expect(r.0 == b)
+            #expect(r.1 <= n, "\(a) → \(b)")
         }
     }
-    func testSpots() throws {
+    @Test func testSpots() throws {
         try write("a.txt", "one two(one)\n")
         let d = open("a.txt").document
         func after(_ r: NSRange, _ s: String) -> Int? {
@@ -203,11 +204,11 @@ extension AppTests {
             d.apply([(r, s)])
             return x.offset
         }
-        XCTAssertEqual(after(.init(location: 4, length: 0), "  "), 7, "right before it")
-        XCTAssertEqual(after(.init(location: 0, length: 4), ""), 1)
-        XCTAssertEqual(after(.init(location: 7, length: 1), " ("), 5, "right after it")
-        XCTAssertEqual(after(.init(location: 0, length: 12), " one  two( one )"), 7, "the whole line")
-        XCTAssertNil(after(.init(location: 0, length: 12), "two two"), "either could be it")
-        XCTAssertNil(after(.init(location: 5, length: 1), "x"), "it changed itself")
+        #expect(after(.init(location: 4, length: 0), "  ") == 7, "right before it")
+        #expect(after(.init(location: 0, length: 4), "") == 1)
+        #expect(after(.init(location: 7, length: 1), " (") == 5, "right after it")
+        #expect(after(.init(location: 0, length: 12), " one  two( one )") == 7, "the whole line")
+        #expect(after(.init(location: 0, length: 12), "two two") == nil, "either could be it")
+        #expect(after(.init(location: 5, length: 1), "x") == nil, "it changed itself")
     }
 }

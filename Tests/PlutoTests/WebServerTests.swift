@@ -1,5 +1,5 @@
 import AppKit
-import XCTest
+import Testing
 
 @testable import PlutoApp
 
@@ -18,11 +18,11 @@ extension AppTests {
     }
     private func serve(_ u: URL) -> WebServer {
         w.toggleServing(u)
-        XCTAssertTrue(spin(5) { (w.server(for: u)?.port ?? 0) > 0 })
+        #expect(spin(5) { (w.server(for: u)?.port ?? 0) > 0 })
         return w.server(for: u)!
     }
 
-    func testServingAFolder() throws {
+    @Test func testServingAFolder() throws {
         let open = WebServer.openInBrowser
         defer {
             w.stopServing(w.webServers)
@@ -46,17 +46,17 @@ extension AppTests {
         for (name, to) in [("near", w.root!.appending(path: "outside.txt")), ("far", away)] {
             try FileManager.default.createSymbolicLink(at: site.appending(path: name), withDestinationURL: to)
         }
-        XCTAssertEqual(mkfifo(site.appending(path: "pipe").path, 0o600), 0)
+        #expect(mkfifo(site.appending(path: "pipe").path, 0o600) == 0)
 
         let s = serve(site)
-        XCTAssertEqual(opened, [s.address])
-        XCTAssertEqual(w.servingStatus, "localhost:\(s.port)")
+        #expect(opened == [s.address])
+        #expect(w.servingStatus == "localhost:\(s.port)")
         let at = "http://localhost:\(s.port)"
         func get(_ path: String, _ more: String...) throws -> String {
             try curl(more + [at + path])
         }
-        func check(_ answer: String, _ parts: String..., line: UInt = #line) {
-            for p in parts { XCTAssertTrue(answer.contains(p), "no \(p) in \(answer)", line: line) }
+        func check(_ answer: String, _ parts: String..., at: SourceLocation = #_sourceLocation) {
+            for p in parts { #expect(answer.contains(p), "no \(p) in \(answer)", sourceLocation: at) }
         }
         check(try get("/"), "200 OK", "text/html; charset=utf-8", "no-store", "<h1>é</h1>")
         check(try get("/a%20b.txt?x#y"), "text/plain; charset=utf-8", "Content-Length: 10", "0123456789")
@@ -74,7 +74,7 @@ extension AppTests {
         try sockets.run()
         let names = String(decoding: list.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             .split(separator: "\n").filter { $0.hasPrefix("n") }
-        XCTAssertEqual(names.sorted(), ["n127.0.0.1:\(s.port)", "n[::1]:\(s.port)"])
+        #expect(names.sorted() == ["n127.0.0.1:\(s.port)", "n[::1]:\(s.port)"])
         // Folders.
         check(try get("/sub"), "301 Moved", "Location: /sub/\r\n")
         check(try get("//sub"), "Location: /sub/\r\n")
@@ -106,7 +106,7 @@ extension AppTests {
         check(try get("/a%20b.txt", "-r", "50-"), "416 Range", "bytes */10")
         let head = try get("/a%20b.txt", "-I")
         check(head, "200 OK", "Content-Length: 10")
-        XCTAssertFalse(head.contains("0123"))
+        #expect(!head.contains("0123"))
         // What is not served.
         let outside = ["/../outside.txt", "/%2e%2e/outside.txt", "/sub/..%2f..%2foutside.txt", "/far"]
         for p in outside + ["/no.txt", "/LICENSE/"] {
@@ -126,15 +126,14 @@ extension AppTests {
         let copy = away.appendingPathExtension("copy")
         defer { try? FileManager.default.removeItem(at: copy) }
         check(try curl(["-D", "-", "-o", copy.path, "--no-include", at + "/big.bin"]), "application/octet-stream")
-        XCTAssertEqual(try Data(contentsOf: copy), big)
+        #expect(try Data(contentsOf: copy) == big)
 
         // Another folder has its own port.
         let root = serve(w.root!)
-        XCTAssertNotEqual(root.port, s.port)
-        XCTAssertEqual(w.servingStatus, "2 folders served")
-        XCTAssertEqual(
-            w.servingMenu().items.filter { !$0.isSeparatorItem }.map(\.title),
-            [
+        #expect(root.port != s.port)
+        #expect(w.servingStatus == "2 folders served")
+        #expect(
+            w.servingMenu().items.filter { !$0.isSeparatorItem }.map(\.title) == [
                 "site – localhost:\(s.port)", "Open in Browser", "Copy Address", "Stop Serving",
                 "\(w.root!.lastPathComponent) – localhost:\(root.port)", "Open in Browser", "Copy Address",
                 "Stop Serving", "Stop Serving All",
@@ -145,10 +144,10 @@ extension AppTests {
         check(try get("/LICENSE"), "200 OK")
         // Stopped, and started again on the same port.
         w.toggleServing(w.root!.appending(path: "web"))
-        XCTAssertEqual(w.servingStatus, "localhost:\(root.port)")
-        XCTAssertTrue(spin(5) { (try? get("/LICENSE")) == "" })
-        XCTAssertEqual(serve(w.root!.appending(path: "web")).port, s.port)
+        #expect(w.servingStatus == "localhost:\(root.port)")
+        #expect(spin(5) { (try? get("/LICENSE")) == "" })
+        #expect(serve(w.root!.appending(path: "web")).port == s.port)
         w.stopServing(w.webServers)
-        XCTAssertNil(w.servingStatus)
+        #expect(w.servingStatus == nil)
     }
 }

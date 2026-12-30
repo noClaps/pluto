@@ -1,4 +1,5 @@
-import XCTest
+import AppKit
+import Testing
 @testable import CodeEditTextView
 
 fileprivate extension CGFloat {
@@ -11,7 +12,9 @@ extension UUID: @retroactive Identifiable {
     public var id: UUID { self }
 }
 
-final class TextLayoutLineStorageTests: XCTestCase { // swiftlint:disable:this type_body_length
+@Suite
+@MainActor
+final class TextLayoutLineStorageTests { // swiftlint:disable:this type_body_length
 
     /// Creates a balanced height=3 tree useful for testing and debugging.
     /// - Returns: A new tree.
@@ -39,9 +42,9 @@ final class TextLayoutLineStorageTests: XCTestCase { // swiftlint:disable:this t
             let leftSubtreeData = checkChildren(node.left)
             let rightSubtreeData = checkChildren(node.right)
 
-            XCTAssert(leftSubtreeData.length == node.leftSubtreeOffset, "Left subtree length incorrect")
-            XCTAssert(leftSubtreeData.count == node.leftSubtreeCount, "Left subtree node count incorrect")
-            XCTAssert(leftSubtreeData.height.approxEqual(node.leftSubtreeHeight), "Left subtree height incorrect")
+            #expect(leftSubtreeData.length == node.leftSubtreeOffset, "Left subtree length incorrect")
+            #expect(leftSubtreeData.count == node.leftSubtreeCount, "Left subtree node count incorrect")
+            #expect(leftSubtreeData.height.approxEqual(node.leftSubtreeHeight), "Left subtree height incorrect")
 
             return ChildData(
                 length: node.length + leftSubtreeData.length + rightSubtreeData.length,
@@ -52,26 +55,26 @@ final class TextLayoutLineStorageTests: XCTestCase { // swiftlint:disable:this t
 
         let rootData = checkChildren(tree.root)
 
-        XCTAssert(rootData.count == tree.count, "Node count incorrect")
-        XCTAssert(rootData.length == tree.length, "Length incorrect")
-        XCTAssert(rootData.height.approxEqual(tree.height), "Height incorrect")
+        #expect(rootData.count == tree.count, "Node count incorrect")
+        #expect(rootData.length == tree.length, "Length incorrect")
+        #expect(rootData.height.approxEqual(tree.height), "Height incorrect")
 
         var lastIdx = -1
         for line in tree {
-            XCTAssert(lastIdx == line.index - 1, "Incorrect index found")
+            #expect(lastIdx == line.index - 1, "Incorrect index found")
             lastIdx = line.index
         }
     }
 
-    func test_insert() throws {
+    @Test func test_insert() throws {
         var tree = TextLineStorage<TextLine>()
 
         // Single Element
         tree.insert(line: TextLine(), atOffset: 0, length: 1, height: 50.0)
-        XCTAssert(tree.length == 1, "Tree length incorrect")
-        XCTAssert(tree.count == 1, "Tree count incorrect")
-        XCTAssert(tree.height == 50.0, "Tree height incorrect")
-        XCTAssert(tree.root?.right == nil && tree.root?.left == nil, "Somehow inserted an extra node.")
+        #expect(tree.length == 1, "Tree length incorrect")
+        #expect(tree.count == 1, "Tree count incorrect")
+        #expect(tree.height == 50.0, "Tree height incorrect")
+        #expect(tree.root?.right == nil && tree.root?.left == nil, "Somehow inserted an extra node.")
         try assertTreeMetadataCorrect(tree)
 
         // Insert into first
@@ -89,43 +92,43 @@ final class TextLayoutLineStorageTests: XCTestCase { // swiftlint:disable:this t
         try assertTreeMetadataCorrect(tree)
     }
 
-    func test_update() throws {
+    @Test func test_update() throws {
         var tree = TextLineStorage<TextLine>()
 
         // Single Element
         tree.insert(line: TextLine(), atOffset: 0, length: 1, height: 1.0)
         tree.update(atOffset: 0, delta: 20, deltaHeight: 5.0)
-        XCTAssertEqual(tree.length, 21, "Tree length incorrect")
-        XCTAssertEqual(tree.count, 1, "Tree count incorrect")
-        XCTAssertEqual(tree.height, 6, "Tree height incorrect")
-        XCTAssert(tree.root?.right == nil && tree.root?.left == nil, "Somehow inserted an extra node.")
+        #expect(tree.length == 21, "Tree length incorrect")
+        #expect(tree.count == 1, "Tree count incorrect")
+        #expect(tree.height == 6, "Tree height incorrect")
+        #expect(tree.root?.right == nil && tree.root?.left == nil, "Somehow inserted an extra node.")
         try assertTreeMetadataCorrect(tree)
 
         // Update First
         tree = createBalancedTree()
         tree.update(atOffset: 0, delta: 12, deltaHeight: -0.5)
-        XCTAssertEqual(tree.height, 14.5, "Tree height incorrect")
-        XCTAssertEqual(tree.count, 15, "Tree count changed")
-        XCTAssertEqual(tree.length, 132, "Tree length incorrect")
-        XCTAssertEqual(tree.first?.range.length, 13, "First node wasn't updated correctly.")
+        #expect(tree.height == 14.5, "Tree height incorrect")
+        #expect(tree.count == 15, "Tree count changed")
+        #expect(tree.length == 132, "Tree length incorrect")
+        #expect(tree.first?.range.length == 13, "First node wasn't updated correctly.")
         try assertTreeMetadataCorrect(tree)
 
         // Update Last
         tree = createBalancedTree()
         tree.update(atOffset: tree.length - 1, delta: -14, deltaHeight: 1.75)
-        XCTAssertEqual(tree.height, 16.75, "Tree height incorrect")
-        XCTAssertEqual(tree.count, 15, "Tree count changed")
-        XCTAssertEqual(tree.length, 106, "Tree length incorrect")
-        XCTAssertEqual(tree.last?.range.length, 1, "Last node wasn't updated correctly.")
+        #expect(tree.height == 16.75, "Tree height incorrect")
+        #expect(tree.count == 15, "Tree count changed")
+        #expect(tree.length == 106, "Tree length incorrect")
+        #expect(tree.last?.range.length == 1, "Last node wasn't updated correctly.")
         try assertTreeMetadataCorrect(tree)
 
         // Update middle
         tree = createBalancedTree()
         tree.update(atOffset: 45, delta: -9, deltaHeight: 1.0)
-        XCTAssertEqual(tree.height, 16.0, "Tree height incorrect")
-        XCTAssertEqual(tree.count, 15, "Tree count changed")
-        XCTAssertEqual(tree.length, 111, "Tree length incorrect")
-        XCTAssert(tree.root?.right?.left?.height == 2.0 && tree.root?.right?.left?.length == 1, "Node wasn't updated")
+        #expect(tree.height == 16.0, "Tree height incorrect")
+        #expect(tree.count == 15, "Tree count changed")
+        #expect(tree.length == 111, "Tree length incorrect")
+        #expect(tree.root?.right?.left?.height == 2.0 && tree.root?.right?.left?.length == 1, "Node wasn't updated")
         try assertTreeMetadataCorrect(tree)
 
         // Update at random
@@ -137,69 +140,69 @@ final class TextLayoutLineStorageTests: XCTestCase { // swiftlint:disable:this t
             let originalCount = tree.count
             let originalLength = tree.length
             tree.update(atOffset: Int.random(in: 0..<tree.length), delta: delta, deltaHeight: deltaHeight)
-            XCTAssert(originalCount == tree.count, "Tree count should not change on update")
-            XCTAssert(originalHeight + deltaHeight == tree.height, "Tree height incorrect")
-            XCTAssert(originalLength + delta == tree.length, "Tree length incorrect")
+            #expect(originalCount == tree.count, "Tree count should not change on update")
+            #expect(originalHeight + CGFloat(deltaHeight) == tree.height, "Tree height incorrect")
+            #expect(originalLength + delta == tree.length, "Tree length incorrect")
             try assertTreeMetadataCorrect(tree)
         }
     }
 
     // swiftlint:disable:next function_body_length
-    func test_delete() throws {
+    @Test func test_delete() throws {
         var tree = TextLineStorage<TextLine>()
 
         // Single Element
         tree.insert(line: TextLine(), atOffset: 0, length: 1, height: 1.0)
-        XCTAssert(tree.length == 1, "Tree length incorrect")
+        #expect(tree.length == 1, "Tree length incorrect")
         tree.delete(lineAt: 0)
-        XCTAssert(tree.length == 0, "Tree failed to delete single node")
-        XCTAssert(tree.root == nil, "Tree root should be nil")
+        #expect(tree.length == 0, "Tree failed to delete single node")
+        #expect(tree.root == nil, "Tree root should be nil")
         try assertTreeMetadataCorrect(tree)
 
         // Delete first
 
         tree = createBalancedTree()
         tree.delete(lineAt: 0)
-        XCTAssert(tree.count == 14, "Tree length incorrect")
-        XCTAssert(tree.first?.range.length == 2, "Failed to delete leftmost node")
+        #expect(tree.count == 14, "Tree length incorrect")
+        #expect(tree.first?.range.length == 2, "Failed to delete leftmost node")
         try assertTreeMetadataCorrect(tree)
 
         // Delete last
 
         tree = createBalancedTree()
         tree.delete(lineAt: tree.length - 1)
-        XCTAssert(tree.count == 14, "Tree length incorrect")
-        XCTAssert(tree.last?.range.length == 14, "Failed to delete rightmost node")
+        #expect(tree.count == 14, "Tree length incorrect")
+        #expect(tree.last?.range.length == 14, "Failed to delete rightmost node")
         try assertTreeMetadataCorrect(tree)
 
         // Delete mid leaf
 
         tree = createBalancedTree()
         tree.delete(lineAt: 45)
-        XCTAssert(tree.root?.right?.left?.length == 11, "Failed to remove node 10")
-        XCTAssert(tree.root?.right?.leftSubtreeOffset == 20, "Failed to update metadata on parent of node 10")
-        XCTAssert(tree.root?.right?.left?.right == nil, "Failed to replace node 10 with node 11")
-        XCTAssert(tree.count == 14, "Tree length incorrect")
+        #expect(tree.root?.right?.left?.length == 11, "Failed to remove node 10")
+        #expect(tree.root?.right?.leftSubtreeOffset == 20, "Failed to update metadata on parent of node 10")
+        #expect(tree.root?.right?.left?.right == nil, "Failed to replace node 10 with node 11")
+        #expect(tree.count == 14, "Tree length incorrect")
         try assertTreeMetadataCorrect(tree)
 
         tree = createBalancedTree()
         tree.delete(lineAt: 66)
-        XCTAssert(tree.root?.right?.length == 13, "Failed to remove node 12")
-        XCTAssert(tree.root?.right?.leftSubtreeOffset == 30, "Failed to update metadata on parent of node 13")
-        XCTAssert(tree.root?.right?.left?.right?.left == nil, "Failed to replace node 12 with node 13")
-        XCTAssert(tree.count == 14, "Tree length incorrect")
+        #expect(tree.root?.right?.length == 13, "Failed to remove node 12")
+        #expect(tree.root?.right?.leftSubtreeOffset == 30, "Failed to update metadata on parent of node 13")
+        #expect(tree.root?.right?.left?.right?.left == nil, "Failed to replace node 12 with node 13")
+        #expect(tree.count == 14, "Tree length incorrect")
         try assertTreeMetadataCorrect(tree)
 
         // Delete root
 
         tree = createBalancedTree()
         tree.delete(lineAt: tree.root!.leftSubtreeOffset + 1)
-        XCTAssert(tree.root?.color == .black, "Root color incorrect")
-        XCTAssert(tree.root?.right?.left?.left == nil, "Replacement node was not moved to root")
-        XCTAssert(tree.root?.leftSubtreeCount == 7, "Replacement node was not given correct metadata.")
-        XCTAssert(tree.root?.leftSubtreeHeight == 7.0, "Replacement node was not given correct metadata.")
-        XCTAssert(tree.root?.leftSubtreeOffset == 28, "Replacement node was not given correct metadata.")
-        XCTAssert(tree.count == 14, "Tree length incorrect")
+        #expect(tree.root?.color == .black, "Root color incorrect")
+        #expect(tree.root?.right?.left?.left == nil, "Replacement node was not moved to root")
+        #expect(tree.root?.leftSubtreeCount == 7, "Replacement node was not given correct metadata.")
+        #expect(tree.root?.leftSubtreeHeight == 7.0, "Replacement node was not given correct metadata.")
+        #expect(tree.root?.leftSubtreeOffset == 28, "Replacement node was not given correct metadata.")
+        #expect(tree.count == 14, "Tree length incorrect")
         try assertTreeMetadataCorrect(tree)
 
         // Delete a bunch of random
@@ -210,10 +213,10 @@ final class TextLayoutLineStorageTests: XCTestCase { // swiftlint:disable:this t
             while !tree.isEmpty {
                 lastCount -= 1
                 tree.delete(lineAt: Int.random(in: 0..<tree.count))
-                XCTAssert(tree.count == lastCount, "Tree length incorrect")
+                #expect(tree.count == lastCount, "Tree length incorrect")
                 var last = -1
                 for line in tree {
-                    XCTAssert(line.range.length > last, "Out of order after deletion")
+                    #expect(line.range.length > last, "Out of order after deletion")
                     last = line.range.length
                 }
                 try assertTreeMetadataCorrect(tree)
@@ -221,7 +224,7 @@ final class TextLayoutLineStorageTests: XCTestCase { // swiftlint:disable:this t
         }
     }
 
-    func test_insertPerformance() {
+    @Test(.timeLimit(.minutes(1))) func test_insertPerformance() {
         let tree = TextLineStorage<TextLine>()
         var lines: [TextLineStorage<TextLine>.BuildItem] = []
         for idx in 0..<250_000 {
@@ -235,16 +238,14 @@ final class TextLayoutLineStorageTests: XCTestCase { // swiftlint:disable:this t
         // Measure time when inserting randomly into an already built tree.
         // Start    0.667s
         // 10/6/23  0.563s  -15.59%
-        measure {
-            for _ in 0..<100_000 {
-                tree.insert(
-                    line: TextLine(), atOffset: Int.random(in: 0..<tree.length), length: 1, height: 0.0
-                )
-            }
+        for _ in 0..<100_000 {
+            tree.insert(
+                line: TextLine(), atOffset: Int.random(in: 0..<tree.length), length: 1, height: 0.0
+            )
         }
     }
 
-    func test_insertFastPerformance() {
+    @Test(.timeLimit(.minutes(1))) func test_insertFastPerformance() {
         let tree = TextLineStorage<TextLine>()
         let lines: [TextLineStorage<TextLine>.BuildItem] = (0..<250_000).map {
             TextLineStorage<TextLine>.BuildItem(
@@ -254,12 +255,10 @@ final class TextLayoutLineStorageTests: XCTestCase { // swiftlint:disable:this t
             )
         }
         // Start    0.113s
-        measure {
-            tree.build(from: lines, estimatedLineHeight: 1.0)
-        }
+        tree.build(from: lines, estimatedLineHeight: 1.0)
     }
 
-    func test_iterationPerformance() {
+    @Test(.timeLimit(.minutes(1))) func test_iterationPerformance() {
         let tree = TextLineStorage<TextLine>()
         var lines: [TextLineStorage<TextLine>.BuildItem] = []
         for idx in 0..<100_000 {
@@ -271,14 +270,12 @@ final class TextLayoutLineStorageTests: XCTestCase { // swiftlint:disable:this t
         }
         tree.build(from: lines, estimatedLineHeight: 1.0)
         // Start    0.181s
-        measure {
-            for line in tree {
-                _ = line
-            }
+        for line in tree {
+            _ = line
         }
     }
 
-    func test_transplantWithExistingLeftNodes() throws { // swiftlint:disable:this function_body_length
+    @Test func test_transplantWithExistingLeftNodes() throws { // swiftlint:disable:this function_body_length
         typealias Storage = TextLineStorage<UUID>
         typealias Node = TextLineStorage<UUID>.Node
         // Test that when transplanting a node with no left nodes, with a node with left nodes, that
