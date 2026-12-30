@@ -86,6 +86,9 @@ final class SettingsWindow: NSWindow {
     }
 }
 
+/// SwiftUI's `@State`. By that name it is a macro, which only Xcode can expand, and this builds without Xcode too.
+private typealias Kept<T> = SwiftUI.State<T>
+
 /// Drawn by AppKit, so that it follows light and dark.
 private struct Icon: NSViewRepresentable {
     let name: String
@@ -122,7 +125,7 @@ private struct General: View {
 
 private struct Languages: View {
     @ObservedObject var model: SettingsWindow.Model
-    @SwiftUI.State private var chosen: String? = "rust"
+    @Kept private var chosen: String? = "rust"
     private let all = Language.all.filter { !$0.name.isEmpty }.sorted {
         $0.name.localizedStandardCompare($1.name) == .orderedAscending
     }
@@ -174,8 +177,8 @@ private struct Languages: View {
 
 private struct Snippets: View {
     @ObservedObject var model: SettingsWindow.Model
-    @SwiftUI.State private var chosen: String?
-    @SwiftUI.State private var search = ""
+    @Kept private var chosen: String?
+    @Kept private var search = ""
     private struct Item: Identifiable {
         let id: String, trigger: String, about: String, isPattern: Bool, isOn: Bool
         /// Patterns are hard to read, so those show their name.
@@ -249,7 +252,7 @@ private struct SnippetForm: View {
     @ObservedObject var model: SettingsWindow.Model
     let name: String
     @Binding var chosen: String?
-    @SwiftUI.State private var text = ""
+    @Kept private var text = ""
     @FocusState private var typing: Bool
     static func fields(_ n: String, _ v: Settings.Values) -> JSON {
         JSON((UserSnippet.builtIn[n] ?? [:]).merging(v.snippets[n]?.values ?? [:]) { $1 })
@@ -398,7 +401,7 @@ private struct SnippetForm: View {
 /// A text field that applies when the user is done with it.
 private struct Draft: View {
     let title: String, prompt: String, value: String, mono: Bool, apply: (String) -> Void
-    @SwiftUI.State private var text: String
+    @Kept private var text: String
     @FocusState private var focused: Bool
     init(_ t: String, prompt p: String, value v: String, mono m: Bool = false, apply a: @escaping (String) -> Void) {
         title = t
@@ -420,8 +423,8 @@ private struct Draft: View {
 private struct ServerSection: View {
     @ObservedObject var model: SettingsWindow.Model
     let kind: ServerKind
-    @SwiftUI.State private var options = ""
-    @SwiftUI.State private var wrong: String?
+    @Kept private var options = ""
+    @Kept private var wrong: String?
     @FocusState private var typing: Bool
     private var mine: Settings.ForServer { model.values.servers[kind.id] ?? .init() }
     private func state(_ kind: ServerKind) -> (text: String, install: Bool) {

@@ -23,7 +23,20 @@ touch "$symbols"
 ls -dt build/symbols/*.dSYM | tail -n +11 | while read -r old; do /bin/rm -rf "$old"; done
 rsync -a --delete --exclude sources.json build/icons Resources/math Resources/terminal Resources/pluto Resources/emmet.js Resources/emmet-LICENSE "$app/Contents/Resources/"
 cp -R .build/release/SwaTex_SwaTexRender.bundle "$app/Contents/Resources/"
-xcrun actool Resources/Pluto.icon --compile "$app/Contents/Resources" --platform macosx --minimum-deployment-target 27.0 --app-icon Pluto --output-partial-info-plist build/icon.plist >/dev/null
+# The compiled icon is kept in the repository, because only Xcode can make it. It is made again when Pluto.icon changes.
+icon=Resources/icon
+sum=$(cd Resources/Pluto.icon && find . -type f ! -name .DS_Store | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -d ' ' -f 1)
+if [ "$sum" != "$(cat $icon/source.sha256 2>/dev/null)" ]; then
+    if ! xcrun --find actool >/dev/null 2>&1; then
+        echo "Resources/Pluto.icon has changed, and compiling it needs Xcode." >&2
+        exit 1
+    fi
+    mkdir -p $icon
+    xcrun actool Resources/Pluto.icon --compile $icon --platform macosx --minimum-deployment-target 27.0 --app-icon Pluto --output-partial-info-plist build/icon.plist >/dev/null
+    echo "$sum" > $icon/source.sha256
+    echo "Compiled the icon again. Commit $icon along with Pluto.icon."
+fi
+cp $icon/Assets.car $icon/Pluto.icns "$app/Contents/Resources/"
 cat > "$app/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
