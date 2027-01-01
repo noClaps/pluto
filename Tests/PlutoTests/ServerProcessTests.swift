@@ -89,6 +89,52 @@ extension AppTests {
         #expect(ServerProcess(["/bin/cat"], folder: "/no/such", path: "", log: "/dev/null") { h.add($0) } == nil)
         #expect(h.all == [])
     }
+    /// Servers leave nothing in the home folder, but can still read their settings there.
+    @Test func testServerFiles() throws {
+        let fm = FileManager.default
+        let home = dir.appending(path: "home"), own = dir.appending(path: "own")
+        try fm.createDirectory(at: home, withIntermediateDirectories: true)
+        try write("home/.npmrc", "a=b")
+        func get(_ ownHome: Bool, _ more: [String: String] = [:]) -> [String: String] {
+            ServerFiles.environment(
+                ownHome: ownHome, folder: own, from: ["HOME": home.path].merging(more) { $1 })
+        }
+        let most = get(false)
+        #expect(most["HOME"] == nil)
+        for k in ["XDG_CACHE_HOME", "XDG_STATE_HOME"] {
+            let f = try #require(most[k])
+            #expect(f.hasPrefix(own.path) && fm.fileExists(atPath: f), "\(k)")
+        }
+        #expect(!fm.fileExists(atPath: own.appending(path: "home").path))
+        for _ in 0..<2 {
+            let e = get(true)
+            #expect(e["HOME"] == own.appending(path: "home").path)
+            #expect(e["XDG_CONFIG_HOME"] == home.appending(path: ".config").path)
+            #expect(e["GOPATH"] == home.appending(path: "go").path)
+            #expect(disk("own/home/.npmrc") == "a=b")
+        }
+        #expect(get(true, ["GOPATH": "/x"])["GOPATH"] == nil, "the user's own stays")
+        try fm.createDirectory(
+            at: home.appending(path: "Library/Application Support/go"), withIntermediateDirectories: true)
+        try write("home/Library/Application Support/go/env", "GOPATH=/y\n")
+        #expect(get(true)["GOPATH"] == nil, "and so does what Go was told")
+        #expect(try fm.contentsOfDirectory(atPath: home.path).sorted() == [".npmrc", "Library"])
+        #expect(ServerKind.all.filter(\.ownHome).map(\.id).sorted() == ["gopls", "superhtml", "typescript"])
+        // All the way to a server.
+        for (name, file) in [("marksman", "a.md"), ("superhtml", "a.html"), ("gopls", "a.go")] {
+            try program(name, "#!/bin/sh\nenv > '\(dir.path)/\(name).txt'\nsleep 5\n")
+            try program("go", "#!/bin/sh\n")
+            try write(file, "")
+            Toolbox.shared.usePath(dir.appending(path: "bin").path + ":/usr/bin:/bin")
+            open(file)
+            w.intelligence!.trust(true)
+            defer { State.shared.trust(dir, false) }
+            #expect(
+                spin { self.disk(name + ".txt").contains("XDG_CACHE_HOME=\(ServerFiles.folder.path)/cache\n") },
+                "\(name)")
+            #expect(disk(name + ".txt").contains("\nHOME=\(ServerFiles.folder.path)/home\n") == (name != "marksman"))
+        }
+    }
     /// Its folder, PATH and log, and none of Pluto's other files.
     @Test func testWhatServersGet() throws {
         let h = Heard()

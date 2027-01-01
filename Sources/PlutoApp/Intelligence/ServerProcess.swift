@@ -10,7 +10,7 @@ final class ServerProcess: @unchecked Sendable {
 
     /// `event` gets each message on another thread, then nil once when the server has gone.
     init?(
-        _ command: [String], folder: String, path: String, log: String,
+        _ command: [String], folder: String, path: String, environment: [String: String] = [:], log: String,
         event: @escaping @Sendable (Data?) -> Void
     ) {
         guard let stdin = Self.pipe() else { return nil }
@@ -29,7 +29,7 @@ final class ServerProcess: @unchecked Sendable {
             if file >= 0 { Self.close(file) }
         }
         let server = Self.spawn(
-            command, folder: folder, path: path, input: stdin.read, output: stdout.write,
+            command, folder: folder, path: path, environment: environment, input: stdin.read, output: stdout.write,
             errors: file >= 0 ? file : nothing)
         // Ends a server that does not stop by itself once nothing holds this pipe any more, which is also so after Pluto quits or crashes.
         let watcher = server.flatMap {
@@ -110,7 +110,8 @@ final class ServerProcess: @unchecked Sendable {
     }
     /// Starts a program in its own process group, so whatever it starts can be ended with it. `Process` cannot.
     private static func spawn(
-        _ command: [String], folder: String? = nil, path: String? = nil, input: Int32, output: Int32, errors: Int32
+        _ command: [String], folder: String? = nil, path: String? = nil,
+        environment more: [String: String] = [:], input: Int32, output: Int32, errors: Int32
     ) -> pid_t? {
         var files: posix_spawn_file_actions_t?
         var settings: posix_spawnattr_t?
@@ -136,7 +137,7 @@ final class ServerProcess: @unchecked Sendable {
         sigfillset(&all)
         posix_spawnattr_setsigmask(&settings, &none)
         posix_spawnattr_setsigdefault(&settings, &all)
-        var environment = ProcessInfo.processInfo.environment
+        var environment = ProcessInfo.processInfo.environment.merging(more) { $1 }
         if let path { environment["PATH"] = path }
         var arguments = command.map { strdup($0) } + [nil]
         var variables = environment.map { strdup("\($0)=\($1)") } + [nil]

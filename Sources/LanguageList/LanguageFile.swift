@@ -236,6 +236,7 @@ public struct LanguageFile {
             n.done()
         }
         s.formats = f.bool("formats")
+        s.ownHome = f.bool("ownHome")
         s.settings = f.object("settings", optional: true)
         s.options = f.object("options", optional: true)
         s.section = f.has("section") ? f.string("section") : nil

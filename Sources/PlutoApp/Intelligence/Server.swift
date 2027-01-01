@@ -60,7 +60,8 @@ final class Server: @unchecked Sendable {
         let logs = State.logs
         try? FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
         process = ServerProcess(
-            command, folder: r.path, path: path, log: logs.appending(path: k.id + ".log").path
+            command, folder: r.path, path: path, environment: ServerFiles.environment(ownHome: k.ownHome),
+            log: logs.appending(path: k.id + ".log").path
         ) { [weak self] message in
             guard let message else {
                 DispatchQueue.main.async { self?.ended() }

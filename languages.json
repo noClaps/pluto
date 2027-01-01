@@ -377,6 +377,7 @@
             "from": "go:golang.org/x/tools/gopls",
             "program": "gopls"
           },
+          "ownHome": true,
           "needs": {
             "program": "go",
             "advice": "Install Go from go.dev to get completion and errors here."
@@ -436,6 +437,7 @@
             "from": "github:kristoff-it/superhtml/aarch64-macos.zip",
             "program": "superhtml"
           },
+          "ownHome": true,
           "formats": true
         }
       ]
@@ -491,6 +493,7 @@
             "from": "npm:typescript",
             "program": "bin/tsc"
           },
+          "ownHome": true,
           "settings": {
             "typescript": {
               "inlayHints": {
@@ -1269,6 +1272,7 @@
             "from": "npm:typescript",
             "program": "bin/tsc"
           },
+          "ownHome": true,
           "settings": {
             "typescript": {
               "inlayHints": {
@@ -1388,6 +1392,7 @@
             "from": "npm:typescript",
             "program": "bin/tsc"
           },
+          "ownHome": true,
           "settings": {
             "typescript": {
               "inlayHints": {

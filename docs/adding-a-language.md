@@ -60,6 +60,7 @@ Files without a language of their own, or that look different from the rest of t
 | `helpers` | Optional. Programs the server looks for on PATH and does more with, each with `from`, on GitHub, and `program`. Pluto offers them together with the server. |
 | `needs` | Optional. A `program` it cannot work without, and the `advice` to show when that is missing |
 | `formats` | Optional. `true` if this one formats the language, and not another |
+| `ownHome` | Optional. `true` if it writes to the home folder even though Pluto names other folders for caches and logs. It then gets a home folder of its own, with links to `.gitconfig`, `.netrc` and `.npmrc`. |
 | `settings`, `options` | Optional. What it is sent |
 | `section` | Optional. Where in `settings` the user's own options go |
 

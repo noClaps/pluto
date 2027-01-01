@@ -87,6 +87,8 @@ public struct LanguageServer {
     public var needs: (program: String, advice: String)?
     /// Whether it formats this language, even where another server could.
     public var formats = false
+    /// Whether it writes to the home folder wherever it is told to, so that it needs one of its own.
+    public var ownHome = false
     public var settings: [String: Any] = [:], options: [String: Any] = [:]
     /// Where in its settings the user's options go. Without one they go at the top.
     public var section: String?
@@ -94,7 +96,8 @@ public struct LanguageServer {
     /// What has to be the same wherever this server is listed, since one process serves all its languages.
     var shared: String {
         let a: [Any] = [
-            command, minimumVersion ?? 0, String(describing: install), String(describing: helpers), needs.map { [$0.program, $0.advice] } ?? [], settings,
+            command, minimumVersion ?? 0, ownHome, String(describing: install), String(describing: helpers),
+            needs.map { [$0.program, $0.advice] } ?? [], settings,
             options,
             section ?? "",
         ]

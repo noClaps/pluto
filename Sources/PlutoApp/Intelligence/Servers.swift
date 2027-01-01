@@ -18,6 +18,8 @@ struct ServerKind {
     var helpers: [ServerKind] = []
     /// A program this needs, and what to tell the user when it is missing.
     var needs: (program: String, advice: String)?
+    /// Whether it gets a home folder of its own.
+    var ownHome = false
     /// Languages this formats, even where another server could.
     var formats: Set<String> = []
     var settings: [String: Any] = [:], options: [String: Any] = [:]
@@ -66,6 +68,7 @@ struct ServerKind {
         command = s.command
         minimumVersion = s.minimumVersion
         needs = s.needs
+        ownHome = s.ownHome
         helpers = s.helpers.compactMap {
             guard case .github(let repository, let file, let program) = $0 else { return nil }
             return ServerKind(
